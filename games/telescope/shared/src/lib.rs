@@ -983,7 +983,7 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
             Some(act @ (items::ItemAction::PutHome(_) | items::ItemAction::Fit { .. })) => {
                 Some(WorldTarget::Item(act))
             }
-            place @ Some(items::ItemAction::PlaceBase { .. }) => {
+            place @ Some(items::ItemAction::PlaceBase { .. } | items::ItemAction::PlaceSurface { .. }) => {
                 if let Some((target @ (WorldTarget::Switch(_) | WorldTarget::Door(_)), _)) = house {
                     Some(target)
                 } else {

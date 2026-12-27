@@ -193,6 +193,8 @@ fn apply_pad_action(
                     );
                     eq.ra_angle_rad = ra;
                     eq.dec_angle_rad = dec;
+                    eq.ra_vel_rad_s = 0.0;
+                    eq.dec_vel_rad_s = 0.0;
                 }
                 if !obs.player.is_none()
                     && obs.tube == lark
@@ -467,6 +469,9 @@ fn sync_fasteners_to_rig(world: &mut World, fast: &RigFasteners, optics: &mut Ri
         eq.saddle_locked = fast.saddle_clamped();
         if eq.ra_locked {
             eq.ra_vel_rad_s = 0.0;
+        }
+        if eq.dec_locked {
+            eq.dec_vel_rad_s = 0.0;
         }
     }
 }
@@ -1244,6 +1249,8 @@ impl Rules for TelescopeRules {
                             items::solve_eq_angles(cradle_turn, aim.tube().forward(), eq_mut.ra_angle_rad);
                         eq_mut.ra_angle_rad = ra;
                         eq_mut.dec_angle_rad = dec;
+                        eq_mut.ra_vel_rad_s = 0.0;
+                        eq_mut.dec_vel_rad_s = 0.0;
                     }
                     if (aim.view == 2 || aim.view == VIEW_CAMERA)
                         && let Some(ep) = items::fitted_eyepiece(world, obs.tube)
@@ -1410,6 +1417,8 @@ impl Rules for TelescopeRules {
                         );
                         eq.ra_angle_rad = ra;
                         eq.dec_angle_rad = dec;
+                        eq.ra_vel_rad_s = 0.0;
+                        eq.dec_vel_rad_s = 0.0;
                         if let Some(mut tg) = world.get_mut::<GearItem>(larkspur) {
                             tg.az = next_az;
                             tg.alt = next_alt;
@@ -1429,7 +1438,7 @@ impl Rules for TelescopeRules {
                 let has_barlow = items::fitted_barlow(world, larkspur).is_some();
                 let has_ep = items::fitted_eyepiece(world, larkspur).is_some();
                 let dec_nm = optics.dec_torque_nm(tube_gear.kind, has_finder, has_barlow, has_ep, false);
-                let d_dec = eq.tick_dec_balance_drift(seconds, dec_nm, in_eq_balance);
+                let d_dec = eq.tick_dec_balance_drift_with_mass(seconds, dec_nm, tube_mass_kg, in_eq_balance);
                 if d_ra.abs() > 1e-7 || d_dec.abs() > 1e-7 {
                     let rig = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, eq, optics.dec_slide_m);
                     let (new_az, new_alt) = sky::angles(rig.tube_turn.forward());

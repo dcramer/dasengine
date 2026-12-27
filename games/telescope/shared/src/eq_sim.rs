@@ -9,7 +9,7 @@
 //! 4. Polar scope alignment on Polaris's `0.66°` hour-angle ring & exact sidereal drift rate.
 
 use das_entity::{World, component};
-use das_math::{Quat, Vec3, acos, atan2, cos, exp, sin_cos};
+use das_math::{Quat, Vec3, acos, atan2, cos, sin_cos};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub const DEG: f32 = PI / 180.0;
@@ -52,13 +52,24 @@ pub const RA_STOP_RAD: f32 = 105.0 * DEG;
 pub const RA_MAX_VEL_RAD_S: f32 = 1.35;
 /// Maximum damped declination balance sag angle when the DEC clutch is unlocked.
 pub const DEC_SAG_MAX_RAD: f32 = 40.0 * DEG;
+/// Declination balance tolerance in `N·m` below which bearing stiction holds the tube steady.
+pub const DEC_BALANCE_TOLERANCE_NM: f32 = 0.18;
+/// Maximum smooth angular speed of unlocked DEC gravity swing (rad/s).
+pub const DEC_MAX_VEL_RAD_S: f32 = 1.15;
 
 const RA_HEAD_INERTIA_KG_M2: f32 = 0.35;
 const RA_BEARING_STICTION_NM: f32 = 0.27;
-const RA_VISCOUS_DAMPING: f32 = 1.85;
-const DEC_BALANCE_TOLERANCE_NM: f32 = 0.18;
-const DEC_SAG_DAMP_RATE: f32 = 2.8;
-const DEC_SAG_MAX_SPEED_RAD_S: f32 = 0.95;
+const RA_VISCOUS_DAMPING: f32 = 1.72;
+const RA_STOP_CUSHION_RAD: f32 = 8.0 * DEG;
+const RA_STOP_CUSHION_DAMP: f32 = 6.0;
+const DEC_SADDLE_INERTIA_KG_M2: f32 = 0.12;
+const DEC_TUBE_GYRATION_SQ_M2: f32 = 0.055;
+const DEC_BEARING_STICTION_NM: f32 = DEC_BALANCE_TOLERANCE_NM;
+const DEC_VISCOUS_DAMPING: f32 = 0.72;
+const DEC_STOP_CUSHION_RAD: f32 = 7.0 * DEG;
+const DEC_STOP_CUSHION_DAMP: f32 = 5.5;
+const DEC_CENTER_OMEGA: f32 = 3.6;
+const FRICTION_VEL_EPS: f32 = 0.015;
 const MAX_SUBSTEP_S: f32 = 0.02;
 
 /// Initial polar offsets when setting up the mount (~`3.8°` combined error when leveled).
@@ -101,6 +112,7 @@ component! {
         ra_angle_rad: f32 = 0.0,
         ra_vel_rad_s: f32 = 0.0,
         dec_angle_rad: f32 = 0.0,
+        dec_vel_rad_s: f32 = 0.0,
         ra_locked: bool = false,
         dec_locked: bool = false,
         saddle_locked: bool = false,
@@ -143,6 +155,7 @@ impl EqSetup {
         self.polar_alt_err_deg = fresh.polar_alt_err_deg;
         self.bolt_az_deg = 0.0;
         self.ra_vel_rad_s = 0.0;
+        self.dec_vel_rad_s = 0.0;
     }
 
     // ---- 1. Tripod bubble leveling -------------------------------------------------------------
@@ -235,8 +248,15 @@ impl EqSetup {
         RA_HEAD_INERTIA_KG_M2 + tube_i + shaft_i + cw_i
     }
 
-    /// Advances unlocked RA gravity sag/flop physics by `dt` seconds and returns `Δra_angle_rad`.
-    /// When `ra_locked` is `true`, holds steady (`ra_vel_rad_s = 0.0`) and returns `0.0`.
+    /// Effective moment of inertia about the DEC axis in `kg·m²` (saddle casting + optical tube).
+    pub fn dec_inertia_kg_m2(&self, tube_mass_kg: f32) -> f32 {
+        DEC_SADDLE_INERTIA_KG_M2 + tube_mass_kg.max(0.0) * DEC_TUBE_GYRATION_SQ_M2
+    }
+
+    /// Advances unlocked RA 2nd-order rigid-body pendulum dynamics (`α = τ_net / I`) by `dt`
+    /// seconds and returns `Δra_angle_rad`. Models bearing stiction, smooth kinetic friction,
+    /// viscous oil damping, gravity torque `τ_imb * cos(lat) * cos(ra)`, and cushioned stop
+    /// deceleration near `±RA_STOP_RAD`. When `ra_locked` is `true`, holds steady (`ra_vel_rad_s = 0`).
     pub fn tick_balance_drift(&mut self, dt: f32, tube_mass_kg: f32, cw_count: u32) -> f32 {
         if dt <= 0.0 {
             return 0.0;
@@ -258,11 +278,26 @@ impl EqSetup {
                 self.ra_vel_rad_s = 0.0;
                 continue;
             }
-            let dir = if self.ra_vel_rad_s.abs() >= 1e-4 { self.ra_vel_rad_s } else { grav };
-            let friction = (RA_BEARING_STICTION_NM * 0.5) * if dir > 0.0 { 1.0 } else { -1.0 };
-            let net_torque = grav - friction - RA_VISCOUS_DAMPING * self.ra_vel_rad_s;
-            self.ra_vel_rad_s =
-                (self.ra_vel_rad_s + (net_torque / inertia) * h).clamp(-RA_MAX_VEL_RAD_S, RA_MAX_VEL_RAD_S);
+            let vel = self.ra_vel_rad_s;
+            let kinetic_fric = if vel.abs() >= 1e-4 {
+                (RA_BEARING_STICTION_NM * 0.48) * (vel / (vel.abs() + FRICTION_VEL_EPS))
+            } else {
+                (RA_BEARING_STICTION_NM * 0.48) * if grav > 0.0 { 1.0 } else { -1.0 }
+            };
+            let dist_to_stop = (RA_STOP_RAD - self.ra_angle_rad.abs()).max(0.0);
+            let cushion = if dist_to_stop < RA_STOP_CUSHION_RAD && self.ra_angle_rad * vel > 0.0 {
+                let frac = 1.0 - dist_to_stop / RA_STOP_CUSHION_RAD;
+                RA_STOP_CUSHION_DAMP * frac * vel
+            } else {
+                0.0
+            };
+            let net_torque = grav - kinetic_fric - RA_VISCOUS_DAMPING * vel - cushion;
+            let mut next_vel = (vel + (net_torque / inertia) * h).clamp(-RA_MAX_VEL_RAD_S, RA_MAX_VEL_RAD_S);
+            // Catch static friction cleanly on zero-crossing when gravity torque is below stiction.
+            if vel * next_vel <= 0.0 && grav.abs() <= RA_BEARING_STICTION_NM {
+                next_vel = 0.0;
+            }
+            self.ra_vel_rad_s = next_vel;
             let next = self.ra_angle_rad + self.ra_vel_rad_s * h;
             if next.abs() >= RA_STOP_RAD {
                 self.ra_angle_rad = next.clamp(-RA_STOP_RAD, RA_STOP_RAD);
@@ -274,31 +309,88 @@ impl EqSetup {
         self.ra_angle_rad - start
     }
 
-    /// Advances smooth, heavily damped DEC balance sag driven by `dec_torque_nm` when `dec_locked`
-    /// is `false`. When `settle_to_zero` is `true` (e.g. inside `VIEW_EQ_BALANCE`), balancing the
-    /// Vixen dovetail (`|dec_torque_nm| <= 0.18 N·m`) gently settles `dec_angle_rad` back to `0`.
-    pub fn tick_dec_balance_drift(&mut self, dt: f32, dec_torque_nm: f32, settle_to_zero: bool) -> f32 {
-        if dt <= 0.0 || self.dec_locked {
+    /// Advances unlocked DEC 2nd-order rigid-body rotational dynamics (`α = τ_net / I`) using
+    /// explicit `tube_mass_kg`, modeling moment of inertia, bearing stiction, viscous oil damping,
+    /// gravity pendulum torque `sign * dec_torque_nm * cos(dec_angle_rad)`, and smooth cushioned
+    /// end-stop deceleration. When `settle_to_zero` is `true` (inside `VIEW_EQ_BALANCE`) and DEC
+    /// is balanced within `±0.18 N·m`, a critically-damped return guides `dec_angle_rad` back to `0`.
+    pub fn tick_dec_balance_drift_with_mass(
+        &mut self,
+        dt: f32,
+        dec_torque_nm: f32,
+        tube_mass_kg: f32,
+        settle_to_zero: bool,
+    ) -> f32 {
+        if dt <= 0.0 {
+            return 0.0;
+        }
+        if self.dec_locked {
+            self.dec_vel_rad_s = 0.0;
             return 0.0;
         }
         let start = self.dec_angle_rad;
+        let inertia = self.dec_inertia_kg_m2(tube_mass_kg);
         let sign = if self.ra_angle_rad < -0.05 { 1.0 } else { -1.0 };
-        let target = if dec_torque_nm.abs() <= DEC_BALANCE_TOLERANCE_NM {
-            if settle_to_zero { 0.0 } else { self.dec_angle_rad }
-        } else {
-            (sign * dec_torque_nm * 0.70).clamp(-DEC_SAG_MAX_RAD, DEC_SAG_MAX_RAD)
-        };
-        let alpha = 1.0 - exp(-dt * DEC_SAG_DAMP_RATE);
-        let max_step = DEC_SAG_MAX_SPEED_RAD_S * dt;
-        let step = ((target - self.dec_angle_rad) * alpha).clamp(-max_step, max_step);
-        self.dec_angle_rad = (self.dec_angle_rad + step).clamp(-PI, PI);
-        if settle_to_zero
-            && dec_torque_nm.abs() <= DEC_BALANCE_TOLERANCE_NM
-            && self.dec_angle_rad.abs() < 1e-4
-        {
-            self.dec_angle_rad = 0.0;
+        let limit = if self.dec_angle_rad.abs() <= DEC_SAG_MAX_RAD + 1e-4 { DEC_SAG_MAX_RAD } else { PI };
+        let balanced = dec_torque_nm.abs() <= DEC_BALANCE_TOLERANCE_NM;
+        let steps = ((dt / MAX_SUBSTEP_S).ceil() as u32).max(1);
+        let h = dt / steps as f32;
+
+        for _ in 0..steps {
+            if balanced && settle_to_zero {
+                // Critically-damped 2nd-order centering return while hand-checking balance.
+                let k = inertia * DEC_CENTER_OMEGA * DEC_CENTER_OMEGA;
+                let c = 2.0 * inertia * DEC_CENTER_OMEGA;
+                let net_torque = -k * self.dec_angle_rad - c * self.dec_vel_rad_s;
+                self.dec_vel_rad_s = (self.dec_vel_rad_s + (net_torque / inertia) * h)
+                    .clamp(-DEC_MAX_VEL_RAD_S, DEC_MAX_VEL_RAD_S);
+                self.dec_angle_rad = (self.dec_angle_rad + self.dec_vel_rad_s * h).clamp(-PI, PI);
+                if self.dec_angle_rad.abs() < 1e-4 && self.dec_vel_rad_s.abs() < 1e-4 {
+                    self.dec_angle_rad = 0.0;
+                    self.dec_vel_rad_s = 0.0;
+                }
+                continue;
+            }
+
+            let grav = sign * dec_torque_nm * cos(self.dec_angle_rad);
+            if self.dec_vel_rad_s.abs() < 1e-4 && grav.abs() <= DEC_BEARING_STICTION_NM {
+                self.dec_vel_rad_s = 0.0;
+                continue;
+            }
+            let vel = self.dec_vel_rad_s;
+            let kinetic_fric = if vel.abs() >= 1e-4 {
+                (DEC_BEARING_STICTION_NM * 0.48) * (vel / (vel.abs() + FRICTION_VEL_EPS))
+            } else {
+                (DEC_BEARING_STICTION_NM * 0.48) * if grav > 0.0 { 1.0 } else { -1.0 }
+            };
+            let dist_to_stop = (limit - self.dec_angle_rad.abs()).max(0.0);
+            let cushion = if dist_to_stop < DEC_STOP_CUSHION_RAD && self.dec_angle_rad * vel > 0.0 {
+                let frac = 1.0 - dist_to_stop / DEC_STOP_CUSHION_RAD;
+                DEC_STOP_CUSHION_DAMP * frac * vel
+            } else {
+                0.0
+            };
+            let net_torque = grav - kinetic_fric - DEC_VISCOUS_DAMPING * vel - cushion;
+            let mut next_vel =
+                (vel + (net_torque / inertia) * h).clamp(-DEC_MAX_VEL_RAD_S, DEC_MAX_VEL_RAD_S);
+            if vel * next_vel <= 0.0 && grav.abs() <= DEC_BEARING_STICTION_NM {
+                next_vel = 0.0;
+            }
+            self.dec_vel_rad_s = next_vel;
+            let next = self.dec_angle_rad + self.dec_vel_rad_s * h;
+            if next.abs() >= limit {
+                self.dec_angle_rad = next.clamp(-limit, limit);
+                self.dec_vel_rad_s = 0.0;
+            } else {
+                self.dec_angle_rad = next;
+            }
         }
         self.dec_angle_rad - start
+    }
+
+    /// Advances unlocked DEC 2nd-order rigid-body rotational dynamics using default Larkspur 80 mass.
+    pub fn tick_dec_balance_drift(&mut self, dt: f32, dec_torque_nm: f32, settle_to_zero: bool) -> f32 {
+        self.tick_dec_balance_drift_with_mass(dt, dec_torque_nm, LARKSPUR_MASS_KG, settle_to_zero)
     }
 
     // ---- 3. Hand clutch lock screws & sidereal tracking ----------------------------------------
@@ -308,6 +400,7 @@ impl EqSetup {
         self.ra_locked = true;
         self.dec_locked = true;
         self.ra_vel_rad_s = 0.0;
+        self.dec_vel_rad_s = 0.0;
     }
 
     /// Unlocks RA and Dec clutches for manual balance checks and slewing.

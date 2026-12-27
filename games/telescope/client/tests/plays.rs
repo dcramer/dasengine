@@ -884,7 +884,7 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     walk_to(&mut game, Vec3::new(e9_at.x + 0.7, 0.035, e9_at.z + 0.5));
     press_x_at(&mut game, e9_at, "X take out 9 mm eyepiece");
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    walk_to(&mut game, Vec3::new(9.65, 0.045, -2.28));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "put 9 mm eyepiece back");
 
     walk_shed_to_patio(&mut game);
@@ -1538,7 +1538,7 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
 
     // Pick up 2× Barlow from shed foam case and insert into Big Tub 8 BEFORE eyepiece.
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    walk_to(&mut game, Vec3::new(9.65, 0.045, -1.95));
     press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
@@ -1614,7 +1614,7 @@ fn bahtinov_mask_emits_three_spike_diffraction_centering_at_exact_focus() {
     press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.45));
+    walk_to(&mut game, Vec3::new(9.65, 0.045, 0.37));
     press_e_at(&mut game, items::spec(PART_BAHTINOV).home_at, "pick up Bahtinov focus mask");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
@@ -3649,7 +3649,7 @@ fn wave_8_realism_integration_end_to_end() {
     take_off_dob_cap(&mut game);
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    walk_to(&mut game, Vec3::new(9.65, 0.045, -1.95));
     press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
@@ -7440,7 +7440,7 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
         (PART_EYEPIECE_32, Vec3::new(9.50, 0.045, -1.73)),
         (PART_EYEPIECE_9, Vec3::new(9.65, 0.045, -2.28)),
         (PART_BARLOW_2X, Vec3::new(9.65, 0.045, -1.95)),
-        (PART_BAHTINOV, Vec3::new(9.60, 0.045, 0.37)),
+        (PART_BAHTINOV, Vec3::new(9.68, 0.045, 0.37)),
         (PART_TRIPOD, Vec3::new(8.55, 0.045, -0.10)),
         (PART_EQ_HEAD, Vec3::new(8.35, 0.045, -0.75)),
         (PART_CW5, Vec3::new(8.85, 0.045, 0.15)),
@@ -7802,4 +7802,356 @@ fn critic19_altaz_pier_bolt_occluded_by_horizontal_tube() {
         "crouching under horizontal Larkspur 80 must select unobstructed AltAzPierBolt, got {:?}",
         lark_clear.primary
     );
+}
+
+#[test]
+fn wave15a_smooth_60fps_eq_gravity_swing_and_goto_slew_zero_stationary_frames_and_sub_mm_attachment() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let head = gear_entity(&game, PART_EQ_HEAD);
+    let cw5 = gear_entity(&game, PART_CW5);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+    let moon = gear_entity(&game, PART_FILTER_MOON);
+    let pad_e = gear_entity(&game, PART_HAND_PAD);
+
+    // Assemble complete EQ rig + eyepiece + threaded filter + GoTo pad on patio.
+    let tripod_pos = Vec3::new(0.0, 0.035, 0.0);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, tripod_pos, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, head));
+    assert!(items::fit_item(&mut game.host.world, player, head, tripod));
+    {
+        let root = game.host.world.only::<RigFasteners>().unwrap();
+        let mut fast = game.host.world.get_mut::<RigFasteners>(root).unwrap();
+        for id in FastenerId::PIER_BOLTS {
+            fast.set_immediate(id, true);
+        }
+    }
+    assert!(items::pick_up(&mut game.host.world, player, cw5));
+    assert!(items::fit_item(&mut game.host.world, player, cw5, head));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, head));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, lark));
+    assert!(items::pick_up(&mut game.host.world, player, moon));
+    assert!(items::fit_item(&mut game.host.world, player, moon, e32));
+    assert!(items::pick_up(&mut game.host.world, player, pad_e));
+    assert!(items::fit_item(&mut game.host.world, player, pad_e, tripod));
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        eq.cw_pos = eq_sim::CW_DEFAULT_POS_M; // tube-heavy (+1.4 N·m)
+        eq.ra_angle_rad = 0.0;
+        eq.dec_angle_rad = 0.0;
+        eq.ra_vel_rad_s = 0.0;
+        eq.dec_vel_rad_s = 0.0;
+    }
+    {
+        let root = game.host.world.only::<RigOptics>().unwrap();
+        game.host.world.get_mut::<RigOptics>(root).unwrap().dec_slide_m = 0.05; // front-heavy DEC torque
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.55));
+    face(&mut game, tripod_pos + Vec3::Y * 1.15);
+    game.steps(12);
+
+    let check_sub_mm_attachment = |scene: &das_render::Scene, label: &str| {
+        let body =
+            |id| scene.bodies.iter().find(|b| b.id == id).unwrap_or_else(|| panic!("{label}: missing body"));
+        let ra_b = body(named("equipment", 14));
+        let saddle_b = body(named("equipment", 15));
+        let cw_b = body(named("equipment", 11));
+        let tube_b = body(named("equipment", 12));
+        let ep_b = body(named("equipment", 2));
+        let filter_b = body(named("accessory", 1));
+
+        // 1. cw5 strictly coaxial with eq_ra counterweight shaft (< 0.5 mm).
+        let shaft_axis = ra_b.turn.turn(items::eq_dec_axis());
+        let cw_radial = (cw_b.at - ra_b.at).along_plane(shaft_axis).length();
+        assert!(cw_radial < 0.0005, "{label}: cw5 radial error {:.3} mm", cw_radial * 1000.0);
+
+        // 2. larkspur80 dovetail sits flush on eq_saddle bed plane (< 0.5 mm normal error).
+        let dec_axis = saddle_b.turn.turn(items::eq_dec_axis());
+        let saddle_bed = saddle_b.at + dec_axis * 0.104;
+        let tube_dovetail = tube_b.at + tube_b.turn.turn(Vec3::new(0.0, -0.080, 0.0));
+        let bed_perp = (tube_dovetail - saddle_bed).along_plane(tube_b.turn.forward()).length();
+        assert!(bed_perp < 0.0005, "{label}: larkspur80 saddle gap {:.3} mm", bed_perp * 1000.0);
+
+        // 3. Eyepiece & threaded Moon filter stay locked to visual back (< 0.5 mm).
+        let expected_ep = tube_b.at
+            + tube_b.turn.turn(items::LARKSPUR_VISUAL_BACK + Vec3::Z * items::FILTER_EYEPIECE_LIFT_Y);
+        let ep_err = ep_b.at.distance(expected_ep);
+        assert!(ep_err < 0.0005, "{label}: eyepiece error {:.3} mm", ep_err * 1000.0);
+        let expected_filter = tube_b.at
+            + tube_b.turn.turn(items::LARKSPUR_VISUAL_BACK + Vec3::Z * items::FILTER_FITTED_OFFSET_Y);
+        let f_err = filter_b.at.distance(expected_filter);
+        assert!(f_err < 0.0005, "{label}: filter error {:.3} mm", f_err * 1000.0);
+        (ra_b.turn, saddle_b.turn, tube_b.turn)
+    };
+
+    // 1. Unlock BOTH RA & DEC clutches -> active 2nd-order gravity swing!
+    {
+        let root = game.host.world.only::<RigFasteners>().unwrap();
+        let mut fast = game.host.world.get_mut::<RigFasteners>(root).unwrap();
+        fast.set_immediate(FastenerId::ClutchRa, false);
+        fast.set_immediate(FastenerId::ClutchDec, false);
+    }
+    // Warm up 6 frames so gravity builds non-zero velocity on both RA and DEC and reaches client.
+    game.steps(8);
+    let eq_mid = eq_host(&game);
+    assert!(
+        eq_mid.ra_vel_rad_s.abs() > 0.05 && eq_mid.dec_vel_rad_s.abs() > 0.05,
+        "unlocked imbalanced EQ mount must build 2nd-order angular velocity on BOTH axes: ra_vel={}, dec_vel={}",
+        eq_mid.ra_vel_rad_s,
+        eq_mid.dec_vel_rad_s
+    );
+
+    let mut swing_poses = Vec::new();
+    for frame in 0..18 {
+        game.steps(1);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        swing_poses.push(check_sub_mm_attachment(scene, &format!("swing frame {frame}")));
+    }
+    let swing_ra_deltas: Vec<f32> = swing_poses.windows(2).map(|w| w[0].0.angle_to(w[1].0)).collect();
+    let swing_saddle_deltas: Vec<f32> = swing_poses.windows(2).map(|w| w[0].1.angle_to(w[1].1)).collect();
+    let swing_tube_deltas: Vec<f32> = swing_poses.windows(2).map(|w| w[0].2.angle_to(w[1].2)).collect();
+    assert_eq!(
+        swing_ra_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "eq_ra must advance smoothly EVERY 60 Hz frame during gravity swing (0 stationary frames): {swing_ra_deltas:?}"
+    );
+    assert_eq!(
+        swing_saddle_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "eq_saddle must advance smoothly EVERY 60 Hz frame during gravity swing (0 stationary frames): {swing_saddle_deltas:?}"
+    );
+    assert_eq!(
+        swing_tube_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "larkspur80 must advance smoothly EVERY 60 Hz frame during gravity swing (0 stationary frames): {swing_tube_deltas:?}"
+    );
+
+    // 2. Lock clutches and trigger a live GoTo slew -> verify 60 Hz smooth interpolation EVERY frame!
+    {
+        let root = game.host.world.only::<RigFasteners>().unwrap();
+        let mut fast = game.host.world.get_mut::<RigFasteners>(root).unwrap();
+        fast.set_immediate(FastenerId::ClutchRa, true);
+        fast.set_immediate(FastenerId::ClutchDec, true);
+    }
+    {
+        let root = game.host.world.only::<RigOptics>().unwrap();
+        let mut opt = game.host.world.get_mut::<RigOptics>(root).unwrap();
+        opt.goto_target_az = 135.0 * DEG;
+        opt.goto_target_alt = 52.0 * DEG;
+        opt.goto_active = true;
+        opt.goto_status = GOTO_SLEWING;
+    }
+    game.steps(8);
+    assert!(rig_optics(&game).goto_active, "GoTo slew should be actively slewing");
+
+    let mut slew_poses = Vec::new();
+    for frame in 0..18 {
+        game.steps(1);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        slew_poses.push(check_sub_mm_attachment(scene, &format!("goto frame {frame}")));
+    }
+    let slew_ra_deltas: Vec<f32> = slew_poses.windows(2).map(|w| w[0].0.angle_to(w[1].0)).collect();
+    let slew_saddle_deltas: Vec<f32> = slew_poses.windows(2).map(|w| w[0].1.angle_to(w[1].1)).collect();
+    let slew_tube_deltas: Vec<f32> = slew_poses.windows(2).map(|w| w[0].2.angle_to(w[1].2)).collect();
+    assert_eq!(
+        slew_ra_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "eq_ra must advance smoothly EVERY 60 Hz frame during GoTo slew (0 stationary frames): {slew_ra_deltas:?}"
+    );
+    assert_eq!(
+        slew_saddle_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "eq_saddle must advance smoothly EVERY 60 Hz frame during GoTo slew (0 stationary frames): {slew_saddle_deltas:?}"
+    );
+    assert_eq!(
+        slew_tube_deltas.iter().filter(|&&d| d < 1e-4).count(),
+        0,
+        "larkspur80 must advance smoothly EVERY 60 Hz frame during GoTo slew (0 stationary frames): {slew_tube_deltas:?}"
+    );
+}
+
+#[test]
+fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_placement() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+
+    // 1. Q (Drop in front) on small item (32 mm eyepiece) on grass: drops ~0.55 m directly ahead
+    //    with near-zero horizontal toss and never snaps to shed home!
+    walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(3.2, 0.0, 2.2));
+    face(&mut game, Vec3::new(3.2, 1.3, 0.0));
+    assert!(
+        game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece in front"),
+        "expected Q drop in front prompt, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    let p_before_ep = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    let fwd_ep = game
+        .host
+        .world
+        .get::<Spot>(player)
+        .unwrap()
+        .turn
+        .forward()
+        .along_plane(Vec3::Y)
+        .direction_or(-Vec3::Z);
+    game.seats[0].press("KeyQ");
+    game.steps(8);
+    let (ep_item, ep_spot) = gear_state(&game, PART_EYEPIECE_32);
+    assert_eq!(ep_item.state, STATE_LOOSE);
+    let ep_horiz = (ep_spot.at.narrow() - p_before_ep).along_plane(Vec3::Y);
+    let ep_ahead = ep_horiz.dot(fwd_ep);
+    assert!(
+        (0.40..=0.72).contains(&ep_ahead),
+        "Q must drop eyepiece ~0.55 m directly in front of player, got ahead={ep_ahead:.3} m"
+    );
+    let ep_vel = game.host.world.get::<Moving>(gear_entity(&game, PART_EYEPIECE_32)).unwrap().velocity;
+    assert!(
+        ep_vel.along_plane(Vec3::Y).length() < 0.05,
+        "Q drop must NOT toss eyepiece horizontally: vel={ep_vel:?}"
+    );
+    // Pick it back up off the grass and test E arbitrary surface placement on stone patio!
+    press_e_at(&mut game, ep_spot.at.narrow(), "pick up 32 mm eyepiece");
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.0));
+    let aim_patio = Vec3::new(0.0, 0.035, 0.25);
+    face(&mut game, aim_patio);
+    game.steps(6);
+    assert!(
+        game.seats[0].page.value("prompt").contains("E set down 32 mm eyepiece here"),
+        "E aiming at flat patio surface within arm's reach must offer PlaceSurface, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    game.steps(16);
+    let (ep_surf_item, ep_surf_spot) = gear_state(&game, PART_EYEPIECE_32);
+    assert_eq!(ep_surf_item.state, STATE_LOOSE);
+    assert!(
+        (ep_surf_spot.at.narrow() - aim_patio).along_plane(Vec3::Y).length() < 0.12,
+        "E PlaceSurface must place eyepiece right where aimed: got {:?}, aimed {:?}",
+        ep_surf_spot.at.narrow(),
+        aim_patio
+    );
+    // Pick up again and verify E refuses PutHome when standing > 1.35 m away, then succeeds up close!
+    press_e_at(&mut game, ep_surf_spot.at.narrow(), "pick up 32 mm eyepiece");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.70, 0.045, -1.73));
+    face(&mut game, items::spec(PART_EYEPIECE_32).home_at);
+    game.steps(6);
+    assert!(
+        !game.seats[0].page.value("prompt").contains("put 32 mm eyepiece back"),
+        "E must refuse PutHome when > 1.35 m away from foam well, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    game.steps(6);
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
+
+    walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back (case)");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
+
+    // 2. Q on Steel tripod NEVER snaps to distant crosshair spot — sets upright right in front (~0.78 m)!
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.10));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(3.0, 0.0, 1.8));
+    // Look far across the yard (2.2 m away) so old Q would have snapped via find_ground_placement.
+    face(&mut game, Vec3::new(0.8, 0.035, 1.8));
+    game.steps(6);
+    let p_tripod = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    let fwd_tripod = game
+        .host
+        .world
+        .get::<Spot>(player)
+        .unwrap()
+        .turn
+        .forward()
+        .along_plane(Vec3::Y)
+        .direction_or(-Vec3::Z);
+    game.seats[0].press("KeyQ");
+    game.steps(16);
+    let (tripod_item, tripod_spot) = gear_state(&game, PART_TRIPOD);
+    assert_eq!(tripod_item.state, STATE_LOOSE, "Q on tripod must drop loosely in front, not snap-fit");
+    let t_ahead = (tripod_spot.at.narrow() - p_tripod).along_plane(Vec3::Y).dot(fwd_tripod);
+    assert!(
+        (0.60..=0.92).contains(&t_ahead),
+        "Q must set tripod ~0.78 m directly in front of player (not distant aim spot), got {t_ahead:.3} m"
+    );
+    assert!(
+        tripod_spot.turn.up().y > 0.95,
+        "Q-dropped tripod must sit cleanly upright on the ground, up={:?}",
+        tripod_spot.turn.up()
+    );
+
+    // 3. E refuses Fit when > 1.60 m away from DobBase, succeeds up close, AND E PlaceSurface
+    //    sets Big Tub 8 gently onto arbitrary flat grass with ZERO collimation shock!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.40, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Dobsonian rocker base here");
+    let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.35, 0.045, -0.70));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    assert!(rig_optics(&game).is_collimated(), "Big Tub 8 starts collimated");
+
+    // Gently set Big Tub 8 down on arbitrary flat grass using E -> ZERO collimation shock!
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-0.8, 0.035, 2.55));
+    let grass_aim = Vec3::new(-0.8, 0.0, 3.60);
+    face(&mut game, grass_aim);
+    game.steps(6);
+    assert!(
+        game.seats[0].page.value("prompt").contains("E set down Big Tub 8 here"),
+        "E aiming at flat grass within 1.60 m must offer PlaceSurface for tube, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    game.steps(16);
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_LOOSE);
+    assert!(
+        rig_optics(&game).is_collimated(),
+        "gently setting Big Tub 8 down with E (PlaceSurface) must NOT knock mirror collimation"
+    );
+
+    // Pick Big Tub 8 back up, stand > 1.60 m from DobBase -> Fit REFUSED; step inside 1.60 m -> Fit SUCCEEDS!
+    let tube_on_grass = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, tube_on_grass, "pick up Big Tub 8");
+    walk_to(&mut game, dob_base_at + Vec3::new(0.0, 0.0, 2.25));
+    face(&mut game, dob_base_at + Vec3::Y * 0.35);
+    game.steps(6);
+    assert!(
+        !game.seats[0].page.value("prompt").contains("fit Big Tub 8"),
+        "E must refuse Fit(BigTub8 -> DobBase) beyond 1.60 m reach, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    walk_to(&mut game, dob_base_at + Vec3::new(0.0, 0.0, 1.10));
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
 }

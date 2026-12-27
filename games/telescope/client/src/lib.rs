@@ -718,7 +718,7 @@ fn build_prompt(
     target: TargetInfo,
 ) -> PromptParts {
     let kind_of = |e: Entity| world.get::<GearItem>(e).map_or(PART_DOB_BASE, |g| g.kind);
-    let drop_tag = if target.drop.is_some() { "Drop".to_owned() } else { String::new() };
+    let drop_tag = if target.drop.is_some() { "Drop in front".to_owned() } else { String::new() };
 
     if let Some(primary) = target.primary {
         match primary {
@@ -1009,22 +1009,38 @@ fn build_prompt(
                     };
                 }
                 ItemAction::PutHome(e) => {
-                    let name = short_name(kind_of(e));
+                    let kind = kind_of(e);
+                    let name = short_name(kind);
+                    let loc = if items::is_eyepiece(kind)
+                        || items::is_filter(kind)
+                        || kind == PART_BARLOW_2X
+                        || kind == PART_FINDER_850
+                    {
+                        "case"
+                    } else if matches!(kind, PART_BURROW_127 | PART_MERIDIAN_8 | PART_ALTAZ_HEAD) {
+                        "rack"
+                    } else if kind == PART_HAND_PAD {
+                        "shelf"
+                    } else if matches!(kind, PART_DOB_BASE | PART_TRIPOD | PART_EQ_HEAD | PART_CW5) {
+                        "shed floor"
+                    } else {
+                        "workbench"
+                    };
                     return PromptParts {
-                        flat: format!("E put {name} back · Q drop"),
+                        flat: format!("E put {name} back ({loc}) · Q drop in front"),
                         key: "E".to_owned(),
-                        verb: format!("Put {name} back"),
-                        drop_verb: "Drop".to_owned(),
+                        verb: format!("Put {name} back ({loc})"),
+                        drop_verb: "Drop in front".to_owned(),
                         ..PromptParts::default()
                     };
                 }
-                ItemAction::PlaceBase { item, .. } => {
+                ItemAction::PlaceBase { item, .. } | ItemAction::PlaceSurface { item, .. } => {
                     let name = short_name(kind_of(item));
                     return PromptParts {
-                        flat: format!("E set down {name} · Q drop"),
+                        flat: format!("E set down {name} here · Q drop in front"),
                         key: "E".to_owned(),
-                        verb: format!("Set down {name}"),
-                        drop_verb: "Drop".to_owned(),
+                        verb: format!("Set down {name} here"),
+                        drop_verb: "Drop in front".to_owned(),
                         ..PromptParts::default()
                     };
                 }
@@ -1034,23 +1050,26 @@ fn build_prompt(
                     let (flat, ui_verb) = if items::is_filter(kind) {
                         let ep_name = short_name(kind_of(parent));
                         (
-                            format!("E thread {name} onto {ep_name} · Q drop"),
+                            format!("E thread {name} onto {ep_name} · Q drop in front"),
                             format!("Thread {name} onto {ep_name}"),
                         )
                     } else if kind == PART_HAND_PAD {
                         (
-                            "E plug GoTo hand controller into EQ mount · Q drop".to_owned(),
+                            "E plug GoTo hand controller into EQ mount · Q drop in front".to_owned(),
                             "Plug GoTo hand controller into EQ mount".to_owned(),
                         )
                     } else {
                         let verb = fit_verb(kind);
-                        (format!("E {verb} {name} · Q drop"), format!("{} {name}", capitalize_first(verb)))
+                        (
+                            format!("E {verb} {name} · Q drop in front"),
+                            format!("{} {name}", capitalize_first(verb)),
+                        )
                     };
                     return PromptParts {
                         flat,
                         key: "E".to_owned(),
                         verb: ui_verb,
-                        drop_verb: "Drop".to_owned(),
+                        drop_verb: "Drop in front".to_owned(),
                         ..PromptParts::default()
                     };
                 }
@@ -1230,9 +1249,9 @@ fn build_prompt(
                 ItemAction::Drop(e) => {
                     let name = short_name(kind_of(e));
                     return PromptParts {
-                        flat: format!("Q drop {name}"),
+                        flat: format!("Q drop {name} in front"),
                         key: "Q".to_owned(),
-                        verb: format!("Drop {name}"),
+                        verb: format!("Drop {name} in front"),
                         ..PromptParts::default()
                     };
                 }
@@ -1252,9 +1271,9 @@ fn build_prompt(
     if let Some(ItemAction::Drop(held)) = target.drop {
         let name = short_name(kind_of(held));
         return PromptParts {
-            flat: format!("Q drop {name}"),
+            flat: format!("Q drop {name} in front"),
             key: "Q".to_owned(),
-            verb: format!("Drop {name}"),
+            verb: format!("Drop {name} in front"),
             ..PromptParts::default()
         };
     }

@@ -154,8 +154,19 @@ fn pick_up_eyepiece_first_and_drop_with_das_forces_physics() {
     assert!(apply_action(&mut world, player, ItemAction::Drop(e32)));
     assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_LOOSE);
 
-    let start_y = world.get::<Spot>(e32).unwrap().at.y as f32;
-    assert!(start_y > 1.0, "dropped eyepiece should start at hand height, got {start_y}");
+    let start_spot = world.get::<Spot>(e32).unwrap().at.narrow();
+    let start_moving = *world.get::<Moving>(e32).unwrap();
+    assert!(
+        (start_spot.y - 0.076).abs() < 0.04,
+        "non-arcade Q drop should set eyepiece directly above the patio surface in front of player, got y={}",
+        start_spot.y
+    );
+    assert!(
+        start_moving.velocity.along_plane(Vec3::Y).length() < 1e-4 && start_moving.spin.length() < 1e-4,
+        "Q drop must gently set down with zero horizontal toss or spin: vel={:?}, spin={:?}",
+        start_moving.velocity,
+        start_moving.spin
+    );
 
     // Step das_forces::step() directly for 180 ticks (3 seconds).
     for _ in 0..180 {

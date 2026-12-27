@@ -151,9 +151,19 @@ pub const DOB_FINDER_TURN: Quat = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971
 pub const DOB_EYE_AT: Vec3 = Vec3::new(0.17417, -0.1243415, -0.43);
 /// Fixed eyepiece socket orientation in `BigTub8`'s local frame.
 pub const DOB_EYE_TURN: Quat = Quat { x: 0.0, y: 0.0, z: -0.8891106, w: 0.4576925 };
-pub const INTERACT_REACH: f32 = 2.05;
+/// Tight, realistic arm's reach for placing/fitting small accessories (eyepieces, filters, finders).
+pub const PLACE_REACH_SMALL: f32 = 1.35;
+/// Tight, realistic arm's reach for placing/fitting large two-handed gear (tubes, tripod, mounts).
+pub const PLACE_REACH_LARGE: f32 = 1.60;
+/// Realistic walk-up arm's reach for picking up small items.
+pub const PICKUP_REACH_SMALL: f32 = 1.55;
+/// Realistic walk-up arm's reach for picking up large two-handed items.
+pub const PICKUP_REACH_LARGE: f32 = 1.75;
+pub const INTERACT_REACH: f32 = PICKUP_REACH_LARGE;
 pub const MAX_HORIZ_REACH: f32 = 1.65;
-pub const PLACE_REACH: f32 = 2.25;
+pub const PLACE_REACH: f32 = PLACE_REACH_LARGE;
+/// Minimum drop height (metres) before a dropped tube or finder suffers optical collimation/alignment shock.
+pub const OPTICAL_SHOCK_DROP_HEIGHT_M: f32 = 0.35;
 
 component! {
     /// One independent physical telescope part.
@@ -396,6 +406,45 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
 
 pub fn spec(kind: u32) -> &'static PartSpec {
     &PARTS[(kind as usize).min(PART_COUNT - 1)]
+}
+
+/// Tight placement/fitting reach for `kind` (`1.35 m` small, `1.60 m` large).
+pub const fn place_reach(kind: u32) -> f32 {
+    if PARTS[if (kind as usize) < PART_COUNT { kind as usize } else { PART_COUNT - 1 }].two_handed {
+        PLACE_REACH_LARGE
+    } else {
+        PLACE_REACH_SMALL
+    }
+}
+
+/// Realistic pickup/interact reach for `kind` (`1.55 m` small, `1.75 m` large).
+pub const fn pickup_reach(kind: u32) -> f32 {
+    if PARTS[if (kind as usize) < PART_COUNT { kind as usize } else { PART_COUNT - 1 }].two_handed {
+        PICKUP_REACH_LARGE
+    } else {
+        PICKUP_REACH_SMALL
+    }
+}
+
+/// Arm's-reach distance check from eye `origin` to `target`.
+/// Uses exact 3D eye distance for waist/table/mount targets (`delta.y >= -0.75 m`), and models
+/// natural waist/knee stoop (`<= 0.70 m`) for floor-level targets while keeping horizontal reach
+/// strictly within `max_reach`.
+pub fn within_arm_reach(origin: Vec3, target: Vec3, max_reach: f32) -> bool {
+    let delta = target - origin;
+    let horiz = delta.along_plane(Vec3::Y).length();
+    if horiz > max_reach {
+        return false;
+    }
+    let stoop = (-delta.y - 0.75).clamp(0.0, 0.70);
+    let eff_dy = delta.y + stoop;
+    (horiz * horiz + eff_dy * eff_dy).sqrt() <= max_reach
+}
+
+/// Resting world Y coordinate for `kind`'s `Spot.at` so its upright collider sits flush on `surface_y`.
+pub fn resting_y_on_surface(kind: u32, surface_y: f32) -> f32 {
+    let part = spec(kind);
+    surface_y - (part.middle.y - part.size.y * 0.5)
 }
 
 pub const fn is_eyepiece(kind: u32) -> bool {
@@ -790,6 +839,7 @@ pub enum ItemAction {
     PickUp(Entity),
     PutHome(Entity),
     PlaceBase { item: Entity, at: Vec3, yaw: f32 },
+    PlaceSurface { item: Entity, at: Vec3, yaw: f32 },
     Fit { item: Entity, parent: Entity },
     Observe(Entity),
     GrabTube(Entity),
@@ -1377,6 +1427,47 @@ pub fn ray_obb(
     (horiz <= MAX_HORIZ_REACH).then_some(hit_t)
 }
 
+/// Ray vs oriented bounding box intersection constrained by realistic arm's reach (`within_arm_reach`).
+fn ray_obb_reach(
+    origin: Vec3,
+    dir: Vec3,
+    middle: Vec3,
+    turn: Quat,
+    size: Vec3,
+    pad: f32,
+    max_reach: f32,
+) -> Option<f32> {
+    let inv = turn.inverse();
+    let o = inv.turn(origin - middle);
+    let d = inv.turn(dir);
+    let half = size * 0.5 + Vec3::new(pad, pad, pad);
+    let max_ray = max_reach + 0.75;
+    let mut tmin = 0.0_f32;
+    let mut tmax = max_ray;
+    for axis in 0..3 {
+        let (oa, da, ha) = (o.to_array()[axis], d.to_array()[axis], half.to_array()[axis]);
+        if da.abs() < 1e-6 {
+            if oa.abs() > ha {
+                return None;
+            }
+        } else {
+            let mut t1 = (-ha - oa) / da;
+            let mut t2 = (ha - oa) / da;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    let hit_t = (tmax > 0.0 && tmin <= max_ray).then_some(tmin.max(0.0))?;
+    let hit_point = origin + dir * hit_t;
+    within_arm_reach(origin, hit_point, max_reach).then_some(hit_t)
+}
+
 fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
     let Some(space) = world.derived_before::<Space>() else { return true };
     let clear = (dist - 0.04).max(0.0);
@@ -1512,29 +1603,49 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
     }
 }
 
-fn find_ground_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -> Option<(Vec3, f32)> {
+fn find_surface_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -> Option<(Vec3, f32)> {
     let space = world.derived_before::<Space>()?;
+    let origin = eye.at.narrow();
     let ray = eye.turn.forward();
+    let reach = place_reach(kind);
+    let probe_len = reach + 0.75;
     let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
-    let hit = space.ray(world, eye, ray * PLACE_REACH, ray_what)?;
-    if hit.normal.y < 0.95 {
+    let hit = space.ray(world, eye, ray * probe_len, ray_what)?;
+    if hit.normal.y < 0.85 {
         return None;
     }
-    let at = eye.at.narrow() + ray * (PLACE_REACH * hit.part);
-    if !(-0.05..=0.55).contains(&at.y) {
+    let at = origin + ray * (probe_len * hit.part);
+    if !within_arm_reach(origin, at, reach) {
         return None;
     }
-    // Keep the placed mount clear of the player's own feet and within arm's reach.
-    let horiz = (at - eye.at.narrow()).along_plane(Vec3::Y).length();
-    if !(0.72..=1.65).contains(&horiz) {
+    let part = spec(kind);
+    if is_ground_mount(kind) {
+        if !(-0.05..=0.55).contains(&at.y) {
+            return None;
+        }
+    } else if !(-0.05..=1.85).contains(&at.y) {
         return None;
     }
-    let base = spec(kind);
+    let horiz = (at - origin).along_plane(Vec3::Y).length();
+    let min_horiz = if is_ground_mount(kind) {
+        0.68
+    } else if part.two_handed {
+        0.35
+    } else {
+        0.20
+    };
+    if horiz < min_horiz {
+        return None;
+    }
+    let flat = ray.along_plane(Vec3::Y).direction_or(-Vec3::Z);
+    let yaw = atan2(-flat.x, -flat.z);
+    let turn = Quat::around(Vec3::Y, yaw);
+    let check_h = (part.size.y * 0.80).max(0.006);
     let check_spot =
-        Spot { at: (at + Vec3::Y * (base.size.y * 0.5 + 0.04)).wide(), turn: Quat::NONE, place: eye.place };
+        Spot { at: Vec3::new(at.x, at.y + 0.015 + check_h * 0.5, at.z).wide(), turn, place: eye.place };
     let clearance = Form::of(&Collider {
-        size: Vec3::new(base.size.x * 0.95, base.size.y - 0.06, base.size.z * 0.95),
-        form: form::CYLINDER,
+        size: Vec3::new((part.size.x * 0.85).max(0.01), check_h, (part.size.z * 0.85).max(0.01)),
+        form: part.form,
         ..Collider::default()
     });
     let held = carried_item(world, player);
@@ -1545,8 +1656,7 @@ fn find_ground_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -
     if !space.touching(world, clearance, &check_spot, 0.0, clear_what).is_empty() {
         return None;
     }
-    let flat = ray.along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    Some((at, atan2(-flat.x, -flat.z)))
+    Some((at, yaw))
 }
 
 /// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`
@@ -1562,60 +1672,98 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             return (ActionSet::default(), None);
         };
         let held_spec = spec(held_item.kind);
+        let reach = place_reach(held_item.kind);
         let drop = Some(ItemAction::Drop(held));
 
-        let home_center = held_spec.home_at + held_spec.home_turn.turn(held_spec.middle);
-        if let Some(along) =
-            ray_obb(origin, ray, home_center, held_spec.home_turn, held_spec.size, 0.05, INTERACT_REACH)
-            && ray_clear(world, &eye, along, player)
-        {
-            return (
-                ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop },
-                Some(along),
-            );
-        }
-        let mut best_fit: Option<(f32, Entity)> = None;
+        // 1. Fit onto a compatible mount/focuser/shoe within tight arm's reach.
+        let mut best_fit: Option<(f32, f32, bool, Entity)> = None;
         for (entity, spot, item) in &gear {
             if *entity == held || !can_fit_onto(world, held_item.kind, *entity, spot, item) {
                 continue;
             }
             let center = item_center(spot, item.kind);
             if let Some(along) =
-                ray_obb(origin, ray, center, spot.turn, spec(item.kind).size, 0.04, INTERACT_REACH)
+                ray_obb_reach(origin, ray, center, spot.turn, spec(item.kind).size, 0.04, reach)
                 && ray_clear(world, &eye, along, player)
-                && best_fit.is_none_or(|(best_t, _)| along < best_t)
+                && best_fit.is_none_or(|(best_t, _, _, _)| along < best_t)
             {
-                best_fit = Some((along, *entity));
+                let delta = center - origin;
+                let perp = (delta - ray * delta.dot(ray)).length();
+                best_fit = Some((along, perp, item.state == STATE_FITTED, *entity));
             }
             if held_item.kind == PART_BAHTINOV && item.kind == PART_BIG_TUB_8 {
                 let mouth = front_aperture(spot);
                 if let Some(along) =
-                    ray_obb(origin, ray, mouth, spot.turn, Vec3::new(0.26, 0.26, 0.06), 0.04, INTERACT_REACH)
+                    ray_obb_reach(origin, ray, mouth, spot.turn, Vec3::new(0.26, 0.26, 0.06), 0.04, reach)
                     && ray_clear(world, &eye, along, player)
-                    && best_fit.is_none_or(|(best_t, _)| along < best_t)
+                    && best_fit.is_none_or(|(best_t, _, _, _)| along < best_t)
                 {
-                    best_fit = Some((along, *entity));
+                    let delta = mouth - origin;
+                    let perp = (delta - ray * delta.dot(ray)).length();
+                    best_fit = Some((along, perp, item.state == STATE_FITTED, *entity));
                 }
             }
         }
-        if let Some((along, parent)) = best_fit {
-            return (
-                ActionSet { primary: Some(ItemAction::Fit { item: held, parent }), secondary: None, drop },
-                Some(along),
-            );
+
+        // 2. Return to the item's own pre-designated shed home slot within tight arm's reach.
+        let home_center = held_spec.home_at + held_spec.home_turn.turn(held_spec.middle);
+        let home_hit =
+            ray_obb_reach(origin, ray, home_center, held_spec.home_turn, held_spec.size, 0.05, reach)
+                .filter(|&along| ray_clear(world, &eye, along, player))
+                .map(|along| {
+                    let delta = home_center - origin;
+                    let perp = (delta - ray * delta.dot(ray)).length();
+                    (along, perp)
+                });
+
+        match (best_fit, home_hit) {
+            // Fitted parents (telescope mount/tube) always take priority; if both a shed-home
+            // neighbor (e.g. eyepiece in its foam well) and the carried item's own home well
+            // intersect the aim ray, pick whichever center is closer to the crosshair ray.
+            (Some((along, fit_perp, is_fitted, parent)), Some((home_along, home_perp))) => {
+                if !is_fitted && home_perp < fit_perp {
+                    return (
+                        ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop },
+                        Some(home_along),
+                    );
+                }
+                return (
+                    ActionSet {
+                        primary: Some(ItemAction::Fit { item: held, parent }),
+                        secondary: None,
+                        drop,
+                    },
+                    Some(along),
+                );
+            }
+            (Some((along, _, _, parent)), None) => {
+                return (
+                    ActionSet {
+                        primary: Some(ItemAction::Fit { item: held, parent }),
+                        secondary: None,
+                        drop,
+                    },
+                    Some(along),
+                );
+            }
+            (None, Some((home_along, _))) => {
+                return (
+                    ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop },
+                    Some(home_along),
+                );
+            }
+            (None, None) => {}
         }
-        if is_ground_mount(held_item.kind)
-            && let Some((at, yaw)) = find_ground_placement(world, &eye, player, held_item.kind)
-        {
+
+        // 3. Set down cleanly on ANY aimed flat horizontal surface within tight arm's reach.
+        if let Some((at, yaw)) = find_surface_placement(world, &eye, player, held_item.kind) {
             let along = (at - origin).length();
-            return (
-                ActionSet {
-                    primary: Some(ItemAction::PlaceBase { item: held, at, yaw }),
-                    secondary: None,
-                    drop,
-                },
-                Some(along),
-            );
+            let action = if is_ground_mount(held_item.kind) {
+                ItemAction::PlaceBase { item: held, at, yaw }
+            } else {
+                ItemAction::PlaceSurface { item: held, at, yaw }
+            };
+            return (ActionSet { primary: Some(action), secondary: None, drop }, Some(along));
         }
         return (ActionSet { primary: None, secondary: None, drop }, None);
     }
@@ -1635,9 +1783,9 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             let wins = match *best {
                 None => true,
                 Some((bt, bp, bfine, _)) => {
-                    if fine && !bfine && along <= bt + 0.26 {
+                    if fine && !bfine && along <= bt + 0.42 {
                         true
-                    } else if !fine && bfine && bt <= along + 0.26 {
+                    } else if !fine && bfine && bt <= along + 0.42 {
                         false
                     } else if fine && bfine && (along - bt).abs() <= 0.10 {
                         perp < bp
@@ -1657,8 +1805,8 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
         }
         let center = item_center(spot, item.kind);
         let pad = gear_pad(item.kind);
-        if let Some(along) =
-            ray_obb(origin, ray, center, spot.turn, spec(item.kind).size, pad, INTERACT_REACH)
+        let reach = pickup_reach(item.kind);
+        if let Some(along) = ray_obb_reach(origin, ray, center, spot.turn, spec(item.kind).size, pad, reach)
             && ray_clear(world, &eye, along, player)
         {
             let delta = center - origin;
@@ -1670,14 +1818,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             && let Some(rig) = live_eq_rig_pose(world)
         {
             let az_pos = eq_azimuth_base_at(&rig);
-            if let Some(along) = ray_obb(
+            if let Some(along) = ray_obb_reach(
                 origin,
                 ray,
                 az_pos,
                 rig.head_turn,
                 Vec3::new(0.175, 0.078, 0.175),
                 0.015,
-                INTERACT_REACH,
+                PICKUP_REACH_LARGE,
             ) && ray_clear(world, &eye, along, player)
             {
                 let delta = az_pos - origin;
@@ -1688,14 +1836,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 let dial_pos = eq_latitude_dial_at(&rig, side);
                 let side_n = rig.head_turn.turn(Vec3::X * side);
                 if (origin - dial_pos).dot(side_n) > 0.0
-                    && let Some(along) = ray_obb(
+                    && let Some(along) = ray_obb_reach(
                         origin,
                         ray,
                         dial_pos,
                         rig.head_turn,
                         Vec3::new(0.032, 0.072, 0.072),
                         0.015,
-                        INTERACT_REACH,
+                        PICKUP_REACH_LARGE,
                     )
                     && ray_clear(world, &eye, along, player)
                 {
@@ -1706,14 +1854,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             }
             let bore_pos = eq_polar_bore_at(&rig);
             let bore_turn = (rig.cradle_turn * eq_park_turn()).normalized();
-            if let Some(along) = ray_obb(
+            if let Some(along) = ray_obb_reach(
                 origin,
                 ray,
                 bore_pos,
                 bore_turn,
                 Vec3::new(0.074, 0.074, 0.084),
                 0.018,
-                INTERACT_REACH,
+                PICKUP_REACH_LARGE,
             ) && ray_clear(world, &eye, along, player)
             {
                 let delta = bore_pos - origin;
@@ -1723,14 +1871,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
         }
         if item.kind == PART_BIG_TUB_8 && fitted_bahtinov(world, *entity).is_none() {
             let cap_pos = front_aperture(spot);
-            if let Some(along) = ray_obb(
+            if let Some(along) = ray_obb_reach(
                 origin,
                 ray,
                 cap_pos,
                 spot.turn,
                 Vec3::new(0.256, 0.256, 0.048),
                 0.025,
-                INTERACT_REACH,
+                PICKUP_REACH_LARGE,
             ) && ray_clear(world, &eye, along, player)
             {
                 let delta = cap_pos - origin;
@@ -2013,6 +2161,7 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     {
         eq.set_saddle_locked(false);
         eq.ra_vel_rad_s = 0.0;
+        eq.dec_vel_rad_s = 0.0;
     }
     if let Some(ep_kind) = was_fitted_filter_parent
         && let Some(opt_e) = rig_optics_entity(world)
@@ -2077,6 +2226,42 @@ pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw
     if gear.kind == PART_TRIPOD {
         world.insert(item, EqSetup::placed_at(at));
     }
+    true
+}
+
+/// Deliberately sets any carried non-mount item gently upright/flat on the aimed flat surface `at`
+/// with zero forward toss, zero bounce, and zero optical shock.
+pub fn place_surface(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw: f32) -> bool {
+    let Some(mut gear) = world.get::<GearItem>(item).copied() else { return false };
+    if gear.state != STATE_CARRIED || gear.holder != player {
+        return false;
+    }
+    if is_ground_mount(gear.kind) {
+        return place_base(world, player, item, at, yaw);
+    }
+    let Some(place) = world.get::<Spot>(item).map(|s| s.place) else { return false };
+    let part = spec(gear.kind);
+    let rest_at = Vec3::new(at.x, resting_y_on_surface(gear.kind, at.y) + 0.008, at.z);
+    gear.state = STATE_LOOSE;
+    gear.holder = Entity::NONE;
+    gear.parent = Entity::NONE;
+    world.insert(item, gear);
+    world.insert(item, Spot { at: rest_at.wide(), turn: Quat::around(Vec3::Y, yaw), place });
+    world.insert(item, collider_for(part, true));
+    let mut mass = mass_for(part);
+    mass.bounce = 0.01;
+    world.insert(item, mass);
+    world.insert(
+        item,
+        Moving {
+            velocity: Vec3::new(0.0, -0.05, 0.0),
+            spin: Vec3::ZERO,
+            still_for: 0.0,
+            ..Moving::default()
+        },
+    );
+    wake(world, item);
+    sync_fitted_transforms(world);
     true
 }
 
@@ -2174,6 +2359,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             eq.ra_angle_rad = 0.0;
             eq.dec_angle_rad = 0.0;
             eq.ra_vel_rad_s = 0.0;
+            eq.dec_vel_rad_s = 0.0;
             if let Some((d_az, d_alt)) = loose_slip {
                 eq.adjust_polar_deg(d_az, d_alt);
             }
@@ -2237,71 +2423,76 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         return false;
     }
     let Some(eye) = player_eye(world, player) else { return false };
-    // Setting down a ground mount (tripod or Dobsonian base) with Q places it
-    // cleanly upright on the ground instead of tossing/bouncing it forward.
-    if is_ground_mount(gear.kind)
-        && let Some((at, yaw)) = find_ground_placement(world, &eye, player, gear.kind)
-    {
-        return place_base(world, player, item, at, yaw);
-    }
     let part = spec(gear.kind);
-    let forward = eye.turn.forward();
-    let flat = forward.along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    let desired = if part.two_handed {
-        // Set heavy two-handed equipment down gently near floor level right ahead.
-        let probe_at = eye.at.narrow() + flat * 0.85;
-        let floor_y = world
-            .derived_before::<Space>()
-            .and_then(|space| {
-                let above = Spot { at: (probe_at + Vec3::Y * 0.4).wide(), ..eye };
-                space
-                    .ray(
-                        world,
-                        &above,
-                        -Vec3::Y * 2.4,
-                        What::layers(layer::SOLID).without(LAYER_GEAR).but(player),
-                    )
-                    .map(|hit| (probe_at.y + 0.4) - 2.4 * hit.part)
-            })
-            .unwrap_or(eye.at.narrow().y - 1.55);
-        Vec3::new(probe_at.x, floor_y + 0.04, probe_at.z)
+    let origin = eye.at.narrow();
+    let flat = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+    let yaw = atan2(-flat.x, -flat.z);
+
+    // Q ALWAYS sets the carried item down directly in front of the player (never snaps to a home
+    // slot, mount socket, or distant crosshair placement), checking solid walls so it never spawns
+    // inside a wall, then raycasting straight down onto whatever surface is right under your hands.
+    let ahead_m = if is_ground_mount(gear.kind) {
+        0.78
+    } else if part.two_handed {
+        0.75
     } else {
-        eye.at.narrow() + forward * 0.58 - Vec3::Y * 0.22
+        0.55
     };
-    let release = world
+    let half_extent = (part.size.x.max(part.size.z) * 0.5).clamp(0.04, 0.38);
+    let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
+    let mut dist_ahead = ahead_m;
+    if let Some(space) = world.derived_before::<Space>() {
+        for y_off in [0.0_f32, -0.55] {
+            let probe_spot = Spot { at: (origin + Vec3::Y * y_off).wide(), ..eye };
+            let probe_len = ahead_m + half_extent + 0.04;
+            if let Some(hit) = space.ray(world, &probe_spot, flat * probe_len, ray_what) {
+                let safe = (probe_len * hit.part - half_extent - 0.04).clamp(0.18, ahead_m);
+                dist_ahead = dist_ahead.min(safe);
+            }
+        }
+    }
+    let horiz_x = origin.x + flat.x * dist_ahead;
+    let horiz_z = origin.z + flat.z * dist_ahead;
+    let probe_start_y = origin.y - 0.10;
+    let surface_y = world
         .derived_before::<Space>()
         .and_then(|space| {
-            let way = desired - eye.at.narrow();
-            space
-                .ray(world, &eye, way, What::layers(layer::SOLID).without(LAYER_GEAR).but(player))
-                .map(|hit| eye.at.narrow() + way * (hit.part - 0.15).max(0.2))
+            let above = Spot { at: Vec3::new(horiz_x, probe_start_y, horiz_z).wide(), ..eye };
+            space.ray(world, &above, -Vec3::Y * 3.0, ray_what).map(|hit| probe_start_y - 3.0 * hit.part)
         })
-        .unwrap_or(desired);
-    let walker_vel = world.get::<Walker>(player).map_or(Vec3::ZERO, |w| w.velocity);
-    let (velocity, spin) = if part.two_handed {
-        // Heavy gear settles smoothly where set down instead of bouncing forward.
-        (Vec3::new(0.0, -0.05, 0.0), Vec3::ZERO)
-    } else {
-        (walker_vel + flat * 0.35 + Vec3::new(0.0, -0.20, 0.0), Vec3::new(0.18, 0.10, 0.14))
-    };
+        .unwrap_or(origin.y - 1.54);
+    let release = Vec3::new(horiz_x, resting_y_on_surface(gear.kind, surface_y) + 0.015, horiz_z);
 
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
     gear.parent = Entity::NONE;
     world.insert(item, gear);
-    world.insert(
-        item,
-        Spot { at: release.wide(), turn: Quat::around(Vec3::Y, atan2(-flat.x, -flat.z)), place: eye.place },
-    );
+    world.insert(item, Spot { at: release.wide(), turn: Quat::around(Vec3::Y, yaw), place: eye.place });
     world.insert(item, collider_for(part, true));
     let mut mass = mass_for(part);
-    if part.two_handed {
-        mass.bounce = 0.01;
-    }
+    mass.bounce = 0.01;
     world.insert(item, mass);
-    world.insert(item, Moving { velocity, spin, still_for: 0.0, ..Moving::default() });
+    world.insert(
+        item,
+        Moving {
+            velocity: Vec3::new(0.0, -0.05, 0.0),
+            spin: Vec3::ZERO,
+            still_for: 0.0,
+            ..Moving::default()
+        },
+    );
+    if gear.kind == PART_TRIPOD {
+        world.insert(item, EqSetup::placed_at(release));
+    }
     wake(world, item);
-    if let Some(opt_e) = rig_optics_entity(world) {
+
+    // Only apply optical collimation/finder shock when dropped from height (> 0.35 m),
+    // not when gently setting down on a table, workbench, or while crouched low to the ground.
+    let hand_bottom_y = origin.y - 0.55;
+    let drop_height = (hand_bottom_y - surface_y).max(0.0);
+    if drop_height > OPTICAL_SHOCK_DROP_HEIGHT_M
+        && let Some(opt_e) = rig_optics_entity(world)
+    {
         let seed = u64::from(world.tick.max(1));
         let has_finder = is_tube(gear.kind) && fitted_finder(world, item).is_some();
         if let Some(mut optics) = world.get_mut::<RigOptics>(opt_e) {
@@ -2326,6 +2517,7 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::PickUp(item) => pick_up(world, player, item),
         ItemAction::PutHome(item) => put_home(world, player, item),
         ItemAction::PlaceBase { item, at, yaw } => place_base(world, player, item, at, yaw),
+        ItemAction::PlaceSurface { item, at, yaw } => place_surface(world, player, item, at, yaw),
         ItemAction::Fit { item, parent } => fit_item(world, player, item, parent),
         ItemAction::ToggleCap(tube) => toggle_cap(world, tube),
         ItemAction::Remove(item) => remove_item(world, player, item),

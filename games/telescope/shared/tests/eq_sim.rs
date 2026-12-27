@@ -442,3 +442,94 @@ fn latitude_tolerance_accepts_39_000_through_41_000_without_rounding_ambiguity()
         assert!(!eq.is_latitude_set(), "latitude {lat:.3}° outside ±1.05° must fail");
     }
 }
+
+#[test]
+fn second_order_ra_and_dec_pendulum_inertia_stiction_cushioned_stops_and_lock_zeroing() {
+    use eq_sim::{DEC_BALANCE_TOLERANCE_NM, DEC_MAX_VEL_RAD_S, DEC_SAG_MAX_RAD, RA_MAX_VEL_RAD_S};
+    use std::mem::size_of;
+
+    // Zero-padding repr(C) component size with dec_vel_rad_s added (10 f32s + 3 bools + 1 u8 = 44 B).
+    assert_eq!(size_of::<EqSetup>(), 44);
+    assert_eq!(EqSetup::on_patio().dec_vel_rad_s, 0.0);
+
+    // 1. DEC moment of inertia scales physically with optical tube mass (Meridian 8 > Larkspur 80).
+    let base = EqSetup::on_patio();
+    let i_lark = base.dec_inertia_kg_m2(LARKSPUR_MASS_KG);
+    let i_meridian = base.dec_inertia_kg_m2(5.7);
+    assert!(i_lark > 0.20 && i_meridian > i_lark, "I_lark={i_lark}, I_meridian={i_meridian}");
+
+    // 2. Genuine 2nd-order DEC acceleration from rest: velocity ramps smoothly from 0 under gravity,
+    //    heavier tube accelerates slower under equal torque, and cushions smoothly to stop with zero bounce.
+    let mut light = EqSetup::on_patio();
+    let mut heavy = EqSetup::on_patio();
+    let mut dec_vels = Vec::new();
+    for _ in 0..8 {
+        light.tick_dec_balance_drift_with_mass(1.0 / 60.0, 0.85, LARKSPUR_MASS_KG, false);
+        heavy.tick_dec_balance_drift_with_mass(1.0 / 60.0, 0.85, 5.7, false);
+        dec_vels.push(light.dec_vel_rad_s.abs());
+    }
+    assert!(
+        dec_vels[0] > 0.0
+            && dec_vels[0] < dec_vels[1]
+            && dec_vels[1] < dec_vels[2]
+            && dec_vels[2] < dec_vels[3],
+        "2nd-order DEC velocity must ramp smoothly from rest, got {dec_vels:?}"
+    );
+    assert!(
+        heavy.dec_vel_rad_s.abs() < light.dec_vel_rad_s.abs(),
+        "heavier tube (higher I_dec) must accelerate more slowly under identical torque: heavy={} light={}",
+        heavy.dec_vel_rad_s,
+        light.dec_vel_rad_s
+    );
+    for _ in 0..240 {
+        light.tick_dec_balance_drift_with_mass(1.0 / 60.0, 0.85, LARKSPUR_MASS_KG, false);
+        assert!(light.dec_vel_rad_s.abs() <= DEC_MAX_VEL_RAD_S + 1e-5);
+        assert!(light.dec_angle_rad.abs() <= DEC_SAG_MAX_RAD + 1e-5);
+    }
+    assert!(
+        (light.dec_angle_rad + DEC_SAG_MAX_RAD).abs() < 0.02 && light.dec_vel_rad_s.abs() < 1e-3,
+        "DEC must cushion cleanly into stop without bounce: angle={}, vel={}",
+        light.dec_angle_rad,
+        light.dec_vel_rad_s
+    );
+
+    // 3. Balanced unlocked mount holds wherever posed on BOTH RA & DEC via bearing stiction!
+    let mut posed = EqSetup::on_patio();
+    posed.set_cw_pos(EqSetup::ideal_cw_pos(LARKSPUR_MASS_KG, 1));
+    posed.ra_angle_rad = 0.42;
+    posed.dec_angle_rad = 0.35;
+    assert_eq!(posed.tick_balance_drift(2.0, LARKSPUR_MASS_KG, 1), 0.0);
+    assert_eq!(
+        posed.tick_dec_balance_drift_with_mass(2.0, DEC_BALANCE_TOLERANCE_NM * 0.8, LARKSPUR_MASS_KG, false),
+        0.0
+    );
+    assert_eq!(posed.ra_angle_rad, 0.42);
+    assert_eq!(posed.dec_angle_rad, 0.35);
+    assert_eq!(posed.ra_vel_rad_s, 0.0);
+    assert_eq!(posed.dec_vel_rad_s, 0.0);
+
+    // 4. Cushioned RA stop decelerates smoothly before ±RA_STOP_RAD and sticks with zero bounce.
+    let mut ra_cushion = EqSetup::on_patio();
+    ra_cushion.ra_angle_rad = 98.0 * eq_sim::DEG;
+    ra_cushion.ra_vel_rad_s = RA_MAX_VEL_RAD_S * 0.85;
+    let vel_before = ra_cushion.ra_vel_rad_s;
+    ra_cushion.tick_balance_drift(1.0 / 60.0, LARKSPUR_MASS_KG, 1);
+    assert!(
+        ra_cushion.ra_vel_rad_s < vel_before,
+        "cushion zone near +RA_STOP_RAD must smoothly decelerate RA speed: {vel_before} -> {}",
+        ra_cushion.ra_vel_rad_s
+    );
+    for _ in 0..60 {
+        ra_cushion.tick_balance_drift(1.0 / 60.0, LARKSPUR_MASS_KG, 1);
+    }
+    assert!(ra_cushion.ra_angle_rad <= RA_STOP_RAD + 1e-5);
+
+    // 5. Locking clutches cleanly zeroes BOTH ra_vel_rad_s and dec_vel_rad_s!
+    let mut moving = EqSetup::on_patio();
+    moving.tick_balance_drift(0.25, LARKSPUR_MASS_KG, 1);
+    moving.tick_dec_balance_drift_with_mass(0.25, 0.90, LARKSPUR_MASS_KG, false);
+    assert!(moving.ra_vel_rad_s.abs() > 0.1 && moving.dec_vel_rad_s.abs() > 0.1);
+    moving.lock_clutches();
+    assert_eq!(moving.ra_vel_rad_s, 0.0);
+    assert_eq!(moving.dec_vel_rad_s, 0.0);
+}

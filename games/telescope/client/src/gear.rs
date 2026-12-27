@@ -72,10 +72,142 @@ pub struct Gear {
     focus_set: bool,
     rack_mm: [Option<f32>; 2],
     smooth_eq: Option<(f32, f32)>,
+    mounts: MountSmoother,
 }
 
 const NEUTRAL_MM: f32 = 24.;
 const CRIMSON: Vec3 = Vec3::new(1., 0.05, 0.02);
+
+fn wrap_rad(d: f32) -> f32 {
+    (d + PI).rem_euclid(TAU) - PI
+}
+
+fn wrap_deg(d: f32) -> f32 {
+    (d + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// Velocity-aware 60 FPS interpolator for a single replicated mount axis between 20 Hz server
+/// snapshots. Advances smoothly on every 60 Hz frame with < 1 snapshot lag, zero overshoot, and
+/// clean snapping on teleports, resets, or mount removal.
+#[derive(Default, Clone, Copy)]
+struct SmoothAxis {
+    initialized: bool,
+    shown: f32,
+    prev_rep: f32,
+    rep: f32,
+    elapsed: f32,
+    span: f32,
+    since_change: f32,
+}
+
+impl SmoothAxis {
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    fn snap(&mut self, value: f32) -> f32 {
+        self.initialized = true;
+        self.shown = value;
+        self.prev_rep = value;
+        self.rep = value;
+        self.elapsed = 0.0;
+        self.span = 0.053;
+        self.since_change = 0.0;
+        value
+    }
+
+    fn update_linear(&mut self, target: f32, dt: f32, max_snap: f32) -> f32 {
+        self.update_inner(target, dt, max_snap, |a, b| a - b, |v| v)
+    }
+
+    fn update_rad(&mut self, target: f32, dt: f32, max_snap: f32) -> f32 {
+        self.update_inner(target, dt, max_snap, |a, b| wrap_rad(a - b), |v| v.rem_euclid(TAU))
+    }
+
+    fn update_signed_rad(&mut self, target: f32, dt: f32, max_snap: f32) -> f32 {
+        self.update_inner(target, dt, max_snap, |a, b| wrap_rad(a - b), wrap_rad)
+    }
+
+    fn update_deg(&mut self, target: f32, dt: f32, max_snap: f32) -> f32 {
+        self.update_inner(target, dt, max_snap, |a, b| wrap_deg(a - b), wrap_deg)
+    }
+
+    fn update_inner(
+        &mut self,
+        target: f32,
+        dt: f32,
+        max_snap: f32,
+        diff_fn: impl Fn(f32, f32) -> f32,
+        norm_fn: impl Fn(f32) -> f32,
+    ) -> f32 {
+        if !self.initialized || dt <= 0.0 || dt >= 0.15 || diff_fn(target, self.shown).abs() > max_snap {
+            return self.snap(target);
+        }
+        self.since_change = (self.since_change + dt).min(1.0);
+        if diff_fn(target, self.rep).abs() > 1e-6 {
+            let interval =
+                if self.since_change <= 0.12 { self.since_change.clamp(0.050, 0.075) } else { 0.050 };
+            self.prev_rep = self.shown;
+            self.rep = target;
+            self.span = (interval * 1.06).clamp(0.053, 0.082);
+            self.elapsed = 0.0;
+            self.since_change = 0.0;
+        }
+        self.elapsed += dt;
+        let u = (self.elapsed / self.span.max(0.050)).clamp(0.0, 1.0);
+        let step = diff_fn(self.rep, self.prev_rep);
+        self.shown = if u >= 1.0 || step.abs() < 1e-6 { self.rep } else { norm_fn(self.prev_rep + step * u) };
+        self.shown
+    }
+}
+
+#[derive(Default)]
+struct MountSmoother {
+    eq_ra: SmoothAxis,
+    eq_dec: SmoothAxis,
+    eq_cw_pos: SmoothAxis,
+    eq_level_x: SmoothAxis,
+    eq_level_z: SmoothAxis,
+    eq_dec_slide: SmoothAxis,
+    eq_az_deg: SmoothAxis,
+    eq_lat_deg: SmoothAxis,
+    dob_az: SmoothAxis,
+    dob_alt: SmoothAxis,
+    altaz_az: SmoothAxis,
+    altaz_alt: SmoothAxis,
+}
+
+impl MountSmoother {
+    fn reset_eq_all(&mut self) {
+        self.eq_ra.reset();
+        self.eq_dec.reset();
+        self.eq_cw_pos.reset();
+        self.eq_level_x.reset();
+        self.eq_level_z.reset();
+        self.eq_dec_slide.reset();
+        self.eq_az_deg.reset();
+        self.eq_lat_deg.reset();
+    }
+
+    fn reset_eq_head(&mut self) {
+        self.eq_ra.reset();
+        self.eq_dec.reset();
+        self.eq_cw_pos.reset();
+        self.eq_dec_slide.reset();
+        self.eq_az_deg.reset();
+        self.eq_lat_deg.reset();
+    }
+
+    fn reset_dob(&mut self) {
+        self.dob_az.reset();
+        self.dob_alt.reset();
+    }
+
+    fn reset_altaz(&mut self) {
+        self.altaz_az.reset();
+        self.altaz_alt.reset();
+    }
+}
 
 impl Default for Gear {
     fn default() -> Self {
@@ -112,6 +244,7 @@ impl Default for Gear {
             focus_set: false,
             rack_mm: [None; 2],
             smooth_eq: None,
+            mounts: MountSmoother::default(),
         }
     }
 }
@@ -1213,24 +1346,55 @@ impl Gear {
             .map(|e| session.world.get_or_default::<FieldTools>(e))
             .unwrap_or_default();
         let mut live_eq = items::eq_setup(&session.world).unwrap_or_else(eq_sim::EqSetup::on_patio);
-        if let Some((smooth_az, smooth_lat)) = self.smooth_eq {
-            live_eq.polar_az_err_deg = smooth_az;
-            live_eq.polar_alt_err_deg = smooth_lat - eq_sim::SITE_LAT_DEG;
-        }
-        if let Some((grab_e, _, grab_turn)) = grab_tube
-            && gear.iter().any(|(e, _, g)| {
-                *e == grab_e
+        let tripod_fitted = gear.iter().any(|(_, _, g)| g.kind == PART_TRIPOD && g.state == STATE_FITTED);
+        let eq_head_fitted = gear
+            .iter()
+            .any(|(_, _, g)| g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && !g.parent.is_none());
+        let grabbing_eq = grab_tube.filter(|(grab_e, _, _)| {
+            gear.iter().any(|(e, _, g)| {
+                *e == *grab_e
                     && items::is_eq_tube(g.kind)
                     && g.state == STATE_FITTED
                     && session.world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD)
             })
-        {
-            let cradle_turn =
-                items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, optics.dec_slide_m).cradle_turn;
-            let (ra, dec) = items::solve_eq_angles(cradle_turn, grab_turn.forward(), live_eq.ra_angle_rad);
-            live_eq.ra_angle_rad = ra;
-            live_eq.dec_angle_rad = dec;
-        }
+        });
+        let smooth_dec_slide = if !tripod_fitted {
+            self.mounts.reset_eq_all();
+            optics.dec_slide_m
+        } else {
+            live_eq.level_x_deg = self.mounts.eq_level_x.update_linear(live_eq.level_x_deg, dt, 2.5);
+            live_eq.level_z_deg = self.mounts.eq_level_z.update_linear(live_eq.level_z_deg, dt, 2.5);
+            if eq_head_fitted {
+                if let Some((smooth_az, smooth_lat)) = self.smooth_eq {
+                    live_eq.polar_az_err_deg = self.mounts.eq_az_deg.snap(smooth_az);
+                    live_eq.polar_alt_err_deg =
+                        self.mounts.eq_lat_deg.snap(smooth_lat) - eq_sim::SITE_LAT_DEG;
+                } else {
+                    let s_az = self.mounts.eq_az_deg.update_deg(live_eq.azimuth_deg(), dt, 35.0);
+                    let s_lat = self.mounts.eq_lat_deg.update_linear(live_eq.latitude_deg(), dt, 20.0);
+                    live_eq.polar_az_err_deg = s_az;
+                    live_eq.polar_alt_err_deg = s_lat - eq_sim::SITE_LAT_DEG;
+                }
+                let dec_slide = self.mounts.eq_dec_slide.update_linear(optics.dec_slide_m, dt, 0.08);
+                live_eq.cw_pos = self.mounts.eq_cw_pos.update_linear(live_eq.cw_pos, dt, 0.18);
+                if let Some((_, _, grab_turn)) = grabbing_eq {
+                    let cradle_turn =
+                        items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, dec_slide).cradle_turn;
+                    let (ra, dec) =
+                        items::solve_eq_angles(cradle_turn, grab_turn.forward(), live_eq.ra_angle_rad);
+                    live_eq.ra_angle_rad = self.mounts.eq_ra.snap(ra);
+                    live_eq.dec_angle_rad = self.mounts.eq_dec.snap(dec);
+                } else {
+                    live_eq.ra_angle_rad = self.mounts.eq_ra.update_linear(live_eq.ra_angle_rad, dt, 0.85);
+                    live_eq.dec_angle_rad =
+                        self.mounts.eq_dec.update_signed_rad(live_eq.dec_angle_rad, dt, 0.85);
+                }
+                dec_slide
+            } else {
+                self.mounts.reset_eq_head();
+                optics.dec_slide_m
+            }
+        };
         let eq_tilt = (Quat::around(Vec3::X, live_eq.level_x_deg * eq_sim::DEG)
             * Quat::around(Vec3::Z, live_eq.level_z_deg * eq_sim::DEG))
         .normalized();
@@ -1247,7 +1411,7 @@ impl Gear {
                     .world
                     .get::<Spot>(head_item.parent)
                     .map_or(head_spot.at.narrow() - Vec3::Y * items::TRIPOD_TOP_HEIGHT, |s| s.at.narrow());
-                let rig = items::eq_rig_pose(tripod_at, Quat::NONE, live_eq, optics.dec_slide_m);
+                let rig = items::eq_rig_pose(tripod_at, Quat::NONE, live_eq, smooth_dec_slide);
                 (*head_e, Joint { at: rig.head_at, turn: rig.head_turn })
             });
 
@@ -1256,6 +1420,55 @@ impl Gear {
                 (tube_e, item.kind, item.parent, grab_az, Joint { at: spot.at.narrow(), turn: grab_turn })
             })
         });
+
+        // Smooth 60 FPS Dobsonian azimuth & altitude between 20 Hz snapshots.
+        let smooth_dob = if let Some(&(tube_e, _, tube_item)) = gear
+            .iter()
+            .find(|(_, _, g)| g.kind == PART_BIG_TUB_8 && g.state == STATE_FITTED && !g.parent.is_none())
+        {
+            let (az, alt) = if let Some((ge, PART_BIG_TUB_8, _, grab_az, grab_j)) = grabbed_info
+                && ge == tube_e
+            {
+                let grab_alt = asin(grab_j.turn.forward().y.clamp(-1.0, 1.0));
+                (self.mounts.dob_az.snap(grab_az), self.mounts.dob_alt.snap(grab_alt))
+            } else {
+                (
+                    self.mounts.dob_az.update_rad(tube_item.az, dt, 0.85),
+                    self.mounts.dob_alt.update_linear(tube_item.alt, dt, 0.85),
+                )
+            };
+            Some((tube_e, tube_item.parent, az, alt))
+        } else {
+            self.mounts.reset_dob();
+            None
+        };
+
+        // Smooth 60 FPS Alt-Az head azimuth & saddle altitude between 20 Hz snapshots.
+        let smooth_altaz = if let Some(&(head_e, _, head_item)) = gear
+            .iter()
+            .find(|(_, _, g)| g.kind == PART_ALTAZ_HEAD && g.state == STATE_FITTED && !g.parent.is_none())
+        {
+            let altaz_tube = gear.iter().find(|(_, _, g)| {
+                g.state == STATE_FITTED && g.parent == head_e && items::is_altaz_tube(g.kind)
+            });
+            let (az, alt) = if let Some((_, _, tube_parent, grab_az, grab_j)) = grabbed_info
+                && tube_parent == head_e
+            {
+                let grab_alt = asin(grab_j.turn.forward().y.clamp(-1.0, 1.0));
+                (self.mounts.altaz_az.snap(grab_az), self.mounts.altaz_alt.snap(grab_alt))
+            } else {
+                let target_az = altaz_tube.map_or(head_item.az, |(_, _, g)| g.az);
+                let target_alt = altaz_tube.map_or(0.0, |(_, _, g)| g.alt);
+                (
+                    self.mounts.altaz_az.update_rad(target_az, dt, 0.85),
+                    self.mounts.altaz_alt.update_linear(target_alt, dt, 0.85),
+                )
+            };
+            Some((head_e, az, alt))
+        } else {
+            self.mounts.reset_altaz();
+            None
+        };
         let mut bearings = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut eq_joints = BTreeMap::<Entity, (Joint, Joint)>::new();
         let mut altaz_joints = BTreeMap::<Entity, Joint>::new();
@@ -1280,6 +1493,17 @@ impl Gear {
                 && item.kind == PART_DOB_BASE
             {
                 Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -grab_az) }
+            } else if let Some((tube_e, _, s_az, s_alt)) = smooth_dob
+                && entity == tube_e
+            {
+                let turn =
+                    Quat::around(Vec3::Y, -s_az) * Quat::around(Vec3::X, s_alt.clamp(-4.0 * DEG, 90.0 * DEG));
+                Joint { at: spot.at.narrow(), turn }
+            } else if let Some((_, dob_parent, s_az, _)) = smooth_dob
+                && entity == dob_parent
+                && item.kind == PART_DOB_BASE
+            {
+                Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -s_az) }
             } else if item.state == STATE_LOOSE {
                 let shown = session.shown(entity, now).unwrap_or(spot);
                 Joint { at: shown.at.narrow(), turn: shown.turn }
@@ -1777,7 +2001,7 @@ impl Gear {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let tube_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * optics.dec_slide_m;
+                            + tube_turn.forward() * smooth_dec_slide;
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
                         saddle_j.child(ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * VIXEN_RAIL_OFFSET_Y, Quat::NONE)
@@ -1867,27 +2091,21 @@ impl Gear {
                 PART_ALTAZ_HEAD => {
                     let head_target = if is_mine || item.state != STATE_FITTED {
                         base_joint
-                    } else if let Some((_, _, tube_parent, grab_az, _)) = grabbed_info
-                        && tube_parent == entity
+                    } else if let Some((head_e, s_az, _)) = smooth_altaz
+                        && head_e == entity
                     {
-                        Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -grab_az) }
+                        Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -s_az) }
                     } else {
                         base_joint
                     };
                     let head_pose = transfer(20, head_target);
                     let alt_rad = if !is_mine && item.state == STATE_FITTED {
-                        if let Some((_, _, tube_parent, _, grab_j)) = grabbed_info
-                            && tube_parent == entity
+                        if let Some((head_e, _, s_alt)) = smooth_altaz
+                            && head_e == entity
                         {
-                            asin(grab_j.turn.forward().y.clamp(-1.0, 1.0))
+                            s_alt
                         } else {
-                            gear.iter()
-                                .find(|(_, _, g)| {
-                                    g.state == STATE_FITTED
-                                        && g.parent == entity
-                                        && items::is_altaz_tube(g.kind)
-                                })
-                                .map_or(0.0, |(_, _, g)| g.alt)
+                            0.0
                         }
                     } else {
                         0.0
@@ -1975,7 +2193,7 @@ impl Gear {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let tube_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * optics.dec_slide_m
+                            + tube_turn.forward() * smooth_dec_slide
                             - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
@@ -2003,7 +2221,7 @@ impl Gear {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let tube_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * optics.dec_slide_m
+                            + tube_turn.forward() * smooth_dec_slide
                             - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
                         Joint { at: tube_at, turn: tube_turn }
                     } else {
