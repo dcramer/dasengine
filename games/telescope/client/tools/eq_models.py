@@ -3,8 +3,9 @@
 # ///
 """Build the equatorial kit. From the repository root, with OUT a scratch directory:
 
-    taskset -c 0-3 uv run games/telescope/client/tools/eq_models.py "$OUT"
-    taskset -c 0-3 cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 pixels.eq_head=24000 "$OUT"/{tripod,eq_head,eq_cradle,eq_ra,eq_saddle,cw5,larkspur80}.gltf
+    taskset -c 0-3 uv run games/telescope/client/tools/eq_models.py "$OUT" --pack
+
+Use --check instead to verify the checked-in pack. Omit both for glTF only.
 
 Dimensions are in mm in the game's frame until export. North and the objective
 are along -Z. eq_head starts at the tripod flange O (Y=920).
@@ -18,6 +19,9 @@ The 40° tilt is already in these meshes. Only cw5 and larkspur80 need the
 extra X tilt: apply it first, then R or R * D respectively. Their centres
 are CROSS + R(-d*DEC), 110 <= d <= 382, and CROSS + R(184*DEC).
 
+LARKSPUR_VISUAL_BACK = (0, 0, 0.390001) metres, 1 µm beyond the nominal
+390 mm face for packed vertex rounding. Seat the star diagonal or
+camera along +Z, or turn an eyepiece +90 degrees about X at this shoulder.
 Both finder feet face -Z with +45 degrees about Z in the larkspur80 frame.
 After packing, use (-a, a, 0.3315) metres with a = 0.02969911 for finder850
 or 0.03394172 for red_dot. Apply gear::IMPORT to the raw finder850 mesh only.
@@ -767,10 +771,16 @@ def larkspur80(m):
                   (48, 295, "blue"), (42, 301, "black"), (38, 301, "black"),
                   (38, 315, "black"), (36, 317, "black"), (36, 346, "black"),
                   (33, 349, "black"), (27, 349, "black"), (27, 369, "nickel"),
-                  (31, 369, "black"), (32, 371, "black"), (32, 378, "black"),
-                  (31, 379, "black"), (19, 379, "black"), (19, 390, "steel"),
-                  (0, 390, "black")], 40,
-           omit=lambda z, r, i: z == 317 and 11 <= i < 19)
+                  (28.5, 369, "black"), (28.5, 371, "blue"), (26, 373, "blue"),
+                  (22, 373, "black"), (22, 377, "black"), (22, 385, "black"), (22, 386, "gold"),
+                  (22, 389, "blue"), (21, 390, "nickel"), (16.6, 390, "black"),
+                  (16.15, 389.55, "steel"), (16.15, 384, "black"),
+                  # Recessed brass ring around the 1.25 inch barrel.
+                  (16.5, 383.8, "flock"), (16.15, 383.3, "gold"),
+                  (16.15, 378.7, "gold"), (16.5, 378.2, "gold"),
+                  (16.15, 378, "black"), (16.15, 354, "flock"), (13, 354, "black"),
+                  (13, 349, "flock"), (0, 349, "flock")], 40,
+           omit=lambda z, r, i: (z == 317 and 11 <= i < 19) or (z == 377 and r == 22 and i in (4, 15)))
     finder_shoe(m)
     m.drum(Z*309, Y, 36, 45, 3, "nickel", 12)
     m.knob(Z*309+Y*45, Y, 7.5, 9, flutes=.6)
@@ -783,26 +793,48 @@ def larkspur80(m):
         m.knob(p+axle*54, axle, 19, 17, flutes=1.1)
     m.drum(p, X, 72.6, 77, 7, "black")
     m.knob(p+X*77, X, 12, 14, "gold", .85)
-    m.drum(Z*375, Y, 30, 43, 3, "steel", 12)
-    m.knob(Z*375+Y*43, Y, 7, 7, flutes=.6)
 
-    # The 45-degree mirror housing turns into an open 1.25 inch socket.
-    p = Z*414
-    m.prism(p, Y, Z, [(-21, -26), (22, -26), (22, 22), (12, 22), (-21, -11)],
-            42, "black", 2)
-    m.turn(p, Y, [(0, 22), (21, 22, "black"), (23, 24, "black"),
-                  (23, 47, "black"), (23, 49, "gold"), (23, 54, "black"),
-                  (22, 55, "black"), (16.5, 55, "black"), (15.875, 54, "nickel"),
-                  (15.875, 26, "flock"), (0, 26, "flock")])
-    m.drum(p+Y*39, X, 22, 31, 3, "gold", 12)
-    m.knob(p+Y*39+X*31, X, 7, 9, flutes=.6)
+    # Turn the two thumbscrews on the normals of the missing collar flats.
+    # Each stem fills its port and stops outside the open bore.
+    for i in (4, 15):
+        a = tau*(i+.5)/40
+        axis = X*cos(a)+Y*sin(a)
+        at = Z*381
+        base = 22*cos(tau/80)
+        port(m, at+axis*base, axis, Z, 4, 22*sin(tau/80), 1.5)
+        m.turn(at, axis, [(1.5, base), (1.5, 27, "steel"), (5, 27, "gold")], 24, Z)
+        m.turn(at, axis, [(5, 27), (5, 27.65, "gold"), (5, 33.35, "gold"), (5, 34, "gold")],
+               24, Z, flutes=.65, reshape=lambda ray, h: ray.unit()*5 if h in (27, 34) else None)
+        m.turn(at, axis, [(5, 34), (3.7, 34, "gold"), (3.35, 33.65, "black"),
+                          (0, 33.65, "nickel")], 24, Z)
 
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
-    out = Path(sys.argv[1])
+    out = Path(sys.argv[1]).resolve()
     out.mkdir(exist_ok=True, parents=True)
-    for build in (tripod, eq_head, eq_cradle, eq_ra, eq_saddle, cw5, larkspur80):
+    shapes = (tripod, eq_head, eq_cradle, eq_ra, eq_saddle, cw5, larkspur80)
+    for build in shapes:
         model = Model()
         build(model)
         model.export(out, build.__name__)
+
+    if "--pack" in sys.argv or "--check" in sys.argv:
+        import subprocess
+        from house_props import contact_tool, edit_levels
+
+        here = Path(__file__).resolve()
+        pack = here.parents[1]/"assets/eq_gear.pack"
+        path = out/pack.name
+        subprocess.run(["cargo", "das", "import", path, "pixels=2250", "pixels.eq_head=24000",
+                        *(out/f"{shape.__name__}.gltf" for shape in shapes)],
+                       cwd=here.parents[4], check=True)
+        # Simplification can fold the collar and shoe onto adjacent faces.
+        # Trim only Larkspur, preserving the other six meshes at every level.
+        data = edit_levels(contact_tool(out), path, "larkspur80")
+        if "--check" in sys.argv:
+            if data != pack.read_bytes():
+                sys.exit(f"{pack} differs. Run {here} {out} --pack to regenerate it.")
+            print("Rebuilt pack matches byte for byte.")
+        else:
+            pack.write_bytes(data)

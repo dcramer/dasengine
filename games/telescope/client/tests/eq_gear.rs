@@ -70,7 +70,7 @@ fn equatorial_kit() {
         ("eq_ra", [-0.054, -0.330, -0.281], [0.048, 0.087, 0.082]),
         ("eq_saddle", [-0.042, 0.033, 0.018], [0.054, 0.126, 0.118]),
         ("cw5", [-0.0725, -0.024, -0.0725], [0.119, 0.024, 0.0725]),
-        ("larkspur80", [-0.073, -0.083, -0.344], [0.093, 0.056, 0.437]),
+        ("larkspur80", [-0.073, -0.083, -0.344], [0.093, 0.056, 0.390]),
     ];
     assert_eq!(pack.names(), bounds.map(|(name, _, _)| name));
     let finest = |name: &str| &kit.meshes[pack.mesh(name, 0.).unwrap().0 as usize];
@@ -98,7 +98,14 @@ fn equatorial_kit() {
     assert!(CROSS_FROM_PIVOT.distance(items::eq_ra_axis() * 0.121) < 1e-7);
     assert!(CLUTCH_RA.distance(Vec3::X * 0.054 + items::eq_ra_axis() * 0.058) < 1e-7);
     check_scale(&kit, finest("eq_head"));
-    check_finders(finest("larkspur80"));
+    for (level, (id, _)) in pack.kind("larkspur80").unwrap().levels.iter().enumerate().skip(1) {
+        let mesh = &kit.meshes[id.0 as usize];
+        let overlaps = mesh.coplanar_overlaps();
+        assert!(overlaps.is_empty(), "Larkspur LOD {level} overlaps at {:?}", overlaps.first());
+    }
+    let tube = finest("larkspur80");
+    check_finders(tube);
+    check_optics(tube);
     for latitude in [20., 31., 40., 55.] {
         for ra in [-60., 60.] {
             for dec in [-45., 45.] {
@@ -111,6 +118,84 @@ fn equatorial_kit() {
         check_assembly(finest, latitude, 0., 0.);
     }
     check_assembly(finest, 40., -63.75, -48.75);
+}
+
+// Move out 1 µm from each nominal face for independent vertex rounding.
+const LARKSPUR_VISUAL_BACK: Vec3 = Vec3::new(0., 0., 0.390_001);
+const SOLAR_FILTER: Vec3 = Vec3::new(0., 0., -0.348_001);
+
+fn check_optics(tube: &Packed) {
+    let points: Vec<_> = tube.points.as_chunks::<POINT_BYTES>().0.iter().map(position).collect();
+    let z = Vec3::Z;
+    let seat = points.iter().map(|p| p.z).reduce(f32::max).unwrap();
+    let lip = points.iter().map(|p| p.z).reduce(f32::min).unwrap();
+    for (depth, radius) in [(0., 0.0166), (0.0062, 0.0165), (0.0113, 0.01615), (0.036, 0.01615)] {
+        rim(&points, LARKSPUR_VISUAL_BACK - z * depth, z, Vec3::X * radius, 40);
+    }
+    for i in [4.5, 15.5] {
+        let axis = Quat::around(z, TAU * i / 40.).right();
+        rim(&points, z * 0.381 + axis * 0.034, axis, z * 0.005, 24);
+    }
+    // A straight barrel needs the full insertion depth clear, even at the groove.
+    for p in &points {
+        if p.z > 0.35401 {
+            assert!(p.along_plane(z).length() > 0.016, "blocked Larkspur bore at {p:?}");
+        }
+    }
+    let pitch = Quat::around(Vec3::X, TAU / 4.);
+    let (workshop, parts) = load(include_bytes!("../assets/workshop.pack"));
+    let (obs, gear) = load(include_bytes!("../assets/observatory_gear.pack"));
+    let (legacy, kit) = load(include_bytes!("../assets/gear.pack"));
+    for (pack, models, name, turn) in [
+        (&workshop, &parts, "star_diagonal", Quat::NONE),
+        (&obs, &gear, "cmos_camera", Quat::NONE),
+        (&obs, &gear, "eyepiece_20", pitch),
+        (&obs, &gear, "eyepiece_13", pitch),
+        (&legacy, &kit, "e32", pitch * IMPORT),
+        (&legacy, &kit, "e9", pitch * IMPORT),
+    ] {
+        let part = &models.meshes[pack.mesh(name, 0.).unwrap().0 as usize];
+        let fitted: Vec<_> = part
+            .points
+            .as_chunks::<POINT_BYTES>()
+            .0
+            .iter()
+            .map(|p| LARKSPUR_VISUAL_BACK + turn.turn(position(p)))
+            .collect();
+        let shoulder = fitted
+            .iter()
+            .filter(|p| p.along_plane(z).length() > 0.016)
+            .map(|p| p.z)
+            .reduce(f32::min)
+            .unwrap();
+        let gap = shoulder - seat;
+        assert!((0.0..0.000005).contains(&gap), "{name} shoulder gap {} µm", gap * 1e6);
+        assert!(fitted.iter().all(|p| p.z > 0.35401), "{name} bottoms out");
+        for side in [-Vec3::X, Vec3::X] {
+            let at = LARKSPUR_VISUAL_BACK + side * 0.017;
+            surface(tube, &points, at, z);
+            surface(part, &fitted, at, -z);
+        }
+    }
+
+    let cell = &gear.meshes[obs.mesh("solar_filter", 0.).unwrap().0 as usize];
+    let filter: Vec<_> =
+        cell.points.as_chunks::<POINT_BYTES>().0.iter().map(|p| SOLAR_FILTER + position(p)).collect();
+    let stop =
+        filter.iter().filter(|p| p.along_plane(z).length() < 0.055).map(|p| p.z).reduce(f32::max).unwrap();
+    assert!((0.0..0.000005).contains(&(lip - stop)), "solar cell must seat flush on the lip");
+    // Compare each flat nylon tip with the furthest point of the actual
+    // shield under it. The lower two screws straddle a facet off-centre.
+    for i in 0..3 {
+        let axis = Quat::around(z, TAU * i as f32 / 3.).up();
+        let band = |p: &&Vec3| {
+            (p.z + 0.336).abs() < 0.0021 && p.dot(axis.cross(z)).abs() < 0.0022 && p.dot(axis) > 0.054
+        };
+        let shield = points.iter().filter(band).map(|p| p.dot(axis)).reduce(f32::max).unwrap();
+        let tip = filter.iter().filter(band).map(|p| p.dot(axis)).reduce(f32::min).unwrap();
+        let gap = tip - shield;
+        assert!((0.0..0.000005).contains(&gap), "solar screw {i} clearance {} µm", gap * 1e6);
+    }
 }
 
 fn check_finders(tube: &Packed) {

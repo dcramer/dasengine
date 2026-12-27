@@ -9,7 +9,7 @@ const FILE: &[u8] = include_bytes!("../assets/observatory_gear.pack");
 const BOUNDS: [(&str, [f32; 3], [f32; 3]); 5] = [
     ("meridian8", [-119.0429, 0., -216.], [116., 262., 216.]),
     ("cmos_camera", [-39., -39., -24.], [39., 39., 74.]),
-    ("solar_filter", [-57.3596, -52., 0.], [57.3596, 63., 36.]),
+    ("solar_filter", [-65.1538, -60.8694, 0.], [65.1538, 72., 36.]),
     ("eyepiece_20", [-21.5, -26., -21.5], [21.5, 76., 21.5]),
     ("eyepiece_13", [-27., -26., -27.], [27., 88., 27.]),
 ];
@@ -83,8 +83,9 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
         }
     }
     let rim = |center: Vec3, radius: f32, sides: usize| {
+        let phase = if name == "solar_filter" { 0.5 } else { 0. };
         for i in 0..sides {
-            let (s, c) = das_math::sin_cos(std::f32::consts::TAU * i as f32 / sides as f32);
+            let (s, c) = das_math::sin_cos(std::f32::consts::TAU * (i as f32 + phase) / sides as f32);
             let at = center + (x * c + y * s) * radius;
             assert!(points.iter().any(|p| p.distance(at) < 0.012), "{name} missing rim at {at:?}");
         }
@@ -112,12 +113,15 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
             probe(Vec3::new(10., -22., 75.), -z, 2.6);
         }
         "solar_filter" => {
-            rim(Vec3::ZERO, 41., 40);
-            rim(z * 31., 52., 40);
+            rim(Vec3::ZERO, 45., 48);
+            rim(z * 31., 61., 48);
+            rim(z * 4., 57., 48);
+            rim(z * 35.3, 57., 48);
             for i in 0..3 {
                 let (s, c) = das_math::sin_cos(std::f32::consts::TAU * i as f32 / 3.);
                 let axis = y * c - x * s;
-                probe(z * 23. + axis * 65., -axis, 2.);
+                probe(z * 12. + axis * 74., -axis, 2.);
+                probe(z * 12., axis, if i == 0 { 56. } else { 55.97 });
             }
         }
         _ => {}
@@ -135,8 +139,9 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
                 }
             }
             "solar_filter" => {
-                probe(radial * 40.8 - z, z, 1.);
-                probe(radial * 48.8 + z * 37., -z, 33.);
+                probe(radial * 44.8 - z, z, 1.);
+                // Sweep just inside the nylon tips, including directly behind them.
+                probe(radial * 55.8 + z * 37., -z, 33.);
             }
             "cmos_camera" => probe(radial * 17. - z * 27., z, 27.),
             _ => probe((x * c + z * s) * 17. - y * 27., y, 27.),

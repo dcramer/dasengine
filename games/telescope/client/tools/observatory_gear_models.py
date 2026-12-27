@@ -11,7 +11,8 @@ Y=0. Aim down -Z. Place the diagonal or camera at (0,146,216), or pitch
 an eyepiece +90 degrees about X there. Both eyepieces seat at Y=0.
 Roll the finder +45 degrees about Z. From (0,146,140) move out along the
 rolled Y by 122 for finder850 or 128 for red_dot.
-The solar cell slips over a shield up to 97.6 mm OD from Z=36 to Z=4.
+Seat the solar cell at (0,0,-348.001) on Larkspur, allowing 1 µm for packed
+vertex rounding. The 114 mm bore slips over the 112 mm dew shield to Z=4.
 """
 import json
 from math import cos, exp, hypot, sin, tau
@@ -239,35 +240,52 @@ def cmos_camera(m):
 
 
 def solar_filter(m):
-    # The foil is flat on both sides. Keep the reflection vectors parallel
-    # all the way to the perimeter, unlike the curved eyepiece optics.
+    from eq_models import port
+
+    # Centre one flat on each screw so both walls can meet the stem exactly.
+    half = tau/96
+    spoke = X*cos(half)-Y*sin(half)
+    # Parallel reflection vectors across both sides of the 90 mm silver foil.
     for axis, z in [(-Z, 0), (Z, .25)]:
-        for i in range(40):
+        for i in range(48):
             points, coords = [Z*z], [(204, 316)]
             for j in (i, i+1):
-                a = tau*j/40
-                points.append(Z*z+(X*cos(a)+axis.cross(X)*sin(a))*41)
+                a = tau*j/48-half
+                points.append(Z*z+(X*cos(a)+axis.cross(X)*sin(a))*45)
                 coords.append((204+166*cos(a), 316+166*sin(a)))
             m.face("film", points, [axis]*3, coords)
-    m.turn(O, Z, [(41, 0), (42.5, 0, "jet"), (43, .5, "nickel"),
-                  (45, .5, "steel"), (46, 0, "chrome"), (50, 0, "pearl"),
-                  (52, 2, "steel"), (52, 5, "pearl"), (52, 6.5, "nickel"),
-                  (52, 31, "pearl"), (52, 34, "steel"), (51, 36, "chrome"),
-                  (49.7, 36, "pearl"), (49, 35.3, "nickel"), (49, 4, "cast"),
-                  (42, 4, "oxide"), (41, 3, "jet"), (41, .25, "flock")], 40)
+    m.turn(O, Z, [(45, 0), (46.5, 0, "jet"), (47, .5, "nickel"),
+                  (49, .5, "steel"), (50, 0, "chrome"), (59, 0, "pearl"),
+                  (61, 2, "steel"), (61, 5, "pearl"), (61, 6.5, "nickel"),
+                  (61, 8, "pearl"), (61, 16, "pearl"), (61, 31, "pearl"),
+                  (61, 34, "steel"), (60, 36, "chrome"), (57.7, 36, "pearl"),
+                  (57, 35.3, "nickel"), (57, 16, "cast"), (57, 8, "cast"),
+                  (57, 4, "cast"), (46, 4, "oxide"), (45, 3, "jet"),
+                  (45, .25, "flock")], 48, spoke,
+           omit=lambda z, r, i: (r, z) in ((61, 8), (57, 16)) and i in (12, 28, 44))
+
+    # Clamp 8 mm behind the lip, on the full-diameter band. The lower
+    # screws bear on the nearest vertex of the 64-sided shield, one third
+    # of a facet off-centre. Allow 3 µm for the two packs' vertex rounding.
+    at = Z*12
     screw = Model()
-    screw.turn(O, Y, [(2.4, 51), (2.4, 56, "nylon"), (5.6, 56, "nylon")], 20)
-    knurl(screw, O, Y, 56, 63, 6.5, .9, 10, "nylon")
-    screw.turn(O, Y, [(5.6, 63), (0, 63, "nylon")], 20)
+    screw.turn(O, Y, [(2.4, 61*cos(half)), (2.4, 65, "nylon"), (5.6, 65, "nylon")], 24)
+    knurl(screw, O, Y, 65, 72, 6.5, .9, 12, "nylon")
+    screw.turn(O, Y, [(5.6, 72), (0, 72, "nylon")], 24)
     for i in range(3):
         a = tau*i/3
         right, up = X*cos(a)+Y*sin(a), Y*cos(a)-X*sin(a)
+        for radius, normal in [(61, up), (57, -up)]:
+            port(m, at+up*(radius*cos(half)), normal, right, radius*sin(half), 4, 2.4)
+        tip = 56*cos(tau/192 if i else 0)+.003
+        m.turn(at, up, [(0, tip), (2.1, tip, "nylon"), (2.4, tip+.3, "nylon"),
+                         (2.4, 57*cos(half), "nylon")], 24, right)
 
         def roll(q):
             return right*q[0]+up*q[1]+Z*q[2]
 
         for q, n, t in screw.faces["nylon"]:
-            m.faces.setdefault("nylon", []).append((Z*23+roll(q), roll(n), t))
+            m.faces.setdefault("nylon", []).append((at+roll(q), roll(n), t))
 
 
 def eyepiece(m, ultra):
@@ -480,7 +498,7 @@ def build(out, render):
 
 
 def bake(out):
-    from house_props import contact_tool, two_levels
+    from house_props import contact_tool, edit_levels
 
     design(out)
     args = ["blender", "-b", "-t", "4", "--factory-startup", "--python-exit-code", "1",
@@ -505,7 +523,7 @@ def bake(out):
     path = out/PACK.name
     subprocess.run(["cargo", "das", "import", path, "pixels=38000", *files],
                    cwd=HERE.parents[4], check=True)
-    return two_levels(contact_tool(out), path)
+    return edit_levels(contact_tool(out), path)
 
 
 if __name__ == "__main__":
