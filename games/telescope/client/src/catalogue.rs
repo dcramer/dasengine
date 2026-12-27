@@ -285,6 +285,21 @@ impl Deep {
         let b = self.resolved[at.ceil() as usize];
         self.peak * (1. - a - (b - a) * at.fract())
     }
+
+    fn spectral_class(&self) -> TargetSpectralClass {
+        // The atlas includes both arcs of the Veil and more line emitters
+        // than the shared camera target list.
+        match self.name {
+            "NGC6992" | "NGC2438" | "NGC7293" | "M76" | "M97" | "NGC6543" | "NGC2392" | "NGC7009" => {
+                TargetSpectralClass::PlanetaryRemnant
+            }
+            "M78" => TargetSpectralClass::DustyCore,
+            _ => match TargetSpectralClass::from_target_id(self.name) {
+                TargetSpectralClass::BroadbandDeepSky if self.line => TargetSpectralClass::EmissionNebula,
+                class => class,
+            },
+        }
+    }
 }
 
 fn color(index: f32) -> Vec3 {
@@ -321,6 +336,7 @@ const MARGIN: f32 = 0.012;
 
 struct Field {
     optic: Optic,
+    sensor: SensorMode,
     forward: Vec3,
     right: Vec3,
     up: Vec3,
@@ -336,17 +352,63 @@ impl Field {
     }
 
     fn with_params(eye: Eye, optic: Optic, mut params: SkyRenderParams) -> Self {
-        if params.sensor_mode == SensorMode::NearInfrared.as_u8() && params.seeing_arcsec > 0. {
-            params.seeing_arcsec *= SensorMode::NearInfrared.seeing_multiplier();
+        let sensor = SensorMode::from_u8(params.sensor_mode);
+        if sensor == SensorMode::NearInfrared && params.seeing_arcsec > 0. {
+            params.seeing_arcsec *= sensor.seeing_multiplier();
         }
         Self {
             optic,
+            sensor,
             forward: eye.turn.forward(),
             right: eye.turn.right(),
             up: eye.turn.up(),
             slope: tan(eye.field_of_view * 0.5),
             edge: cos(optic.field() * 0.51),
             params,
+        }
+    }
+
+    // Preview transmission after the visual sky's brightness compression.
+    fn sky_transmission(&self) -> f32 {
+        match self.sensor {
+            SensorMode::RgbBroadband => 1.,
+            SensorMode::HAlpha | SensorMode::OiiiNarrowband => 0.18,
+            SensorMode::NearInfrared => 0.25,
+        }
+    }
+
+    // Maps and additive knots share one passband. Both shaders raise
+    // these display colours to 2.2 before accumulating linear light.
+    fn diffuse_color(&self, visual: Vec3) -> Vec3 {
+        match self.sensor {
+            SensorMode::RgbBroadband => visual,
+            SensorMode::HAlpha => Vec3::new(1., 0.14, 0.20),
+            SensorMode::OiiiNarrowband => Vec3::new(0.10, 1., 0.86),
+            SensorMode::NearInfrared => Vec3::new(1., 0.78, 0.56),
+        }
+    }
+
+    // The renderer fades highlights towards white, especially cyan.
+    // Roll off bright stacks before adding the knots to the map, leaving
+    // faint emission and the contrast within each cutout intact.
+    fn diffuse_glow(&self, glow: f32) -> f32 {
+        let knee = match self.sensor {
+            SensorMode::HAlpha => 1.2,
+            SensorMode::OiiiNarrowband => 0.45,
+            _ => return glow,
+        };
+        let excess = (glow - knee).max(0.);
+        glow.min(knee) + excess / (1. + excess / (0.7 * knee))
+    }
+
+    fn stellar_response(&self, visual: Vec3, bv: f32) -> (Vec3, f32) {
+        // The continuum still gives bright stars a white centre. Cool
+        // stars contribute less light around the oxygen doublet.
+        match self.sensor {
+            SensorMode::RgbBroadband => (visual, 1.),
+            SensorMode::HAlpha => (Vec3::new(1., 0.60, 0.66), 1.),
+            SensorMode::OiiiNarrowband => (Vec3::new(0.66, 1., 0.94), 1. - 0.30 * smooth(bv / 1.5)),
+            SensorMode::NearInfrared => (self.diffuse_color(visual), 1.),
         }
     }
 
@@ -419,6 +481,12 @@ impl Field {
             let gain = if self.optic.is_naked_eye() { 0.42 } else { 0.11 };
             0.65 + above * (0.55 + gain * above)
         };
+        // Tighten the sampled core before convolving with atmospheric
+        // seeing and defocus. Keep faint points above the sampling floor.
+        if self.sensor != SensorMode::RgbBroadband {
+            let width = if self.sensor.is_narrowband() { 0.90 } else { 0.80 };
+            diameter = (diameter * width).max(1.35);
+        }
         if high && stops > 3. {
             // Convolve the visible disc with the central seeing lobe.
             // Keep threshold stars unresolved and conserve the spread light.
@@ -445,12 +513,13 @@ impl Field {
         } else {
             tint
         };
+        let (tint, throughput) = self.stellar_response(tint, bv);
         Puff {
             kind: PuffKind::Point,
             at,
             size: diameter * at.dot(self.forward) * self.slope / HEIGHT,
             color: tint,
-            glow: visible * peak * self.params.transmission() * self.params.contrast(),
+            glow: visible * peak * self.params.transmission() * self.params.contrast() * throughput,
             ..Puff::default()
         }
     }
@@ -479,8 +548,13 @@ impl Field {
             let rgb = color(star.bv);
             Vec3::new(1., 1., 1.).blend(rgb.each_times(rgb), (star.bv / 0.65).min(1.))
         };
+        let (tint, throughput) = self.stellar_response(tint, star.bv);
         let at = dir * STAR_DISTANCE;
-        let gain = smooth((stops - 2.8) / 2.) * self.params.transmission() * self.params.contrast();
+        let gain = smooth((stops - 2.8) / 2.)
+            * self.params.transmission()
+            * self.params.contrast()
+            * throughput
+            * self.sky_transmission();
         let mut halo = |diameter: f32, peak: f32| {
             let spread = diameter.hypot(self.defocus_pixels()).min(112.);
             let scale = diameter / spread;
@@ -557,7 +631,7 @@ impl Field {
         if star.magnitude < 2.2 {
             self.spider(scene, dir, core, star.magnitude, 0.);
         }
-        if star.magnitude < 2.5 {
+        if star.magnitude < 2.5 && self.sensor == SensorMode::RgbBroadband {
             self.fringes(scene, dir, core, star.magnitude, star.bv);
         }
         if !star.tight
@@ -762,18 +836,23 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
     // SQM alone cannot distinguish lunar skyglow from nearby white lights.
     // A half Moon at 30° gives moonlight ≈ 0.06 in the shared night model.
     let dark = smooth((sky.night.sqm - 18.6) / 1.9);
-    let moon = 1. - 0.65 * smooth(sky.night.moonlight / 0.022);
-    let lamps = 10. * lamp_level(sky);
+    let moon = 1. - 0.65 * smooth(sky.night.moonlight * field.sky_transmission() / 0.022);
+    let lamps = 10. * lamp_level(sky) * field.sky_transmission();
     let pupil = field.optic.aperture_mm() / field.optic.power();
     let gain = dark * moon * sky.adapt / (1. + lamps * lamps)
         * (0.32 + 0.68 * (pupil / 5.).min(1.))
         * field.params.diffuse_gain(false)
+        * field.sensor.spectral_contrast_multiplier(TargetSpectralClass::DustyCore)
         * exp(-0.14 * (1. / (centre.y + 0.06) - 1.).max(0.));
     if gain <= 0. {
         return;
     }
 
-    let dust = Puff { kind: PuffKind::Point, color: Vec3::new(0.38, 0.66, 1.), ..Puff::default() };
+    let dust = Puff {
+        kind: PuffKind::Point,
+        color: field.diffuse_color(Vec3::new(0.38, 0.66, 1.)),
+        ..Puff::default()
+    };
     let at = |ra, dec| sky.to_world(equatorial(ra * DEG, dec * DEG));
     let cloud = |scene: &mut Scene, dir: Vec3, radius: f32, peak: f32| {
         if dir.y > 0. && field.overlaps(dir, radius * ARCMIN) {
@@ -1167,12 +1246,11 @@ impl Catalogue {
         let eq = field.equatorial(sky);
         let stack_mag_boost = (0.75 * params.stack_depth.clamp(0., 4.)).max(0.);
         let limit = optic.limit(&sky.night) + stack_mag_boost;
-        let sensor = SensorMode::from_u8(params.sensor_mode);
         let limb = cos(sky.radius(0));
         let wash = (sky.night.moonlight * 2.).min(1.)
             * 2.2
             * if params.filter == 1 { 0.25 } else { 1. }
-            * sensor.skyglow_transmission();
+            * field.sky_transmission();
         self.beacon(scene, &field);
         self.background(scene, sky, &field);
         self.deep_sky(scene, sky, &field, limit);
@@ -1235,21 +1313,19 @@ impl Catalogue {
             1 | 2 => 0.25,
             _ => 1.,
         };
-        let sensor = SensorMode::from_u8(field.params.sensor_mode);
-        if field.params.sensor_mode != 0 {
-            scene.sky.strength *= sensor.skyglow_transmission();
-        }
+        scene.sky.strength *= field.sky_transmission();
         let darkness = ((sky.night.sqm - 19.35) / 1.65).clamp(0., 1.) * sky.adapt;
         if darkness > 0.
             && let Some(mesh) = self.sky.mesh("milkyway", 0.)
         {
             let [x, y, z] = sky.axes;
             let mw_site_boost = 1.0 + 0.65 * field.params.site_milky_way.clamp(0., 1.);
-            let mw_nir_boost = if sensor == SensorMode::NearInfrared { 1.55 } else { 1.0 };
-            let mw_tint = if sensor == SensorMode::NearInfrared {
-                Vec3::new(0.98, 0.85, 0.68)
+            // The unresolved stellar continuum is a second layer of sky
+            // brightness, independent of the horizon gradient.
+            let mw_gain = if field.sensor.is_narrowband() {
+                field.sky_transmission()
             } else {
-                Vec3::new(0.9, 0.95, 1.)
+                field.sensor.spectral_contrast_multiplier(TargetSpectralClass::DustyCore)
             };
             scene.bodies.push(Body {
                 id: named("milky way", 0),
@@ -1259,11 +1335,11 @@ impl Catalogue {
                 // The clear pass adds emission over the yard's horizon gradient.
                 clear: 1.,
                 casts: false,
-                tint: mw_tint,
+                tint: field.diffuse_color(Vec3::new(0.9, 0.95, 1.)),
                 // Keep a little contrast in the dust lanes at small exit pupils.
                 glow: darkness
                     * mw_site_boost
-                    * mw_nir_boost
+                    * mw_gain
                     * field.params.diffuse_gain(false)
                     * if field.optic.is_naked_eye() {
                         0.155
@@ -1325,9 +1401,8 @@ impl Catalogue {
             let Some(mesh) = self.deep.mesh(object.name, 0.) else { continue };
             let air = exp(-0.14 * (1. / (dir.y + 0.06) - 1.).max(0.));
             let planetary_boost = if object.name == "M57" && field.optic.power() >= 100. { 2.8 } else { 1. };
-            let sensor = SensorMode::from_u8(field.params.sensor_mode);
-            let spectral_boost = if field.params.sensor_mode != 0 {
-                sensor.spectral_contrast_multiplier(TargetSpectralClass::from_target_id(object.name))
+            let spectral_boost = if field.sensor != SensorMode::RgbBroadband {
+                field.sensor.spectral_contrast_multiplier(object.spectral_class())
             } else {
                 1.0
             };
@@ -1339,6 +1414,7 @@ impl Catalogue {
                 * planetary_boost
                 * spectral_boost
                 * stack_lift;
+            let glow = field.diffuse_glow(glow);
             let radius = DEEP_DISTANCE * tan(object.half);
             let neutral = Vec3::new(0.92, 0.98, 1.);
             let ivory = Vec3::new(1., 0.93, 0.79);
@@ -1350,7 +1426,7 @@ impl Catalogue {
                         kind: PuffKind::Point,
                         at: centre * DEEP_DISTANCE,
                         size: radius * DEEP_DISTANCE,
-                        color,
+                        color: field.diffuse_color(color),
                         glow: fraction * dark * glow,
                         ..Puff::default()
                     });
@@ -1405,18 +1481,6 @@ impl Catalogue {
                 }
                 _ => neutral,
             };
-            let tint = match sensor {
-                SensorMode::HAlpha if field.params.sensor_mode != 0 => {
-                    tint.blend(Vec3::new(1.0, 0.24, 0.30), 0.78)
-                }
-                SensorMode::OiiiNarrowband if field.params.sensor_mode != 0 => {
-                    tint.blend(Vec3::new(0.18, 0.96, 0.86), 0.78)
-                }
-                SensorMode::NearInfrared if field.params.sensor_mode != 0 => {
-                    tint.blend(Vec3::new(0.96, 0.82, 0.64), 0.72)
-                }
-                _ => tint,
-            };
             scene.bodies.push(Body {
                 id: named(object.name, 0),
                 mesh,
@@ -1426,7 +1490,7 @@ impl Catalogue {
                 clear: 1.,
                 casts: false,
                 glow,
-                tint,
+                tint: field.diffuse_color(tint),
                 ..Body::default()
             });
         }
@@ -2835,10 +2899,14 @@ mod tests {
     // Sample the packed monochrome cutout at about one arcsecond per
     // texel. The Ring occupies a quarter of its shared skin.
     fn m57_map() -> impl Fn(f32, f32) -> f32 {
+        atlas_map("M57", 0.25)
+    }
+
+    fn atlas_map(name: &str, scale: f32) -> impl Fn(f32, f32) -> f32 {
         use das_asset::{Arriving, FIRST_SKIN, Part, SKIN, UV_REACH, blocks};
         let parts = Arriving::default().more(&deep_bytes()).unwrap();
         let Part::Contents(index) = &parts[0] else { panic!("no atlas index") };
-        let shape = index.shapes.iter().position(|o| o.name == "M57").unwrap();
+        let shape = index.shapes.iter().position(|o| o.name == name).unwrap();
         let mesh = parts
             .iter()
             .find_map(|part| match part {
@@ -2848,8 +2916,8 @@ mod tests {
             .unwrap();
         let p = &mesh.points;
         let uv = |i| f32::from(i16::from_le_bytes([p[i], p[i + 1]])) * UV_REACH / 32767.;
-        let u = uv(20) - 0.25 * f32::from_le_bytes(p[..4].try_into().unwrap());
-        let v = uv(22) + 0.25 * f32::from_le_bytes(p[4..8].try_into().unwrap());
+        let u = uv(20) - scale * f32::from_le_bytes(p[..4].try_into().unwrap());
+        let v = uv(22) + scale * f32::from_le_bytes(p[4..8].try_into().unwrap());
         let glow = f32::from(p[30]) * 8. / 255.;
         let layer = usize::from(p[31] - FIRST_SKIN);
         let texture = parts
@@ -2864,13 +2932,134 @@ mod tests {
             .1;
         move |west, north| {
             let width = SKIN / 2;
-            let x = ((u + 0.25 * west) * width as f32) as usize;
-            let y = ((v - 0.25 * north) * width as f32) as usize;
+            let x = ((u + scale * west) * width as f32) as usize;
+            let y = ((v - scale * north) * width as f32) as usize;
             let start = (y / 4 * (width / 4) + x / 4) * 16;
             let block = blocks::unpack_color(texture.color[start..start + 16].try_into().unwrap());
             let srgb = f32::from(block[y % 4 * 4 + x % 4][0]) / 255.;
             glow * powf((srgb + 0.055) / 1.055, 2.4)
         }
+    }
+
+    const CAMERA: Optic = Optic::Camera { tube_kind: telescope_shared::items::PART_BIG_TUB_8, barlow: false };
+
+    fn camera_view(catalogue: &Catalogue, eq: Vec3, hours: f64, sensor: SensorMode) -> Scene {
+        let elapsed = hours * 3600.;
+        let sky = SkyState::at(elapsed, 0., 1.);
+        let mut scene = view(Quat::facing(sky.to_world(eq), Vec3::Y), CAMERA);
+        let params = SkyRenderParams {
+            sensor_mode: sensor.as_u8(),
+            stack_depth: 3.,
+            seeing_arcsec: 3.,
+            moonless: true,
+            ..Default::default()
+        };
+        catalogue.draw_extended(&mut scene, CAMERA, &sky, elapsed, false, params);
+        scene
+    }
+
+    #[test]
+    fn narrowband_camera_separates_orion_and_ring_emission_from_the_sky() {
+        let catalogue = deep_catalogue();
+        catalogue.sky.more(&pack_bytes()).unwrap();
+        let mut card = NoCard::default();
+        while catalogue.sky.take_one(&mut card).unwrap() {}
+        for (name, hours, sensor, arcsec, scale) in
+            [("M42", 8., SensorMode::HAlpha, 90., 0.5), ("M57", 0., SensorMode::OiiiNarrowband, 23., 0.25)]
+        {
+            let target = catalogue.atlas.iter().find(|o| o.name == name).unwrap();
+            let rgb = camera_view(&catalogue, target.eq, hours, SensorMode::RgbBroadband);
+            let scene = camera_view(&catalogue, target.eq, hours, sensor);
+            let sky = scene.sky.strength / rgb.sky.strength;
+            let dome = |s: &Scene| s.bodies.iter().find(|b| b.id == named("milky way", 0)).unwrap().glow;
+            assert!((sky - 0.18).abs() < 1e-5 && dome(&scene) / dome(&rgb) <= 0.30);
+
+            // Sample the Huygens region or the Ring ridge. Include the
+            // additive gas knots, excluding foreground stars and sky.
+            let body = scene.bodies.iter().find(|b| b.id == named(name, 0)).unwrap();
+            let map = atlas_map(name, scale);
+            let linear = |c: Vec3| Vec3::from_array(c.to_array().map(|v| powf(v, 2.2)));
+            let knots: Vec<_> =
+                scene.puffs.iter().filter(|p| (p.at.length() - DEEP_DISTANCE).abs() < 0.001).collect();
+            assert!(!knots.is_empty() && knots.iter().all(|p| p.color == body.tint));
+            let mut light = Vec3::ZERO;
+            for i in 0..64 {
+                let (s, c) = sin_cos(TAU * i as f32 / 64.);
+                let r = arcsec * ARCSEC / target.half;
+                let pos = body.at + body.turn.turn(Vec3::new(s, c, 0.)) * (arcsec * ARCSEC * DEEP_DISTANCE);
+                light += linear(body.tint) * (map(s * r, c * r) * body.glow);
+                for p in &knots {
+                    let d = p.at.distance(pos) / p.size;
+                    light += linear(p.color) * (p.glow * (powf(2., -10. * d * d) - 1. / 1024.).max(0.));
+                }
+            }
+            let [r, g, b] = (light / 64.).to_array();
+            println!("{name} linear RGB {:?}, sky {sky:.6}×", [r, g, b]);
+            if sensor == SensorMode::HAlpha {
+                println!("R/G {:.6}, R/B {:.6}", r / g, r / b);
+                assert!(r / g > 3. && r / b > 2.5 && b > g);
+            } else {
+                println!("G/R {:.6}, B/R {:.6}", g / r, b / r);
+                assert!(g / r > 4. && b / r > 3. && g > b);
+                // Near unit green, finish.wgsl starts washing the ridge
+                // below 2.2:1 displayed G/R despite the linear ratio.
+                assert!(g < 0.95, "O-III ridge too bright to retain its hue: {g}");
+            }
+        }
+    }
+
+    #[test]
+    fn infrared_camera_lifts_andromeda_and_merope_dust_and_narrows_stars() {
+        let catalogue = deep_catalogue();
+        let andromeda = catalogue.atlas.iter().find(|o| o.name == "M31").unwrap().eq;
+        let merope = equatorial(56.581 * DEG, 23.948 * DEG);
+        for (eq, hours) in [(andromeda, 4.), (merope, 5.)] {
+            let rgb = camera_view(&catalogue, eq, hours, SensorMode::RgbBroadband);
+            let ir = camera_view(&catalogue, eq, hours, SensorMode::NearInfrared);
+            let dust = |scene: &Scene| {
+                if eq == andromeda {
+                    let map = scene.bodies.iter().find(|b| b.id == named("M31", 0)).unwrap();
+                    (map.glow, map.tint)
+                } else {
+                    let wisp = scene
+                        .puffs
+                        .iter()
+                        .find(|p| p.kind == PuffKind::Spark && (p.at.length() - DEEP_DISTANCE).abs() < 0.001)
+                        .unwrap();
+                    (wisp.glow, wisp.color)
+                }
+            };
+            let (glow, tint) = dust(&ir);
+            let gain = glow / dust(&rgb).0;
+            let sky = ir.sky.strength / rgb.sky.strength;
+            println!("IR dust {gain:.6}×, sky {sky:.6}×, contrast {:.6}×", gain / sky);
+            assert!(gain > 2. && (sky - 0.25).abs() < 1e-5);
+            assert_eq!(tint, Vec3::new(1., 0.78, 0.56));
+        }
+        let core = |mode: SensorMode| {
+            let params =
+                SkyRenderParams { sensor_mode: mode.as_u8(), seeing_arcsec: 3., ..Default::default() };
+            let field = Field::with_params(view(Quat::NONE, CAMERA).eye, CAMERA, params);
+            (field.params.seeing_arcsec, field.point(-Vec3::Z * STAR_DISTANCE, 0., 6., 8.).size)
+        };
+        let (seeing, width) = core(SensorMode::RgbBroadband);
+        let (ir_seeing, ir_width) = core(SensorMode::NearInfrared);
+        println!("IR seeing {ir_seeing:.4}″, core width {:.6}×", ir_width / width);
+        assert!((ir_seeing / seeing - 0.55).abs() < 1e-5 && ir_width < 0.8 * width);
+    }
+
+    #[test]
+    fn narrowband_camera_tightens_stars_and_attenuates_red_stars_in_oxygen() {
+        let star = |sensor: SensorMode, bv| {
+            let params = SkyRenderParams { sensor_mode: sensor.as_u8(), ..Default::default() };
+            single_star(CAMERA, params, 60., 5., bv, 0.)[0]
+        };
+        let rgb = star(SensorMode::RgbBroadband, -0.2);
+        let ruby = star(SensorMode::HAlpha, -0.2);
+        let cyan = star(SensorMode::OiiiNarrowband, -0.2);
+        assert!(ruby.size < rgb.size && ruby.color.x > ruby.color.z && ruby.color.z > ruby.color.y);
+        assert!(cyan.size < rgb.size && cyan.color.y > cyan.color.z && cyan.color.z > cyan.color.x);
+        assert!(star(SensorMode::OiiiNarrowband, 1.5).glow < cyan.glow);
     }
 
     #[test]
