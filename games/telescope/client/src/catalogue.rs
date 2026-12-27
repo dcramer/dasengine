@@ -353,6 +353,7 @@ fn globular_halo(name: &str, eq: Vec3) -> Vec<Star> {
             tight: false,
         });
     }
+    stars.sort_by(|a, b| a.magnitude.total_cmp(&b.magnitude));
     stars
 }
 
@@ -612,7 +613,14 @@ impl Field {
         };
         let (tint, throughput) = self.stellar_response(tint, star.bv);
         let at = dir * STAR_DISTANCE;
-        let gain = smooth((stops - 2.8) / 2.)
+        // Fade out both centred Gaussians as the pupil comes into view.
+        let scatter = if self.optic.is_eyepiece() && star.magnitude < 3.5 {
+            smooth((6. - self.params.defocus_arcsec) / 2.)
+        } else {
+            1.
+        };
+        let gain = scatter
+            * smooth((stops - 2.8) / 2.)
             * self.params.transmission()
             * self.params.contrast()
             * throughput
@@ -664,27 +672,36 @@ impl Field {
     }
 
     fn pupil_image(&self, scene: &mut Scene, core: Puff) {
-        // Overlapping Fresnel zones. The first zone's inner half-maximum
-        // falls at 0.30 R. Nothing at the axis can fill the secondary shadow.
+        // POINT_LIGHT cuts off at one puff radius. The innermost
+        // obstructed zone therefore stops at 0.65 * (1 - 0.27) R.
         let lens = self.params.optic_design == OPTIC_ACHROMAT;
         let vanes = self.params.optic_design == OPTIC_NEWTONIAN;
         if lens {
-            scene.puffs.push(Puff { size: 0.58 * core.size, glow: 0.32 * core.glow, ..core });
+            scene.puffs.push(Puff { size: 0.58 * core.size, glow: 0.38 * core.glow, ..core });
         }
-        for (radius, count, peak) in
-            [(0.40, 16, 0.13), (0.58, 24, 0.082), (0.76, 32, 0.096), (0.93, 40, 0.17)]
-        {
+        let mut zone = |radius: f32, count: usize, width: f32, peak: f32| {
+            let quadrant = count / 4;
             for i in 0..count {
-                let angle = TAU * i as f32 / count as f32;
+                // Straddle each spider axis, leaving out the sample on either side.
+                if vanes && (i % quadrant == 0 || i % quadrant == quadrant - 1) {
+                    continue;
+                }
+                let angle = TAU * (i as f32 + 0.5) / count as f32;
                 let (s, c) = sin_cos(angle + 12. * DEG);
-                let vane = if vanes && i % (count / 4) == 0 { 0.26 } else { 1. };
                 scene.puffs.push(Puff {
                     at: core.at + (self.right * c + self.up * s) * (radius * core.size),
-                    size: 0.31 * core.size,
-                    glow: core.glow * peak * vane,
+                    size: width * core.size,
+                    glow: core.glow * peak,
                     ..core
                 });
             }
+        };
+        if lens {
+            zone(0.30, 20, 0.18, 0.16);
+            zone(0.48, 32, 0.17, 0.14);
+        }
+        for (radius, peak) in [(0.65, 0.14), (0.79, 0.095), (0.93, 0.19)] {
+            zone(radius, 48, 0.27 * radius, peak);
         }
     }
 
@@ -758,6 +775,12 @@ impl Field {
         }
         self.scintillate(&mut core, star, dir.y, elapsed);
         if self.star_test(star, stops) {
+            // The client's full-frame defocus disc would convolve the
+            // pupil a second time, averaging the ring into its own shadow.
+            // Keep that pass for extended targets without a bright test star.
+            if star.magnitude < 3.5 {
+                scene.look.blur = 0.;
+            }
             self.pupil_image(scene, core);
             return;
         }
@@ -1369,10 +1392,12 @@ fn planet_sun(sky: &SkyState, dir: Vec3, angular: f32, km: f32) -> Vec3 {
 }
 
 fn lunar_mesh(phase: f32) -> &'static str {
-    if phase < 0.34 {
+    if phase < 0.28 {
         "moon_crescent"
-    } else if phase < 0.64 {
+    } else if phase < 0.42 {
         "moon"
+    } else if phase < 0.64 {
+        "moon_half"
     } else if phase < 0.88 {
         "moon_gibbous"
     } else {
@@ -1838,9 +1863,11 @@ impl Catalogue {
             if !object.halo.is_empty() && field.optic.power() > 65. {
                 let power = field.optic.power();
                 let limb = cos(sky.radius(0));
-                for star in &object.halo {
+                let high = smooth((power - 65.) / 35.);
+                for (rank, star) in object.halo.iter().enumerate() {
                     let radius = star.eq.distance(object.eq) / ARCMIN;
-                    let crowding = smooth((power - 65. - 105. / (1. + radius)) / 88.);
+                    let separation = power - 65. - 105. / (1. + radius);
+                    let crowding = smooth(separation / 88.);
                     let point_dir = sky.to_world(star.eq);
                     let stops = limit - star.magnitude - extinction(point_dir.y);
                     if stops <= -0.75 || crowding <= 0. {
@@ -1850,7 +1877,13 @@ impl Catalogue {
                     if point_dir.y > 0. && point_dir.dot(sky.moon) <= limb && field.contains(point_dir, 0.) {
                         let mut point =
                             field.point(point_dir * STAR_DISTANCE, star.bv, star.magnitude, stops);
-                        point.glow *= crowding;
+                        // The brightest giants stand out sooner against the
+                        // unresolved core. Taper into the ordinary halo.
+                        let giant = high * smooth((80. - rank as f32) / 36.) * smooth(separation / 14.);
+                        point.glow *= crowding + 5. * giant;
+                        // Keep the brightest cores visible across pixel corners.
+                        let unit = point.at.dot(field.forward) * field.slope / HEIGHT;
+                        point.size = point.size.max(2.2 * unit * giant);
                         field.expose(scene, point_dir, point);
                     }
                 }
@@ -4306,6 +4339,49 @@ mod tests {
     }
 
     #[test]
+    fn m13_giants_stand_out_above_the_faint_halo_at_high_power() {
+        use telescope_shared::astro_cam::SiteId;
+        use telescope_shared::seasons::{MoonMode, NightConfig, NightPreset};
+
+        let catalogue = deep_catalogue();
+        let night = NightConfig::for_preset(NightPreset::Autumn, MoonMode::NewMoon);
+        let sky = SkyState::at_site(0., 0., 1., night, SiteId::MountainObservatory);
+        let cluster = catalogue.atlas.iter().find(|o| o.name == "M13").unwrap();
+        let dir = sky.to_world(cluster.eq);
+        for optic in [Optic::Plossl, Optic::Plossl9, Optic::Plossl9Barlow] {
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let field = Field::new(scene.eye, optic, 0.);
+            catalogue.deep_sky(&mut scene, &sky, &field, optic.limit(&sky.night));
+            let mut peaks = Vec::new();
+            let mut sampled = Vec::new();
+            for p in scene.puffs.iter().filter(|p| (p.at.length() - STAR_DISTANCE).abs() < 0.001) {
+                // Measure each pinpoint alone, at its centre and at the nearest
+                // pixel centre in a 2100 px tall image. A narrow peak can miss it.
+                let pixel = p.at.dot(field.forward) * field.slope / HEIGHT;
+                let offset = |axis| (0.5 - (p.at.dot(axis) / pixel).rem_euclid(1.)) * pixel;
+                let at = p.at + field.right * offset(field.right) + field.up * offset(field.up);
+                let star = std::slice::from_ref(p);
+                peaks.push(profile(star, p.at));
+                sampled.push(profile(star, at));
+            }
+            if optic == Optic::Plossl {
+                assert!(peaks.is_empty());
+                assert!(scene.bodies.iter().any(|b| b.id == named("M13", 0) && b.glow > 0.));
+                continue;
+            }
+            peaks.sort_by(|a, b| b.total_cmp(a));
+            sampled.sort_by(|a, b| b.total_cmp(a));
+            assert!(peaks.len() >= 80);
+            println!(
+                "{optic:?} M13 linear Y at centre {:.6}, 40th {:.6}, 80th {:.6}, sampled peak {:.6}, 40th {:.6}",
+                peaks[0], peaks[39], peaks[79], sampled[0], sampled[39]
+            );
+            assert!(peaks[39] > 0.4 && peaks[79] < 0.3);
+            assert!(sampled[39] > 0.35);
+        }
+    }
+
+    #[test]
     fn king_halo_resolves_from_outside_in_with_magnification() {
         let catalogue = deep_catalogue();
         let sky = SkyState::epoch();
@@ -4454,13 +4530,22 @@ mod tests {
     }
 
     #[test]
-    fn lunar_cutovers_fall_back_to_quarter_and_suppress_new_moon() {
+    fn lunar_cutovers_fall_back_to_natural_and_suppress_new_moon() {
         let catalogue = load();
         load_solar_system(&catalogue);
         let mut sky = SkyState::epoch();
-        for (phase, name) in
-            [(0.02, ""), (0.03, "moon_crescent"), (0.34, "moon"), (0.64, "moon_gibbous"), (0.88, "moon_full")]
-        {
+        for (phase, name) in [
+            (0.02, ""),
+            (0.03, "moon_crescent"),
+            (0.279, "moon_crescent"),
+            (0.28, "moon"),
+            (0.34, "moon"),
+            (0.347, "moon"),
+            (0.42, "moon_half"),
+            (0.50, "moon_half"),
+            (0.64, "moon_gibbous"),
+            (0.88, "moon_full"),
+        ] {
             sky.phase = phase;
             let optic = Optic::Plossl;
             let mut scene = view(Quat::facing(sky.moon, Vec3::Y), optic);
@@ -4475,6 +4560,64 @@ mod tests {
                     Some(moon.unwrap().mesh),
                     catalogue.moon.mesh(name, 0.).or_else(|| catalogue.moon.mesh("moon", 0.))
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn defocused_vega_keeps_its_pupil_after_scatter_and_scene_blur() {
+        use telescope_shared::items::PART_BIG_TUB_8;
+        let sky = SkyState::epoch();
+        // Use Vega's unquantized magnitude (the packed catalogue rounds to 0.02).
+        let vega =
+            Star { eq: equatorial(279.235 * DEG, 38.784 * DEG), magnitude: 0.03, bv: 0., tight: false };
+        let dir = sky.to_world(vega.eq);
+        let at = dir * STAR_DISTANCE;
+        for (optic, design) in [
+            (Optic::Plossl9, OPTIC_NEWTONIAN),
+            (Optic::Plossl9Barlow, OPTIC_NEWTONIAN),
+            (Optic::Camera { tube_kind: PART_BIG_TUB_8, barlow: false }, OPTIC_NEWTONIAN),
+            (Optic::Plossl9, OPTIC_CATADIOPTRIC),
+            (Optic::Larkspur9Barlow, OPTIC_ACHROMAT),
+        ] {
+            let params = SkyRenderParams {
+                optic_design: design,
+                defocus_arcsec: 32.,
+                seeing_arcsec: 1.5,
+                ..Default::default()
+            };
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            scene.look.blur = 0.5 * params.defocus_arcsec * ARCSEC / optic.fov();
+            let field = Field::with_params(scene.eye, optic, params);
+            let stops = optic.limit(&sky.night) - vega.magnitude - extinction(dir.y);
+            let radius = field.point(at, vega.bv, vega.magnitude, stops).size;
+            field.scatter(&mut scene, vega, dir, stops);
+            field.star(&mut scene, vega, dir, stops, 0.);
+            assert_eq!(scene.look.blur, 0.);
+            assert!(scene.puffs.iter().all(|p| p.kind == PuffKind::Point));
+            let sample = |angle: f32, r: f32| {
+                let (s, c) = sin_cos(angle * DEG);
+                profile(&scene.puffs, at + (field.right * c + field.up * s) * (radius * r))
+            };
+            let centre = profile(&scene.puffs, at);
+            let rim = sample(57., 0.93);
+            let vane = sample(12., 0.93);
+            println!(
+                "{optic:?} design {design} Vega Y centre {centre:.8}, rim {rim:.8}, vane {vane:.8}, ratios {:.8}, {:.8}",
+                centre / rim,
+                vane / rim
+            );
+            assert!(rim > 0.);
+            if design == OPTIC_ACHROMAT {
+                assert!(centre > 0.85 * rim);
+            } else {
+                assert!(centre < 0.15 * rim && sample(57., 0.38) < 0.15 * rim);
+            }
+            for angle in [12., 102., 192., 282.] {
+                for r in [0.65, 0.79, 0.93] {
+                    let ratio = sample(angle, r) / sample(angle + 45., r);
+                    assert!(if design == OPTIC_NEWTONIAN { ratio < 0.55 } else { ratio > 0.9 });
+                }
             }
         }
     }
