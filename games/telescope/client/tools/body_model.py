@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
-SIZE = .945
+SIZE = .885
 CLIENT = Path(__file__).resolve().parents[1]
 
 
@@ -183,7 +183,7 @@ def animate(source, folder, scene, rig, soles):
         # The pupils in the face atlas are at y=1.686, z=.112 in bind.
         # Centre their mean over the spot, keeping the recording's natural bob.
         eyes = at['Head'] + ([0, 1.686, .112] - rest['Head'])
-        lift = (1.02 if name == 'crouch' else 1.65) / SIZE - (eyes[:, 1] - floor).mean()
+        lift = (.86 if name == 'crouch' else 1.54) / SIZE - (eyes[:, 1] - floor).mean()
         root = at['Pelvis'].copy()
         root[:, [0, 2]] -= eyes[:, [0, 2]].mean(axis=0)
         root[:, 1] += lift - floor
@@ -237,6 +237,13 @@ def relax(scene, array, rig, joints, idle):
             skin = np.einsum('ij,ijkl->ikl', weights, np.array(transforms)[indices])
             points = array(attr['POSITION'])
             normals = array(attr['NORMAL'])
+            # The original hair rises 16.1 cm above the pupils. Keep it
+            # under 1.70 m even at the top of the running stride. Blend
+            # into a 25% reduction above the brows on scalp and hair alike.
+            above = np.maximum(points[:, 1] - 1.715, 0.)
+            blend = np.minimum(above / .04, 1.)
+            points[:, 1] -= .25 * blend * (above - .02 * blend)
+            normals[:, 1] /= 1 - .25 * blend
             points[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], points) + skin[:, :3, 3]
             normals[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], normals)
             normals[:] /= np.linalg.norm(normals, axis=1, keepdims=True)
