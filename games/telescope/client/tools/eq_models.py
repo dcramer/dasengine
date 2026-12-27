@@ -3,13 +3,17 @@
 # ///
 """Build the equatorial kit. From the repository root, with OUT a scratch directory:
 
-    uv run games/telescope/client/tools/eq_models.py "$OUT"
-    cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 "$OUT"/{tripod,eq_head,cw5,larkspur80}.gltf
+    taskset -c 0-3 uv run games/telescope/client/tools/eq_models.py "$OUT"
+    taskset -c 0-3 cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 "$OUT"/{tripod,eq_head,eq_ra,eq_saddle,cw5,larkspur80}.gltf
 
 Dimensions are in mm in the game's frame until export. North and the objective
-are along -Z. The weight slides along local Y. Put the head at Y=920 and
-put the weight at CROSS - DEC*d (110 <= d <= 382) relative to the head.
-Park the tube at CROSS + DEC*184. Rotate both parts about X by 40 degrees.
+are along -Z. eq_head starts at the tripod flange O (Y=920). Both moving
+meshes use head axes with their origin at CROSS = (0,153,0) + 121*RA from O.
+RA = (0, sin 40°, -cos 40°), DEC = (0, cos 40°, sin 40°). Place eq_ra at
+CROSS with rotation R about RA, and eq_saddle there with R * D (D about DEC).
+The 40° tilt is already in these meshes. Only cw5 and larkspur80 need the
+extra X tilt: apply it first, then R or R * D respectively. Their centres
+are CROSS + R(-d*DEC), 110 <= d <= 382, and CROSS + R(184*DEC).
 """
 import json
 from math import cos, radians, sin, sqrt, tau
@@ -42,8 +46,11 @@ class V(tuple):
         a, b, c = other
         return V(y*c-z*b, z*a-x*c, x*b-y*a)
 
+    def dot(self, other):
+        return sum(a*b for a, b in zip(self, other))
+
     def length(self):
-        return sqrt(sum(a*a for a in self))
+        return sqrt(self.dot(self))
 
     def unit(self):
         return self * (1/self.length())
@@ -168,7 +175,7 @@ class Model:
         for j in range(2, len(vertices)):
             self.faces.setdefault(mat, []).extend([vertices[0], vertices[j-1], vertices[j]])
 
-    def turn(self, p, axis, profile, sides=32, radial=None, flutes=0):
+    def turn(self, p, axis, profile, sides=32, radial=None, flutes=0, reshape=None):
         """Revolve (radius, height, finish from previous station) pairs.
         Winding runs up the outside and down the bore. No stacked end plates.
         """
@@ -193,13 +200,18 @@ class Model:
                     mat = "iron"
 
                 points, normals, coords = [], [], []
+                flat = bool(flutes)
                 for j, radius, z, t in [(i, old, start, 0), (i+1, old, start, 0),
                                         (i+1, r, h, 1), (i, r, h, 1)]:
                     if not radius and j != i:
                         continue
                     ray = spoke[j % sides]
                     bump = flutes if j % 2 and radius else 0
-                    points.append(p + axis*z + ray*(radius+bump))
+                    offset = ray*(radius+bump)
+                    if reshape and (changed := reshape(offset, z)) is not None:
+                        offset = changed
+                        flat = True
+                    points.append(p + axis*z + offset)
                     normal = axis + ray*(radius/160) if mat == "glass" else ray*dh-axis*dr
                     normals.append(normal.unit())
                     u = j/sides
@@ -223,7 +235,7 @@ class Model:
                     else:
                         coord = uv(mat, u*repeats-i*repeats//sides, 1-t)
                     coords.append(coord)
-                self.face(mat, points, None if flutes else normals, coords)
+                self.face(mat, points, None if flat else normals, coords)
 
     def drum(self, p, axis, lo, hi, radius, mat, sides=24, bevel=1, flutes=0):
         section = [(0, lo), (radius-bevel, lo, mat), (radius, lo+bevel, mat),
@@ -258,7 +270,9 @@ class Model:
         self.prism(p, a, b, [(-x, -y), (x, -y), (x, y), (-x, y)], depth, mat, bevel)
 
     def export(self, folder, name):
-        atlas(folder, name)
+        skin = "eq_head" if name in ("eq_ra", "eq_saddle") else name
+        if skin == name:
+            atlas(folder, skin)
         buf = bytearray()
         views, accessors, materials, primitives = [], [], [], []
 
@@ -289,7 +303,7 @@ class Model:
                     nodes=[dict(mesh=0, name=name)], meshes=[dict(primitives=primitives)],
                     buffers=[dict(uri=name+".bin", byteLength=len(buf))],
                     bufferViews=views, accessors=accessors, materials=materials,
-                    images=[dict(uri=f"{name}_{s}.png") for s in ("color", "normal", "orm")],
+                    images=[dict(uri=f"{skin}_{s}.png") for s in ("color", "normal", "orm")],
                     textures=[dict(source=i) for i in range(3)])
         (folder / f"{name}.gltf").write_text(json.dumps(gltf))
 
@@ -401,6 +415,11 @@ PIVOT = Y*153
 CROSS = PIVOT + RA*121
 
 
+def clutch(m, p, axis):
+    m.drum(p, axis, 36, 54, 11, "black", 16)
+    m.knob(p+axis*54, axis, 13, 14)
+
+
 def eq_head(m):
     m.turn(O, Y, [(0, 0), (61, 0, "black"), (63, 2, "black"), (63, 10, "black"),
                   (61, 12, "nickel"), (61, 15, "nickel"), (65, 15, "cast"),
@@ -436,29 +455,47 @@ def eq_head(m):
                        (41, 69, "black"), (41, 75, "nickel"), (38, 79, "black"),
                        (38, 102, "black"), (0, 102, "black")], 48)
     m.box(PIVOT-RA*49+DEC*41, X, RA, 2.5, 11, 3, "index", .5)
-    # One section runs from the toe saver to the saddle. The exposed
-    # straight portion of the 18 mm shaft is exactly 320 mm.
-    m.turn(CROSS, DEC, [(0, -421), (12, -421, "black"), (16, -418, "black"),
-                        (16, -408, "black"), (14, -406, "black"), (9, -406, "black"),
-                        (9, -86, "steel"), (21, -86, "black"), (25, -82, "black"),
-                        (25, -69, "black"), (36, -69, "black"), (42, -63, "cast"),
-                        (42, 32, "cast"), (46, 36, "cast"), (46, 48, "cast"),
-                        (43, 51, "black"), (40, 51, "nickel"), (40, 67, "scale"),
-                        (42, 67, "black"), (42, 78, "black"), (37, 82, "black"),
-                        (37, 94, "cast"), (0, 94, "cast")], 48)
-    m.box(CROSS+DEC*43+X*46, RA, DEC, 3, 10, 3, "index", .6)
-    for p, axis in [(PIVOT+RA*58, X), (CROSS-DEC*21, -X)]:
-        m.drum(p, axis, 36, 54, 11, "black", 16)
-        m.knob(p+axis*54, axis, 13, 14)
+    clutch(m, PIVOT+RA*58, X)
+
+
+def eq_ra(m):
+    # Mill a flat on the back of the cross casting. The 38 mm radius RA
+    # bearing ends 19 mm behind CROSS. The flat spans at least 38.8 mm
+    # either side (42*cos(22.5°)) and clears the wider shoulder at RA*75.
+    seat = PIVOT + RA*102 - CROSS
+
+    def bearing_seat(offset, height):
+        # Include the spokes at 67.5° from the rear, leave those at 75° round.
+        if abs(height) <= 42 and offset.dot(RA) < -15:
+            return X*offset[0] + seat
+
+    # Toe saver, 320 mm of exposed 18 mm shaft, DEC casting and circle.
+    m.turn(O, DEC, [(0, -421), (12, -421, "black"), (16, -418, "black"),
+                    (16, -408, "black"), (14, -406, "black"), (9, -406, "black"),
+                    (9, -86, "steel"), (21, -86, "black"), (25, -82, "black"),
+                    (25, -69, "black"), (36, -69, "black"), (42, -63, "cast"),
+                    (42, -44, "cast"), (42, -42, "cast"), (42, 32, "cast"),
+                    (46, 36, "cast"), (46, 42, "cast"), (46, 44, "cast"),
+                    (46, 48, "cast"), (43, 51, "black"), (40, 51, "nickel"),
+                    (40, 67, "scale"), (42, 67, "black"), (42, 78, "black"),
+                    (0, 78, "black")], 48, reshape=bearing_seat)
+    m.box(DEC*43+X*46, RA, DEC, 3, 10, 3, "index", .6)
+    clutch(m, -DEC*21, -X)
+
+
+def eq_saddle(m):
+    # Only the housing caps the joint. The open collar rim stays inside
+    # the 48-sided flange (apothem 41.91 mm) at every declination.
+    m.turn(O, DEC, [(41.8, 78), (37, 82, "black"), (37, 94, "cast"), (0, 94, "cast")], 48)
     # Vixen saddle bed at +104. The jaws overhang a 44 mm channel.
-    m.box(CROSS+DEC*98, X, DEC, 84, 12, 108, "black", 2)
+    m.box(DEC*98, X, DEC, 84, 12, 108, "black", 2)
     for side in [-1, 1]:
         path = [(22, 104), (40, 104), (40, 119), (36, 123), (17, 123)]
         if side == -1:
             path = [(-x, y) for x, y in path[::-1]]
-        m.prism(CROSS, X, DEC, path, 103, "black", 1.5)
+        m.prism(O, X, DEC, path, 103, "black", 1.5)
     for shift in [-31, 31]:
-        p = CROSS + DEC*113 + RA*shift
+        p = DEC*113 + RA*shift
         m.drum(p, X, 18.5, 26, 4, "gold", 16)
         m.drum(p, X, 39, 54, 4.5, "steel", 16)
         m.knob(p+X*54, X, 13, 21)
@@ -536,7 +573,7 @@ def larkspur80(m):
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(exist_ok=True, parents=True)
-    for build in (tripod, eq_head, cw5, larkspur80):
+    for build in (tripod, eq_head, eq_ra, eq_saddle, cw5, larkspur80):
         model = Model()
         build(model)
         model.export(out, build.__name__)
