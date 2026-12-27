@@ -1495,7 +1495,7 @@ fn populate_gear_tab(
         }
     };
     let goto_status = if !optics.goto_plugged {
-        "Unplugged (resting on shed bench)".to_owned()
+        "Unplugged (resting on west shed shelf by the door)".to_owned()
     } else if optics.goto_active {
         format!("Slewing at 8°/s… ({align_tag})")
     } else if pad.screen() == PadScreen::MeridianFlipPrompt {
@@ -2473,7 +2473,11 @@ impl View for TelescopeView {
             && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT)
         {
             if !tools_flashlight_owned(&field_tools) {
-                self.set_toast("Pick up the red flashlight from the shed bench first", 2.5, "");
+                self.set_toast(
+                    "Pick up the red flashlight from the west shed shelf by the door first",
+                    2.5,
+                    "",
+                );
             } else {
                 self.commands.push_back(GuideCommand::ToggleFlashlight);
             }
@@ -2499,7 +2503,11 @@ impl View for TelescopeView {
         }
         if controls.struck.contains("compass") && view == 0 {
             if !tools_compass_owned(&field_tools) {
-                self.set_toast("Pick up the brass compass from the shed bench first", 2.5, "");
+                self.set_toast(
+                    "Pick up the brass compass from the west shed shelf by the door first",
+                    2.5,
+                    "",
+                );
             } else {
                 self.commands.push_back(GuideCommand::ToggleCompass);
             }
@@ -2507,7 +2515,7 @@ impl View for TelescopeView {
         if controls.struck.contains("goto") {
             if !optics.goto_plugged {
                 self.set_toast(
-                    "Pick up the GoTo hand controller on the shed bench and plug it into the EQ mount first",
+                    "Pick up the GoTo hand controller from the west shed shelf by the door and plug it into the EQ mount first",
                     3.0,
                     "",
                 );
@@ -4180,7 +4188,7 @@ impl View for TelescopeView {
                 )
             } else {
                 format!(
-                    "Stage 1: Rough North · Mount {hdg:03}° {abbr} → 000° N · Tip: grab the brass compass from the shed bench to read True North"
+                    "Stage 1: Rough North · Mount {hdg:03}° {abbr} → 000° N · Tip: grab the brass compass from the west shed shelf by the door to read True North"
                 )
             };
             apply_prompt(page, None, false);
@@ -4470,7 +4478,7 @@ impl View for TelescopeView {
                         };
                         let barlow_str = if barlow { " + 2× Barlow" } else { "" };
                         format!(
-                            "{} · {}{barlow_str} ({:.1}×) · {:.2}° · {orient} · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                            "{} · {}{barlow_str} ({:.1}×) · {:.2}° · {orient} · {:.1} mm ({focus_status}){filter_tag}{track_tag}{align_center_tag}",
                             short_name(tk),
                             short_name(ek),
                             optic.power(),

@@ -1176,6 +1176,33 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
     poses
 }
 
+/// Returns `true` when the ray `(origin, ray)` hits a mounted opaque telescope tube OBB strictly
+/// closer than `fast_dist`, preventing selection of a base pier bolt (such as `AltAzPierBolt` or
+/// EQ pier bolts) right through a horizontal or overhanging optical tube.
+pub fn fastener_occluded_by_tube(
+    world: &World,
+    origin: Vec3,
+    ray: Vec3,
+    fast_id: FastenerId,
+    fast_dist: f32,
+) -> bool {
+    if !(fast_id.is_pier_bolt() || fast_id == FastenerId::AltAzPierBolt) {
+        return false;
+    }
+    for (_, spot, item) in all_gear(world) {
+        if item.state != STATE_FITTED || !is_tube(item.kind) {
+            continue;
+        }
+        let center = item_center(&spot, item.kind);
+        if let Some(t_tube) = ray_obb(origin, ray, center, spot.turn, spec(item.kind).size, 0.0, fast_dist)
+            && t_tube < fast_dist - 1e-4
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Radius of the 3-knob primary mirror collimation bolt circle on the rear cell of `Big Tub 8`.
 pub const COLLIM_KNOB_RADIUS_M: f32 = 0.085;
 /// Rear primary mirror cell collar Z coordinate in `Big Tub 8`'s optical centerline frame.

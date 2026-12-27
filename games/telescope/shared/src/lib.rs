@@ -569,16 +569,6 @@ impl Aim {
                         (false, true) => Optic::PlosslBarlow,
                         (true, true) => Optic::Plossl9Barlow,
                     }
-                } else if tube_kind == items::PART_LARKSPUR_80
-                    && !diag
-                    && (ep == items::PART_EYEPIECE_32 || ep == items::PART_EYEPIECE_9)
-                {
-                    match (ep == items::PART_EYEPIECE_9, barlow) {
-                        (false, false) => Optic::Larkspur32,
-                        (true, false) => Optic::Larkspur9,
-                        (false, true) => Optic::Larkspur32Barlow,
-                        (true, true) => Optic::Larkspur9Barlow,
-                    }
                 } else {
                     Optic::Custom { tube_kind, eyepiece_kind: ep, barlow, diagonal: diag }
                 }
@@ -679,9 +669,9 @@ pub enum WorldTarget {
     Toy(usize),
     /// Wearable headlamp hook on the shed west wall (`yard::SHED_HEADLAMP`).
     Headlamp,
-    /// Handheld red LED flashlight resting on the shed bench (`tools::SHED_FLASHLIGHT`).
+    /// Handheld red LED flashlight resting on the west shed shelf by the door (`tools::SHED_FLASHLIGHT`).
     Flashlight,
-    /// Brushed-brass pocket magnetic compass resting on the shed bench (`tools::SHED_COMPASS`).
+    /// Brushed-brass pocket magnetic compass resting on the west shed shelf by the door (`tools::SHED_COMPASS`).
     Compass,
     /// Drawable window curtain (`0` = living room, `1` = bedroom, `2` = den).
     Curtain(usize),
@@ -1034,6 +1024,13 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
                     pose.visible = false;
                 }
             }
+        }
+        if pose.visible
+            && let Some((_, fast_dist)) =
+                fasteners::raycast_fasteners(origin, ray, fasteners::FASTENER_REACH_M, &[*pose])
+            && items::fastener_occluded_by_tube(world, origin, ray, pose.id, fast_dist)
+        {
+            pose.visible = false;
         }
     }
     // Physical rear primary mirror collimation knobs on `Big Tub 8` take priority over the tube casting.

@@ -1753,16 +1753,25 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
         );
     }
 
-    // 6. Observe wide-field (18.8×, 2.67° upright) with EQ sidereal tracking!
+    // 6. Observe wide-field (18.8×, 2.67° straight-through inverted) with EQ sidereal tracking!
     press_e_at(&mut game, saddle_at, "grab & aim telescope");
     walk(&mut game, "KeyE", 8);
-    assert_eq!(aim(&game).optic(), Optic::Larkspur32);
+    assert_eq!(
+        aim(&game).optic(),
+        Optic::Custom {
+            tube_kind: PART_LARKSPUR_80,
+            eyepiece_kind: PART_EYEPIECE_32,
+            barlow: false,
+            diagonal: false,
+        }
+    );
+    assert!(aim(&game).optic().is_inverted() && !aim(&game).optic().is_mirror_flipped());
     assert!((aim(&game).optic().power() - 18.75).abs() < 1e-4);
     assert!((aim(&game).optic().field() / DEG - (50.0 / 18.75)).abs() < 1e-3);
     let hint = game.seats[0].page.value("hint");
     assert!(
-        hint.contains("Larkspur 80 · 32 mm (18.8×)")
-            && hint.contains("upright")
+        hint.contains("Larkspur 80 · 32 mm eyepiece (18.8×)")
+            && hint.contains("inverted")
             && hint.contains("EQ tracking"),
         "unexpected Larkspur 80 hint: {hint}"
     );
@@ -2995,7 +3004,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
         game.seats[0]
             .page
             .value("toast_text")
-            .contains("Pick up the red flashlight from the shed bench first"),
+            .contains("Pick up the red flashlight from the west shed shelf by the door first"),
         "expected flashlight pickup toast, got {:?}",
         game.seats[0].page.value("toast_text")
     );
@@ -3909,7 +3918,15 @@ fn wave_8_realism_integration_end_to_end() {
 
     press_e_at(&mut game, lark_at, "grab & aim telescope");
     walk(&mut game, "KeyE", 8);
-    assert_eq!(aim(&game).optic(), Optic::Larkspur32);
+    assert_eq!(
+        aim(&game).optic(),
+        Optic::Custom {
+            tube_kind: PART_LARKSPUR_80,
+            eyepiece_kind: PART_EYEPIECE_32,
+            barlow: false,
+            diagonal: false,
+        }
+    );
     // Rack Larkspur 80's 32 mm eyepiece to sharp focus (24.0 mm) so Vega renders as an in-focus star with f/7.5 violet halo.
     while (aim(&game).focus_mm - 24.0).abs() > 0.3 {
         let dir = if aim(&game).focus_mm > 24.0 { -1.0 } else { 1.0 };
@@ -7514,4 +7531,275 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
     assert!(tools_flashlight_owned(&field_tools(&game)));
     press_e_at(&mut game, SHED_FLASHLIGHT, "put down red flashlight");
     assert!(!tools_flashlight_owned(&field_tools(&game)));
+}
+
+#[test]
+fn critic19_larkspur80_all_six_eyepieces_consistent_orientation_and_west_shelf_hints() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    // P2 #3: verify west-shed-shelf pickup hints for flashlight, compass, and GoTo hand controller.
+    game.seats[0].press("KeyF");
+    game.steps(8);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("west shed shelf by the door"),
+        "flashlight toast must reference west shed shelf by the door, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+    game.seats[0].press("KeyK");
+    game.steps(8);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("west shed shelf by the door"),
+        "compass toast must reference west shed shelf by the door, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+    game.seats[0].press("KeyG");
+    game.steps(8);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("west shed shelf by the door"),
+        "GoTo hand pad toast must reference west shed shelf by the door, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let diag = gear_entity(&game, PART_STAR_DIAGONAL);
+    let all_eyepieces = [
+        PART_EYEPIECE_40,
+        PART_EYEPIECE_32,
+        PART_EYEPIECE_20,
+        PART_EYEPIECE_13,
+        PART_EYEPIECE_9,
+        PART_EYEPIECE_6,
+    ];
+
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, altaz));
+    game.steps(8);
+
+    // 1. Straight-through Larkspur 80 (NO star diagonal): ALL 6 eyepieces must be 180° inverted & NOT mirror-flipped!
+    let mut straight_up: Option<Vec3> = None;
+    for ep_kind in all_eyepieces {
+        let ep = gear_entity(&game, ep_kind);
+        assert!(items::pick_up(&mut game.host.world, player, ep));
+        assert!(items::fit_item(&mut game.host.world, player, ep, lark));
+        game.steps(6);
+
+        let ep_at = game.host.world.get::<Spot>(ep).unwrap().at.narrow();
+        walk_to(&mut game, Vec3::new(ep_at.x + 0.55, 0.035, ep_at.z + 0.55));
+        face(&mut game, ep_at);
+        game.steps(6);
+        game.seats[0].press("KeyE");
+        game.steps(14);
+        if aim(&game).view == VIEW_GRAB || aim(&game).view == 1 {
+            game.seats[0].press("KeyE");
+            game.steps(12);
+        }
+        assert_eq!(aim(&game).view, 2, "must enter eyepiece view for straight-through kind {ep_kind}");
+        let opt = aim(&game).optic();
+        assert_eq!(
+            opt,
+            Optic::Custom {
+                tube_kind: PART_LARKSPUR_80,
+                eyepiece_kind: ep_kind,
+                barlow: false,
+                diagonal: false,
+            }
+        );
+        assert!(
+            opt.is_inverted() && !opt.is_mirror_flipped(),
+            "straight-through Larkspur 80 with eyepiece {ep_kind} must be inverted and not mirror-flipped"
+        );
+        assert_eq!(
+            game.seats[0].page.value("mirror_flip"),
+            "",
+            "straight-through Larkspur 80 eyepiece {ep_kind} must not mirror-flip"
+        );
+        let up = opt.turn(aim(&game).tube()).up();
+        if let Some(ref_up) = straight_up {
+            assert!(
+                up.dot(ref_up) > 0.999,
+                "swapping eyepieces on straight-through Larkspur 80 must NOT flip orientation 180° (kind {ep_kind}: up={up:?} vs ref={ref_up:?})"
+            );
+        } else {
+            straight_up = Some(up);
+        }
+
+        game.seats[0].press("KeyQ");
+        game.steps(10);
+        assert!(items::remove_item(&mut game.host.world, player, ep));
+        assert!(items::put_home(&mut game.host.world, player, ep));
+    }
+
+    // 2. Mount 90° star diagonal on Larkspur 80: ALL 6 eyepieces must be upright & mirror-flipped!
+    assert!(items::pick_up(&mut game.host.world, player, diag));
+    assert!(items::fit_item(&mut game.host.world, player, diag, lark));
+    game.steps(6);
+
+    let mut diag_up: Option<Vec3> = None;
+    for ep_kind in all_eyepieces {
+        let ep = gear_entity(&game, ep_kind);
+        assert!(items::pick_up(&mut game.host.world, player, ep));
+        assert!(items::fit_item(&mut game.host.world, player, ep, lark));
+        game.steps(6);
+
+        let ep_at = game.host.world.get::<Spot>(ep).unwrap().at.narrow();
+        walk_to(&mut game, Vec3::new(ep_at.x + 0.55, 0.035, ep_at.z + 0.55));
+        face(&mut game, ep_at);
+        game.steps(6);
+        game.seats[0].press("KeyE");
+        game.steps(14);
+        if aim(&game).view == VIEW_GRAB || aim(&game).view == 1 {
+            game.seats[0].press("KeyE");
+            game.steps(12);
+        }
+        assert_eq!(aim(&game).view, 2, "must enter eyepiece view with diagonal for kind {ep_kind}");
+        let opt = aim(&game).optic();
+        assert_eq!(
+            opt,
+            Optic::Custom {
+                tube_kind: PART_LARKSPUR_80,
+                eyepiece_kind: ep_kind,
+                barlow: false,
+                diagonal: true,
+            }
+        );
+        assert!(
+            !opt.is_inverted() && opt.is_mirror_flipped(),
+            "Larkspur 80 + 90° star diagonal with eyepiece {ep_kind} must be upright & mirror-flipped"
+        );
+        assert_eq!(
+            game.seats[0].page.value("mirror_flip"),
+            "1",
+            "Larkspur 80 + 90° star diagonal eyepiece {ep_kind} must set mirror_flip=1"
+        );
+        let up = opt.turn(aim(&game).tube()).up();
+        if let Some(ref_up) = diag_up {
+            assert!(
+                up.dot(ref_up) > 0.999,
+                "swapping eyepieces with diagonal must keep identical upright orientation (kind {ep_kind})"
+            );
+        } else {
+            diag_up = Some(up);
+        }
+
+        game.seats[0].press("KeyQ");
+        game.steps(10);
+        assert!(items::remove_item(&mut game.host.world, player, ep));
+        assert!(items::put_home(&mut game.host.world, player, ep));
+    }
+}
+
+#[test]
+fn critic19_altaz_pier_bolt_occluded_by_horizontal_tube() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let burrow = gear_entity(&game, PART_BURROW_127);
+
+    // Mount Tripod + Alt-Az Head + horizontal (0° altitude) Burrow 127 on the patio.
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, burrow));
+    assert!(items::fit_item(&mut game.host.world, player, burrow, altaz));
+    {
+        let mut g = *game.host.world.get::<GearItem>(burrow).unwrap();
+        g.alt = 0.0;
+        game.host.world.insert(burrow, g);
+        items::sync_fitted_transforms(&mut game.host.world);
+    }
+    game.steps(8);
+
+    let bolt_pose = items::fastener_world_poses(&game.host.world)[FastenerId::AltAzPierBolt.as_u8() as usize];
+    assert!(bolt_pose.visible);
+    let knob = bolt_pose.knob_center();
+
+    // 1. Standing behind the horizontal Burrow 127 tube so the aim ray to AltAzPierBolt passes
+    // directly through the tube OBB -> AltAzPierBolt MUST NOT be selected!
+    for stand_offset in [Vec3::new(0.0, 0.0, 0.72), Vec3::new(0.0, 0.0, 0.90)] {
+        walk_to(&mut game, Vec3::new(knob.x + stand_offset.x, 0.035, knob.z + stand_offset.z));
+        face(&mut game, knob);
+        game.steps(6);
+        let target = inspect_target(&game.host.world, player);
+        assert_ne!(
+            target.primary,
+            Some(WorldTarget::Fastener(FastenerId::AltAzPierBolt.as_u8())),
+            "AltAzPierBolt must NOT be selected through horizontal Burrow 127 from offset {stand_offset:?}, got {:?}",
+            target.primary
+        );
+    }
+
+    // 2. Walk around the tripod to the front (-Z) and crouch for a direct, unobstructed line of
+    // sight under the horizontal tube -> selects AltAzPierBolt!
+    walk_to(&mut game, Vec3::new(knob.x + 1.05, 0.035, knob.z));
+    walk_to(&mut game, Vec3::new(knob.x, 0.035, knob.z - 0.78));
+    game.seats[0].press("KeyC");
+    game.steps(24);
+    assert!(aim(&game).is_crouched(), "player must crouch to inspect unobstructed base bolt");
+    face(&mut game, knob);
+    game.steps(8);
+    let clear_target = inspect_target(&game.host.world, player);
+    assert_eq!(
+        clear_target.primary,
+        Some(WorldTarget::Fastener(FastenerId::AltAzPierBolt.as_u8())),
+        "unobstructed aim at AltAzPierBolt must select it cleanly, got {:?}",
+        clear_target.primary
+    );
+
+    // 3. Also verify horizontal Larkspur 80 (0.78 m refractor) occludes AltAzPierBolt from standing
+    // in front of the overhanging barrel, while crouching underneath selects AltAzPierBolt!
+    game.seats[0].press("KeyC");
+    game.steps(24);
+    assert!(!aim(&game).is_crouched());
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    assert!(items::remove_item(&mut game.host.world, player, burrow));
+    assert!(items::put_home(&mut game.host.world, player, burrow));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, altaz));
+    {
+        let mut g = *game.host.world.get::<GearItem>(lark).unwrap();
+        g.alt = 0.0;
+        game.host.world.insert(lark, g);
+        items::sync_fitted_transforms(&mut game.host.world);
+    }
+    game.steps(8);
+    walk_to(&mut game, Vec3::new(knob.x, 0.035, knob.z - 0.78));
+    face(&mut game, knob);
+    game.steps(8);
+    let lark_blocked = inspect_target(&game.host.world, player);
+    assert_ne!(
+        lark_blocked.primary,
+        Some(WorldTarget::Fastener(FastenerId::AltAzPierBolt.as_u8())),
+        "AltAzPierBolt must NOT be selected through horizontal Larkspur 80 barrel, got {:?}",
+        lark_blocked.primary
+    );
+    game.seats[0].press("KeyC");
+    game.steps(24);
+    face(&mut game, knob);
+    game.steps(8);
+    let lark_clear = inspect_target(&game.host.world, player);
+    assert_eq!(
+        lark_clear.primary,
+        Some(WorldTarget::Fastener(FastenerId::AltAzPierBolt.as_u8())),
+        "crouching under horizontal Larkspur 80 must select unobstructed AltAzPierBolt, got {:?}",
+        lark_clear.primary
+    );
 }
