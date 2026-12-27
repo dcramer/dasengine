@@ -211,6 +211,8 @@ pub struct TelescopeView {
     vib_phase: f32,
     prev_tube_aim: Option<(u32, f32, f32)>,
     prev_slew_speed: f32,
+    manual_slew_active: bool,
+    prev_manual_slew: bool,
     crouch_t: f32,
     grab_t: f32,
     zoom_t: f32,
@@ -253,6 +255,8 @@ impl Default for TelescopeView {
             vib_phase: 0.0,
             prev_tube_aim: None,
             prev_slew_speed: 0.0,
+            manual_slew_active: false,
+            prev_manual_slew: false,
             crouch_t: 0.0,
             grab_t: 0.0,
             zoom_t: 0.0,
@@ -938,14 +942,16 @@ fn populate_gear_tab(
     let finder_err = optics.finder_error_arcmin();
     page.set(
         "gear_finder_align",
-        if optics.is_finder_aligned() {
+        if use_larkspur {
+            "N/A (wide-field refractor)".to_owned()
+        } else if optics.is_finder_aligned() {
             format!("Aligned ✓ ({finder_err:.1}')")
         } else {
             format!("{finder_err:.1}' off (R+WASD in finder)")
         },
     );
     let collim_text = if use_larkspur {
-        "Factory aligned (ED refractor) ✓".to_owned()
+        "Factory aligned (f/7.5 refractor) ✓".to_owned()
     } else if optics.is_collimated() {
         format!("Collimated ✓ ({:.1}')", optics.collim_error_arcmin())
     } else {
@@ -1419,14 +1425,21 @@ impl View for TelescopeView {
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
         if self.title_open || self.guide_open {
+            self.manual_slew_active = false;
             return Input { command, ..Input::default() };
         }
         let key_focus = controls.axis("focus_out", "focus_in") * 0.25;
+        let right = controls.axis("right", "left");
+        let ahead = controls.axis("ahead", "back");
+        let look_left = std::mem::take(&mut self.left);
+        let look_up = std::mem::take(&mut self.up);
+        self.manual_slew_active =
+            right.abs() > 1e-4 || ahead.abs() > 1e-4 || look_left.abs() > 1e-5 || look_up.abs() > 1e-5;
         Input {
-            right: controls.axis("right", "left"),
-            ahead: controls.axis("ahead", "back"),
-            look_left: std::mem::take(&mut self.left),
-            look_up: std::mem::take(&mut self.up),
+            right,
+            ahead,
+            look_left,
+            look_up,
             buttons: controls.buttons(&[
                 ("use", USE),
                 ("leave", LEAVE),
@@ -1857,6 +1870,10 @@ impl View for TelescopeView {
         let mut vib_excite = 0.0_f32;
 
         if aim.view == 2 {
+            if self.prev_manual_slew && !self.manual_slew_active {
+                let impulse = (self.prev_slew_speed * 0.025).clamp(0.35, 1.0) * max_vib_rad;
+                vib_excite = vib_excite.max(impulse);
+            }
             if let Some((prev_v, prev_az, prev_alt)) = self.prev_tube_aim
                 && prev_v == 2
                 && dt > 1e-4
@@ -1864,7 +1881,13 @@ impl View for TelescopeView {
                 let d_az = optics_sim::shortest_angle_diff(prev_az, aim.az);
                 let d_alt = aim.alt - prev_alt;
                 let slew_speed = (d_az / dt).hypot(d_alt / dt);
-                if self.prev_slew_speed > 0.002 && slew_speed < 0.0005 {
+                // Passive locked EQ sidereal tracking advances smoothly on server ticks;
+                // never mistake normal 6× tracking cadence for a manual slew-stop impulse.
+                if !aim.is_tracking()
+                    && !optics.goto_active
+                    && self.prev_slew_speed > 0.015
+                    && slew_speed < 0.0005
+                {
                     let impulse = (self.prev_slew_speed * 0.025).clamp(0.35, 1.0) * max_vib_rad;
                     vib_excite = vib_excite.max(impulse);
                 }
@@ -1872,10 +1895,12 @@ impl View for TelescopeView {
             } else {
                 self.prev_slew_speed = 0.0;
             }
+            self.prev_manual_slew = self.manual_slew_active;
             self.prev_tube_aim = Some((aim.view, aim.az, aim.alt));
         } else {
             self.prev_tube_aim = Some((aim.view, aim.az, aim.alt));
             self.prev_slew_speed = 0.0;
+            self.prev_manual_slew = false;
             self.vib_amp = 0.0;
             self.vib_phase = 0.0;
         }

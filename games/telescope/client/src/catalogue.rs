@@ -630,8 +630,8 @@ impl Field {
             let shimmer = 1. + (0.06 + 0.92 * turbulence) * wave;
             scene.puffs.push(Puff {
                 at: core.at + (self.right * c + self.up * s) * radius,
-                size: 0.94 * radius,
-                glow: core.glow * 0.014 * shimmer,
+                size: 0.86 * radius,
+                glow: core.glow * 0.036 * shimmer,
                 ..core
             });
         }
@@ -696,7 +696,7 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
         t * t * (3. - 2. * t)
     };
     let dark = smooth((sky.night.sqm - 18.6) / 1.9);
-    let moon = 1. - 0.65 * smooth(sky.night.moonlight / 0.06);
+    let moon = 1. - 0.65 * smooth(sky.night.moonlight / 0.022);
     let lamps = 10. * lamp_level(sky);
     let pupil = field.optic.aperture_mm() / field.optic.power();
     let gain = dark * moon * sky.adapt / (1. + lamps * lamps)
@@ -748,12 +748,12 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
     // NGC 1435. Stagger the ends of the dust lanes and let the outer
     // strands diverge slightly. Spark extends one half-width past each end.
     for (side, start, end, width, peak) in [
-        (-3.8, 4., 14., 1.8, 0.006),
-        (-2.1, 1., 16., 1.4, 0.011),
-        (-0.7, 0., 18., 1.9, 0.016),
-        (0.6, 1., 17., 1.2, 0.012),
-        (1.9, 2., 18., 1.7, 0.010),
-        (3.6, 5., 15., 2., 0.007),
+        (-3.8, 4., 14.3, 1.3, 0.009),
+        (-2.1, 1., 16.3, 1.0, 0.017),
+        (-0.7, 0., 18.3, 1.35, 0.024),
+        (0.6, 1., 17.3, 0.9, 0.018),
+        (1.9, 2., 18.3, 1.25, 0.015),
+        (3.6, 5., 15.3, 1.45, 0.010),
     ] {
         let along = (start + end) * 0.5;
         let dir = offset(merope, fan * along + across * side);
@@ -1661,7 +1661,7 @@ mod tests {
                 sum += measured;
                 let chord = p.at.distance(ring[(i + 1) % ring.len()].at);
                 assert!(chord > 0.5 * p.size && chord < 0.632 * p.size);
-                assert!((0.013..0.015).contains(&(p.glow / core.glow)));
+                assert!((0.033..0.039).contains(&(p.glow / core.glow)));
             }
             let profile =
                 |image: &[Puff]| image[1..].iter().map(|p| p.glow / image[0].glow).collect::<Vec<_>>();

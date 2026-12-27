@@ -167,7 +167,7 @@ const EQ_STEPS: [StepSpec; 8] = [
     (
         "Mount the Larkspur 80 refractor & an eyepiece",
         "Clamp the Larkspur 80 refractor onto the EQ saddle and fit the 32 mm or 9 mm eyepiece.",
-        "An 80 mm f/7.5 ED refractor stays crisp edge-to-edge and rides lightly on an equatorial head.",
+        "An 80 mm f/7.5 refractor stays crisp edge-to-edge and rides lightly on an equatorial head.",
         None,
     ),
     (

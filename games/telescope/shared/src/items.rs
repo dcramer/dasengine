@@ -228,7 +228,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.55, 0.069, 0.85], [0.22, -0.22, -0.48]],
     ),
     make_part_turned(
-        (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm ED refractor"),
+        (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm f/7.5 refractor"),
         [3.2, 0.08, 0.34, 24.0],
         (form::BOX, true),
         [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.50, 0.942, 0.93], [0.0, -0.22, -0.78]],
