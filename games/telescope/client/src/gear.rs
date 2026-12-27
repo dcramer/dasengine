@@ -86,21 +86,30 @@ fn wrap_deg(d: f32) -> f32 {
     (d + 180.0).rem_euclid(360.0) - 180.0
 }
 
-/// Velocity-aware 60 FPS interpolator for a single replicated mount axis between 20 Hz server
-/// snapshots. Advances smoothly on every 60 Hz frame with < 1 snapshot lag, zero overshoot, and
-/// clean snapping on teleports, resets, or mount removal.
+/// Centered snapshot-velocity extrapolator for a single replicated mount axis between 20 Hz
+/// server snapshots. Separates the slowly-filtered server snapshot cadence (`avg_snap_dt`,
+/// ~50 ms) from the per-snapshot displacement (`snap_delta`), advances continuously at `vel * dt`
+/// plus a bounded smooth phase correction toward the lagged server trajectory, and settles
+/// cleanly onto `target` with strictly zero overshoot when stopped.
 #[derive(Default, Clone, Copy)]
 struct SmoothAxis {
     initialized: bool,
     shown: f32,
-    prev_rep: f32,
-    rep: f32,
-    elapsed: f32,
-    span: f32,
-    since_change: f32,
+    last_server_target: f32,
+    server_vel: f32,
+    stall_s: f32,
+    avg_snap_dt: f32,
+    motion_sign: f32,
 }
 
 impl SmoothAxis {
+    /// Default 20 Hz (3-tick) server snapshot period in seconds.
+    const DEFAULT_SNAP_DT: f32 = 0.050;
+    /// Causal phase lag (`55 ms` = one `50 ms` server snapshot + `5 ms` jitter margin) so
+    /// steady-state motion tracks continuously without ever clamping ahead of `target`, while
+    /// stopping settles directly onto `target` with strictly zero overshoot.
+    const PHASE_LAG_S: f32 = 0.055;
+
     fn reset(&mut self) {
         *self = Self::default();
     }
@@ -108,11 +117,11 @@ impl SmoothAxis {
     fn snap(&mut self, value: f32) -> f32 {
         self.initialized = true;
         self.shown = value;
-        self.prev_rep = value;
-        self.rep = value;
-        self.elapsed = 0.0;
-        self.span = 0.053;
-        self.since_change = 0.0;
+        self.last_server_target = value;
+        self.server_vel = 0.0;
+        self.stall_s = 0.0;
+        self.avg_snap_dt = Self::DEFAULT_SNAP_DT;
+        self.motion_sign = 0.0;
         value
     }
 
@@ -143,20 +152,78 @@ impl SmoothAxis {
         if !self.initialized || dt <= 0.0 || dt >= 0.15 || diff_fn(target, self.shown).abs() > max_snap {
             return self.snap(target);
         }
-        self.since_change = (self.since_change + dt).min(1.0);
-        if diff_fn(target, self.rep).abs() > 1e-6 {
-            let interval =
-                if self.since_change <= 0.12 { self.since_change.clamp(0.050, 0.075) } else { 0.050 };
-            self.prev_rep = self.shown;
-            self.rep = target;
-            self.span = (interval * 1.06).clamp(0.053, 0.082);
-            self.elapsed = 0.0;
-            self.since_change = 0.0;
+        let elapsed_since_change = (self.stall_s + dt).min(1.0);
+        let snap_delta = diff_fn(target, self.last_server_target);
+        if snap_delta.abs() > 1e-7 {
+            let reversed = self.server_vel != 0.0 && snap_delta * self.server_vel < 0.0;
+            let waking = elapsed_since_change > 0.12 || self.server_vel == 0.0;
+            if waking {
+                self.avg_snap_dt = Self::DEFAULT_SNAP_DT;
+            } else {
+                let measured = elapsed_since_change.clamp(0.015, 0.12);
+                self.avg_snap_dt =
+                    (self.avg_snap_dt + (measured - self.avg_snap_dt) * 0.10).clamp(0.030, 0.100);
+            }
+            let raw_vel = snap_delta / self.avg_snap_dt.max(0.015);
+            if waking || reversed {
+                self.server_vel = raw_vel;
+            } else {
+                self.server_vel += (raw_vel - self.server_vel) * 0.45;
+            }
+            self.motion_sign = snap_delta.signum();
+            self.last_server_target = target;
+            self.stall_s = 0.0;
+        } else {
+            self.stall_s = elapsed_since_change;
+            if self.stall_s > 0.075 {
+                self.server_vel *= exp(-dt * 28.0);
+                if self.server_vel.abs() < 1e-6 {
+                    self.server_vel = 0.0;
+                }
+            }
         }
-        self.elapsed += dt;
-        let u = (self.elapsed / self.span.max(0.050)).clamp(0.0, 1.0);
-        let step = diff_fn(self.rep, self.prev_rep);
-        self.shown = if u >= 1.0 || step.abs() < 1e-6 { self.rep } else { norm_fn(self.prev_rep + step * u) };
+
+        let rem = diff_fn(target, self.shown);
+        if self.stall_s > 0.075 {
+            if rem.abs() < 1e-6 {
+                self.shown = target;
+                return self.shown;
+            }
+            let ease = 1.0 - exp(-dt * 24.0);
+            let mut move_step = rem * ease;
+            if self.server_vel != 0.0 && self.server_vel * rem > 0.0 {
+                let coast = self.server_vel * dt;
+                if coast.abs() > move_step.abs() {
+                    move_step = coast;
+                }
+            }
+            if move_step.abs() > rem.abs() {
+                move_step = rem;
+            }
+            self.shown = norm_fn(self.shown + move_step);
+            return self.shown;
+        }
+
+        let step = self.server_vel * dt;
+        let phase_err = rem + self.server_vel * (self.stall_s - Self::PHASE_LAG_S) - step;
+        let alpha = 1.0 - exp(-dt * 2.5);
+        let max_corr = step.abs() * 0.10 + 1e-4;
+        let corr = (phase_err * alpha).clamp(-max_corr, max_corr);
+        let mut move_step = step + corr;
+
+        if self.motion_sign != 0.0 {
+            let signed_rem = rem * self.motion_sign;
+            let signed_move = move_step * self.motion_sign;
+            if signed_rem <= 0.0 {
+                move_step = rem * (1.0 - exp(-dt * 24.0));
+            } else if signed_move > signed_rem {
+                move_step = rem;
+            } else if signed_move < 0.0 {
+                move_step = 0.0;
+            }
+        }
+
+        self.shown = norm_fn(self.shown + move_step);
         self.shown
     }
 }
@@ -3738,6 +3805,89 @@ mod tests {
             }
         }
         assert!(worst < 0.0001, "wrist error {worst} m");
+    }
+
+    #[test]
+    fn smooth_axis_constant_goto_slew_has_low_velocity_cv_at_55_and_60_fps_and_zero_overshoot() {
+        let slew_deg_s = 8.0_f64;
+        let snap_period_s = 0.050_f64; // 3 server ticks at 60 Hz (20 Hz snapshots)
+        let stop_time_s = 1.50_f64;
+        let final_target_deg = (slew_deg_s * stop_time_s) as f32; // 12.0°
+
+        for (label, fps, dt) in [("55 FPS", 55.0_f64, 1.0 / 55.0_f32), ("60 FPS", 60.0_f64, 1.0 / 60.0_f32)] {
+            let mut axis = SmoothAxis::default();
+            let mut prev = axis.update_linear(0.0, dt, 35.0);
+            let mut steady_speeds = Vec::new();
+            let mut max_shown = prev;
+            let total_frames = ((stop_time_s + 0.50) * fps).ceil() as usize;
+
+            for frame in 1..=total_frames {
+                let t = frame as f64 / fps;
+                let snap_t = ((t.min(stop_time_s) / snap_period_s) + 1e-9).floor() * snap_period_s;
+                let server_target = (slew_deg_s * snap_t) as f32;
+                let shown = axis.update_linear(server_target, dt, 35.0);
+                let speed = (shown - prev) / dt;
+                if (0.35..=stop_time_s - 0.06).contains(&t) {
+                    steady_speeds.push(speed);
+                }
+                max_shown = max_shown.max(shown);
+                prev = shown;
+            }
+
+            let mean = steady_speeds.iter().sum::<f32>() / steady_speeds.len() as f32;
+            let var = steady_speeds.iter().map(|&v| (v - mean) * (v - mean)).sum::<f32>()
+                / steady_speeds.len() as f32;
+            let std_dev = var.sqrt();
+            let cv_pct = (std_dev / mean.abs()) * 100.0;
+            let min_v = steady_speeds.iter().copied().fold(f32::INFINITY, f32::min);
+            let max_v = steady_speeds.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let overshoot = (max_shown - final_target_deg).max(0.0);
+            println!(
+                "SmoothAxis {label}: mean={mean:.4}°/s, min={min_v:.4}°/s, max={max_v:.4}°/s, CV={cv_pct:.3}%, overshoot={overshoot:.6}°, settled={prev:.6}°"
+            );
+
+            assert!(
+                (mean - slew_deg_s as f32).abs() < 0.15,
+                "{label}: mean speed drifted from {slew_deg_s}°/s: {mean:.4}°/s"
+            );
+            assert!(
+                cv_pct < 5.0,
+                "{label}: per-frame velocity CV must be < 5%, got {cv_pct:.3}% (min={min_v:.3}, max={max_v:.3})"
+            );
+            assert!(
+                overshoot <= 1e-6,
+                "{label}: SmoothAxis must have 0 overshoot on stop, got {overshoot:.6}° (max={max_shown:.6}° vs {final_target_deg:.6}°)"
+            );
+            assert!(
+                (prev - final_target_deg).abs() < 1e-4,
+                "{label}: SmoothAxis failed to settle onto final target: {prev:.6}° vs {final_target_deg:.6}°"
+            );
+        }
+
+        // Also verify reverse (negative) direction and signed-radian wrapping around ±π.
+        let mut neg = SmoothAxis::default();
+        let dt = 1.0 / 55.0_f32;
+        let mut prev = neg.update_signed_rad(0.0, dt, 0.85);
+        let rate = -8.0_f32 * DEG;
+        let mut min_shown = prev;
+        let mut t = 0.0_f32;
+        for _ in 0..110 {
+            t += dt;
+            let snap_t = (t.min(1.20) / 0.050).floor() * 0.050;
+            let target = wrap_rad(rate * snap_t);
+            let shown = neg.update_signed_rad(target, dt, 0.85);
+            min_shown = min_shown.min(shown);
+            prev = shown;
+        }
+        let final_neg = rate * 1.20;
+        assert!(
+            min_shown >= final_neg - 1e-5,
+            "negative slew overshot: min={min_shown:.6} rad vs final={final_neg:.6} rad"
+        );
+        assert!(
+            (prev - final_neg).abs() < 1e-4,
+            "negative slew failed to settle: {prev:.6} vs {final_neg:.6}"
+        );
     }
 }
 

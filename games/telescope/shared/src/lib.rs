@@ -750,7 +750,7 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         }
     }
 
-    // Shed bench handheld red LED flashlight (twin of WorldTarget::Headlamp).
+    // West shed shelf handheld red LED flashlight (twin of WorldTarget::Headlamp).
     {
         let pos = tools::SHED_FLASHLIGHT;
         let turn = Quat::around(Vec3::Y, 0.35);
@@ -763,7 +763,7 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         }
     }
 
-    // Shed bench brushed-brass pocket magnetic compass (twin of WorldTarget::Flashlight).
+    // West shed shelf brushed-brass pocket magnetic compass (twin of WorldTarget::Flashlight).
     {
         let pos = tools::SHED_COMPASS + Vec3::Y * 0.035;
         let turn = Quat::around(Vec3::Y, tools::SHED_COMPASS_YAW);

@@ -8155,3 +8155,136 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
     press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
     assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
 }
+
+#[test]
+fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
+    // 1. Verify resting_y_on_surface matches every eyepiece's mesh bottom within < 1 mm on both
+    //    the patio stone (0.035 m) and the wooden patio table (0.715 m).
+    let eyepiece_mesh_bottoms: [(u32, f32); 6] = [
+        (PART_EYEPIECE_32, -0.0265),
+        (PART_EYEPIECE_9, -0.0265),
+        (PART_EYEPIECE_40, -0.0260),
+        (PART_EYEPIECE_20, -0.0260),
+        (PART_EYEPIECE_13, -0.0260),
+        (PART_EYEPIECE_6, -0.0260),
+    ];
+    for surface_y in [0.035_f32, patio_props::TABLETOP_Y] {
+        for (kind, mesh_bottom_y) in eyepiece_mesh_bottoms {
+            let spot_y = items::resting_y_on_surface(kind, surface_y);
+            let actual_mesh_bottom = spot_y + mesh_bottom_y;
+            let err_mm = (actual_mesh_bottom - surface_y).abs() * 1000.0;
+            assert!(
+                err_mm < 1.0,
+                "eyepiece kind {kind} on surface {surface_y:.3} m has {err_mm:.3} mm bottom error (>= 1 mm)"
+            );
+        }
+    }
+
+    // 2. Verify P2 #1: west-shed-shelf copy across FieldTools, EQ Lesson, and Field Guide Gear tab.
+    let fresh_tools = FieldTools::default();
+    assert_eq!(fresh_tools.flashlight_label(), "on west shelf");
+    assert_eq!(fresh_tools.compass_label(), "on west shelf");
+    let eq_lesson = telescope_shared::lessons::LessonProgress::default()
+        .evaluate(telescope_shared::lessons::LessonKind::EquatorialLarkspur);
+    let compass_step = eq_lesson
+        .steps
+        .iter()
+        .find(|s| s.text.contains("brass compass"))
+        .expect("missing EQ brass compass step");
+    assert!(
+        compass_step.how.contains("west shed shelf") && !compass_step.how.contains("shed bench"),
+        "EQ compass step must say west shed shelf, got {:?}",
+        compass_step.how
+    );
+    let html = include_str!("../page/page.html");
+    assert!(
+        html.contains("Pick up on west shed shelf (E) and plug into EQ mount (E)"),
+        "Field Guide Gear tab GoTo card must reference west shed shelf"
+    );
+    assert!(
+        !html.contains("Pick up on shed bench"),
+        "Field Guide HTML must not still say 'Pick up on shed bench'"
+    );
+
+    // 3. E2E: Pick up 32 mm eyepiece from shed case, verify NO duplicate Q Drop prompt in corner
+    //    hints while carrying, walk to wooden patio table, place via E, and verify eyepiece bottom
+    //    rests within < 2 mm of rendered wooden tabletop height (TABLETOP_Y = 0.715 m)!
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    game.steps(6);
+
+    // P2 #2: While carrying (aiming at home well -> E put back · Q drop in front), corner_hints
+    // must NOT print a duplicate Q Drop chip!
+    assert!(
+        game.seats[0].page.value("prompt").contains("Q drop in front"),
+        "expected Q drop in front in prompt while aiming at foam case, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    assert_eq!(game.seats[0].page.value("prompt_drop_verb"), "Drop in front");
+    assert!(
+        !game.seats[0].page.value("corner_hints").contains("Q\tDrop"),
+        "corner_hints must NOT duplicate Q Drop while carrying, got {:?}",
+        game.seats[0].page.value("corner_hints")
+    );
+
+    // Walk to the wooden patio chart table (`TABLE = (-1.95, 0.035, -2.04)`, tabletop Y = 0.715 m).
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-1.35, 0.035, -1.35));
+    // Also verify when looking into open air while carrying: prompt has Q drop once, corner_hints has none!
+    face(&mut game, Vec3::new(-1.35, 1.85, -3.50));
+    game.steps(6);
+    assert!(
+        game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece in front"),
+        "expected solo Q drop prompt in open air, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    assert_eq!(game.seats[0].page.value("prompt_drop_verb"), "");
+    assert!(
+        !game.seats[0].page.value("corner_hints").contains("Q\tDrop"),
+        "corner_hints must NOT duplicate Q Drop in open air, got {:?}",
+        game.seats[0].page.value("corner_hints")
+    );
+
+    // Aim cleanly onto the wooden patio tabletop slats and press E to set down the 32 mm eyepiece.
+    let table_aim =
+        Vec3::new(patio_props::TABLE.x - 0.04, patio_props::TABLETOP_Y, patio_props::TABLE.z + 0.04);
+    face(&mut game, table_aim);
+    game.steps(6);
+    assert!(
+        game.seats[0].page.value("prompt").contains("E set down 32 mm eyepiece here"),
+        "E aiming at wooden patio table must offer PlaceSurface, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    game.steps(36);
+
+    let (ep_item, ep_spot) = gear_state(&game, PART_EYEPIECE_32);
+    assert_eq!(ep_item.state, STATE_LOOSE, "eyepiece placed on patio table must be STATE_LOOSE");
+    let ep_part = items::spec(PART_EYEPIECE_32);
+    let collider_bottom_y = ep_spot.at.narrow().y + ep_part.middle.y - ep_part.size.y * 0.5;
+    let mesh_bottom_y = ep_spot.at.narrow().y - 0.0265;
+    let collider_err_mm = (collider_bottom_y - patio_props::TABLETOP_Y).abs() * 1000.0;
+    let mesh_err_mm = (mesh_bottom_y - patio_props::TABLETOP_Y).abs() * 1000.0;
+    println!(
+        "Patio table seating (e32): spot_y={:.5} m, tabletop_y={:.5} m, collider_err={collider_err_mm:.3} mm, mesh_err={mesh_err_mm:.3} mm",
+        ep_spot.at.narrow().y,
+        patio_props::TABLETOP_Y
+    );
+    assert!(
+        collider_err_mm < 2.0,
+        "eyepiece collider bottom must rest within < 2 mm of wooden tabletop ({:.3} m), got {:.5} m (err {collider_err_mm:.3} mm)",
+        patio_props::TABLETOP_Y,
+        collider_bottom_y
+    );
+    assert!(
+        mesh_err_mm < 2.0,
+        "eyepiece mesh bottom must rest within < 2 mm of wooden tabletop ({:.3} m), got {:.5} m (err {mesh_err_mm:.3} mm)",
+        patio_props::TABLETOP_Y,
+        mesh_bottom_y
+    );
+}

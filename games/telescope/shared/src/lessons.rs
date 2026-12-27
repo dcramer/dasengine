@@ -161,7 +161,7 @@ const EQ_STEPS: [StepSpec; 8] = [
     ),
     (
         "Rough-align North with the brass compass",
-        "Pick up the brass compass from the shed bench (E), aim at the lower EQ azimuth base (E), and swing A/D until 000° N.",
+        "Pick up the brass compass from the west shed shelf (E), aim at the lower EQ azimuth base (E), and swing A/D until 000° N.",
         "Fine polar scope tangent bolts only travel ±14° — rough-aligning North first puts Polaris right in front of the bore.",
         None,
     ),

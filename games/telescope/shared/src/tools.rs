@@ -122,12 +122,12 @@ impl FieldTools {
         if self.headlamp_owned && self.headlamp_mode == HEADLAMP_WHITE { HEADLAMP_WHITE_STRAY } else { 0.0 }
     }
 
-    /// Pick up the red LED flashlight from the shed bench.
+    /// Pick up the red LED flashlight from the west shed shelf.
     pub fn take_flashlight(&mut self) {
         self.spare |= TOOLS_FLASHLIGHT_OWNED;
     }
 
-    /// Put the red LED flashlight back down on the shed bench, turning it off cleanly.
+    /// Put the red LED flashlight back down on the west shed shelf, turning it off cleanly.
     pub fn put_down_flashlight(&mut self) {
         self.spare &= !(TOOLS_FLASHLIGHT_OWNED | TOOLS_FLASHLIGHT);
     }
@@ -164,17 +164,17 @@ impl FieldTools {
     /// Short status word for the handheld red LED flashlight.
     pub const fn flashlight_label(&self) -> &'static str {
         if !self.flashlight_owned() {
-            return "on bench";
+            return "on west shelf";
         }
         if self.flashlight_on() { "red" } else { "off" }
     }
 
-    /// Pick up the brushed-brass pocket magnetic compass from the shed bench.
+    /// Pick up the brushed-brass pocket magnetic compass from the west shed shelf.
     pub fn take_compass(&mut self) {
         self.spare |= TOOLS_COMPASS_OWNED;
     }
 
-    /// Put the pocket magnetic compass back down on the shed bench, stowing it cleanly.
+    /// Put the pocket magnetic compass back down on the west shed shelf, stowing it cleanly.
     pub fn put_down_compass(&mut self) {
         self.spare &= !(TOOLS_COMPASS_OWNED | TOOLS_COMPASS_HELD);
     }
@@ -211,7 +211,7 @@ impl FieldTools {
     /// Short status word for the pocket magnetic compass.
     pub const fn compass_label(&self) -> &'static str {
         if !self.compass_owned() {
-            return "on bench";
+            return "on west shelf";
         }
         if self.compass_held() { "in hand" } else { "pocketed" }
     }

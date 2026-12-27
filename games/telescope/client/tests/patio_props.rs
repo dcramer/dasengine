@@ -120,10 +120,30 @@ fn all_levels_have_clean_faces_and_rest_on_their_supports() {
             let (middle, size) = COLLIDERS[if *shape == 3 { 2 } else { *shape }];
             assert!(middle.distance(anchor + Vec3::Y * size.y * 0.5) < 1e-5);
             let extra = high.max(-low) - Vec3::new(size.x * 0.5, size.y, size.z * 0.5);
-            assert!(extra.x.max(extra.y).max(extra.z) < 0.0005, "{name} escapes box by {extra:?}");
-            assert!(high.y > size.y - 0.012, "{name} too short");
-            if *level == 0 && name == "chart_table" {
-                tabletop(mesh, &vertices);
+            if name == "chart_table" {
+                // Chart table collider top matches the flat wooden tabletop (`0.680 m`) so
+                // placed eyepieces rest flush on the wood while lamp/thermos rise to `0.925 m`.
+                assert!(
+                    extra.x.max(extra.z) < 0.0005,
+                    "{name} escapes X/Z footprint by ({}, {})",
+                    extra.x,
+                    extra.z
+                );
+                assert!(
+                    (size.y - TABLETOP_HEIGHT).abs() < 1e-5,
+                    "{name} collider height must match wood tabletop"
+                );
+                assert!(
+                    (0.913..=0.926).contains(&high.y),
+                    "{name} lamp/thermos height unexpected: {}",
+                    high.y
+                );
+                if *level == 0 {
+                    tabletop(mesh, &vertices);
+                }
+            } else {
+                assert!(extra.x.max(extra.y).max(extra.z) < 0.0005, "{name} escapes box by {extra:?}");
+                assert!(high.y > size.y - 0.012, "{name} too short");
             }
         }
     }

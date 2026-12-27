@@ -4694,13 +4694,7 @@ impl View for TelescopeView {
             set_corner_hints(
                 page,
                 !menu_open,
-                &[
-                    ("Q", "Drop"),
-                    ("Tab", "Field Guide"),
-                    ("L", lamp_label),
-                    ("F", flash_label),
-                    ("C", crouch_label),
-                ],
+                &[("Tab", "Field Guide"), ("L", lamp_label), ("F", flash_label), ("C", crouch_label)],
             );
         } else {
             let mut hints = vec![
