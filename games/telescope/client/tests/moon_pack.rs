@@ -1,10 +1,10 @@
-//! The four lunar phases must be interchangeable on the same disc.
+//! The five lunar phases must be interchangeable on the same disc.
 use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Part, SKIN, blocks};
 use flate2::read::GzDecoder;
 use std::io::Read;
 
 const FILE: &[u8] = include_bytes!("../assets/moon.pack");
-const PHASES: [&str; 4] = ["moon_crescent", "moon", "moon_gibbous", "moon_full"];
+const PHASES: [&str; 5] = ["moon_crescent", "moon", "moon_half", "moon_gibbous", "moon_full"];
 
 /// Mean Rec. 709 luma (0–255) inside the limb, excluding the padded corners.
 fn disc_luma(color: &[u8]) -> f64 {
@@ -28,7 +28,8 @@ fn disc_luma(color: &[u8]) -> f64 {
 
 #[test]
 fn lunar_discs_match_and_brighten_as_the_moon_waxes() {
-    assert!(FILE.len() < 2_500_000, "moon.pack is {} bytes", FILE.len());
+    assert!(FILE.len() < 2_700_000, "moon.pack is {} bytes", FILE.len());
+    assert_eq!(SKIN, 1024);
     let mut bytes = Vec::new();
     GzDecoder::new(FILE).read_to_end(&mut bytes).unwrap();
     let mut file = Arriving::default();
@@ -36,6 +37,8 @@ fn lunar_discs_match_and_brighten_as_the_moon_waxes() {
     assert!(file.is_whole());
     let Part::Contents(kit) = &parts[0] else { panic!("missing moon manifest") };
     assert_eq!(kit.shapes.len(), PHASES.len());
+    assert_eq!(kit.skins.len(), PHASES.len());
+    let levels = kit.shapes.iter().find(|s| s.name == "moon").unwrap().errors.len();
     let mesh_at = |name: &str, lod: usize| {
         parts
             .iter()
@@ -54,7 +57,8 @@ fn lunar_discs_match_and_brighten_as_the_moon_waxes() {
         let material = disc.points[31];
         assert!(material >= FIRST_SKIN, "{name} has no skin");
         let shape = kit.shapes.iter().find(|s| s.name == name).unwrap();
-        for lod in 0..shape.errors.len() {
+        assert_eq!(shape.errors.len(), levels, "{name} LOD count");
+        for lod in 0..levels {
             let mesh = mesh_at(name, lod);
             let overlaps = mesh.coplanar_overlaps();
             assert!(overlaps.is_empty(), "{name} LOD {lod} overlaps at {:?}", overlaps.first());

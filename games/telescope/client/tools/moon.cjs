@@ -1,7 +1,7 @@
 // Bake the reference bodies.ts lunar shader in the tangent plane of the
 // observer. A unit disc lets the game set the angular size independently.
-// After night.cjs, import moon, moon_crescent, moon_gibbous and moon_full
-// together with cargo das import, each as name=path/to/name.gltf.
+// After night.cjs, import moon, moon_crescent, moon_gibbous, moon_full
+// and moon_half together with cargo das import, each as name=path/to/name.gltf.
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 
@@ -31,7 +31,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     const [color, sx, sy, shade] = ['color','slope-x','slope-y','shade'].map(map);
     const slope = s => (2*s-1)*Math.abs(2*s-1)*0.8;
     const n = 1024;
-    // Keep the October libration and the Sun's position angle fixed. The
+    // Keep the October Sun's position angle for the other waxing phases. The
     // projected illuminated fraction is (1 + cos(phase angle)) / 2.
     const [dx,dy] = unit(epochSun.slice(0,2));
     function waxing(fraction) {
@@ -45,7 +45,12 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         const full = f*f*(3-2*f);
         return {name, sun, ls:0.45+0.4*full, gain:1.3*(1+0.04*full), pixels:Buffer.alloc(n*n*3)};
     }
-    const phases = [
+    // October's libration tips east towards the observer. For first quarter
+    // use east at disc centre, keeping the pole fixed. The Sun then lies
+    // in the sky plane (sun.z = 0, exactly 50%).
+    const halfEast = unit(cross(pole,[0,0,1]));
+    const half = phase('moon_half', halfEast);
+    const october = [
         phase('moon', epochSun),
         phase('moon_crescent', waxing(0.22)),
         phase('moon_gibbous', waxing(0.78)),
@@ -53,32 +58,39 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     ];
     // Cool foreground scatter plus a weaker albedo-dependent earthshine.
     const scatter = [0.044, 0.057, 0.081];
-    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
-        // Extend the limb into the outer texels. The disc geometry clips it.
-        let x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
-        const scale = Math.max(1, Math.hypot(x,y) / 0.99995);
-        x /= scale;
-        y /= scale;
-        const z = Math.sqrt(1-x*x-y*y);
-        const p = [x,y,z];
-        const u = Math.atan2(dot(p,east), dot(p,prime))/(200*radians)+0.5;
-        const v = Math.asin(dot(p,pole))/Math.PI+0.5;
-        const e = unit(cross(pole,p)), north = cross(p,e);
-        const normal = unit(sub(p,e.map((a,k) => 1.2*(slope(sx(u,v))*a+slope(sy(u,v))*north[k]))));
-        const albedo = color(u,v)**1.18;
-        for (const {sun,ls,gain,pixels} of phases) {
-            const mu = Math.max(dot(normal,sun),0);
-            const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
-            const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
-            const lit = ((1-ls)*1.15*mu+ls*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
-            const sunlight = albedo*lit*gain;
-            const shadow = 1/(1+sunlight*40);
-            for (let k=0;k<3;k++) {
-                const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
-                // Roll off bright ejecta before clipping, preserving the original October exposure.
-                let light = sunlight+fill;
-                if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
-                pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(light)));
+    bake(prime, east, october);
+    // Centre the quarter view at 3° W so the terminator crosses Ptolemaeus,
+    // Alphonsus and Arzachel, whose centres lie near 2–3° W.
+    bake(cross(halfEast,pole), halfEast, [half], -3*radians);
+
+    function bake(meridian, limb, phases, longitude=0) {
+        for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+            // Extend the limb into the outer texels. The disc geometry clips it.
+            let x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
+            const scale = Math.max(1, Math.hypot(x,y) / 0.99995);
+            x /= scale;
+            y /= scale;
+            const z = Math.sqrt(1-x*x-y*y);
+            const p = [x,y,z];
+            const u = (longitude+Math.atan2(dot(p,limb), dot(p,meridian)))/(200*radians)+0.5;
+            const v = Math.asin(dot(p,pole))/Math.PI+0.5;
+            const e = unit(cross(pole,p)), north = cross(p,e);
+            const normal = unit(sub(p,e.map((a,k) => 1.2*(slope(sx(u,v))*a+slope(sy(u,v))*north[k]))));
+            const albedo = color(u,v)**1.18;
+            for (const {sun,ls,gain,pixels} of phases) {
+                const mu = Math.max(dot(normal,sun),0);
+                const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
+                const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
+                const lit = ((1-ls)*1.15*mu+ls*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
+                const sunlight = albedo*lit*gain;
+                const shadow = 1/(1+sunlight*40);
+                for (let k=0;k<3;k++) {
+                    const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
+                    // Roll off bright ejecta before clipping, preserving the original October exposure.
+                    let light = sunlight+fill;
+                    if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
+                    pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(light)));
+                }
             }
         }
     }
@@ -108,7 +120,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0},emissiveFactor:[1,1,1]}],
         meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
     };
-    for (const {name,pixels} of phases) {
+    for (const {name,pixels} of [...october,half]) {
         const uri = name+'.png';
         execFileSync('convert',['-size',n+'x'+n,'-depth','8','rgb:-',uri],{input:pixels});
         fs.writeFileSync(name+'.gltf',JSON.stringify({...model, images:[{uri}]}));
