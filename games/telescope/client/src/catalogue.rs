@@ -1884,7 +1884,14 @@ mod tests {
             let sharp = field.point(star.eq * STAR_DISTANCE, star.bv, 11.);
             field.star(&mut scene, star, star.eq, 11., 0.);
             let (core, fan) = scene.puffs.split_last().unwrap();
-            let flux: f32 = scene.puffs.iter().map(|p| p.glow * (p.size / sharp.size).powi(2)).sum();
+            let flux: f32 = scene
+                .puffs
+                .iter()
+                .map(|p| {
+                    let ratio = p.size / sharp.size;
+                    p.glow * ratio * ratio
+                })
+                .sum();
             assert!((flux / sharp.glow - 1.).abs() < 1e-5);
             assert!((core.glow / sharp.glow - (1. - (0.06 * tilt).min(0.45))).abs() < 1e-5);
 

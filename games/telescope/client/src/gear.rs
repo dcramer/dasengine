@@ -1829,7 +1829,7 @@ mod tests {
             let mut pose = Pose::of_take(&rig, idle, frame as f32 / 60.);
             let centre = grip_torch(&mut pose, &rig, &data, smooth(frame as f32 / 12.)).unwrap();
             let mut gaps = [f32::INFINITY; 5];
-            for (vertex, p) in points.chunks_exact(POINT_BYTES).zip(skinned(&points, &rig, &pose)) {
+            for (vertex, p) in points.as_chunks::<POINT_BYTES>().0.iter().zip(skinned(&points, &rig, &pose)) {
                 let bone = usize::from(vertex[32]);
                 if bone == shoulder {
                     margin = margin.min(p.y.abs() + 0.547 * p.z);
