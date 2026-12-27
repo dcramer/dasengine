@@ -6521,3 +6521,284 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     pad_click(&mut game, "pad_enter");
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::OneStar);
 }
+
+#[test]
+fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    game.steps(6);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. P1 #1 — Burrow 127, Meridian 8, and Alt-Az Head spawn on open north shed crates (y = 0.567),
+    //    unobstructed by drawers/trays, and each is raycast-targetable and pickable with E while standing!
+    let yard_solids = telescope_shared::yard::layout();
+    let shed_picks = [
+        (PART_ALTAZ_HEAD, Vec3::new(6.85, 0.045, -1.75), "pick up Alt-Az tripod head"),
+        (PART_BURROW_127, Vec3::new(8.95, 0.045, -1.85), "pick up Burrow 127 Mak-Cass"),
+        (PART_MERIDIAN_8, Vec3::new(9.34, 0.045, -1.75), "pick up Meridian 8\" SCT"),
+    ];
+    for (kind, stand_at, expected_prompt) in shed_picks {
+        let part = items::spec(kind);
+        assert!(
+            (part.home_at.y - 0.567).abs() < 1e-4,
+            "{} must rest on open north crate top (y=0.567), got {:?}",
+            part.id,
+            part.home_at
+        );
+        let center = part.home_at + part.home_turn.turn(part.middle);
+        let part_half = (part.home_turn.right().abs() * part.size.x
+            + part.home_turn.up().abs() * part.size.y
+            + part.home_turn.forward().abs() * part.size.z)
+            * 0.5;
+        let mut supported_on_crate = false;
+        for solid in &yard_solids {
+            let s_half = (solid.turn.right().abs() * solid.size.x
+                + solid.turn.up().abs() * solid.size.y
+                + solid.turn.forward().abs() * solid.size.z)
+                * 0.5;
+            let d = (center - solid.middle).abs();
+            let overlap = part_half + s_half - d;
+            if overlap.x > 1e-3 && overlap.z > 1e-3 {
+                let solid_top = solid.middle.y + s_half.y;
+                if (solid_top - part.home_at.y).abs() < 1e-3
+                    && d.x + part_half.x <= s_half.x + 1e-3
+                    && d.z + part_half.z <= s_half.z + 1e-3
+                {
+                    supported_on_crate = true;
+                }
+                assert!(
+                    overlap.y <= 1e-3,
+                    "{} at {:?} overlaps yard solid at {:?} by {overlap:?}",
+                    part.id,
+                    center,
+                    solid.middle
+                );
+            }
+        }
+        assert!(supported_on_crate, "{} must rest fully supported on top of an open crate", part.id);
+        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.85));
+        walk_to(&mut game, stand_at);
+        face(&mut game, center);
+        let prompt = game.seats[0].page.value("prompt");
+        assert!(
+            prompt.contains(expected_prompt),
+            "standing at {stand_at:?} aiming at {} ({center:?}) expected prompt {expected_prompt:?}, got {prompt:?}",
+            part.id
+        );
+        game.seats[0].press("KeyE");
+        game.steps(8);
+        assert_eq!(
+            gear_state(&game, kind).0.state,
+            STATE_CARRIED,
+            "{} must be cleanly picked up with E from standing in shed",
+            part.id
+        );
+        // Put it right back on its open crate slot cleanly!
+        face(&mut game, center);
+        game.seats[0].press("KeyE");
+        game.steps(8);
+        assert_eq!(gear_state(&game, kind).0.state, STATE_HOME);
+        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.85));
+    }
+
+    // 2. P1 #2 — altaz_head + pitching altaz_saddle + burrow127/larkspur80 kinematics stay 0.00 mm flush
+    //    at alt = 0°, 27°, and 65°, with positive altitude pitching -Z UPWARD toward +Y!
+    walk_shed_to_patio(&mut game);
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let burrow = gear_entity(&game, PART_BURROW_127);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let dob_base = gear_entity(&game, PART_DOB_BASE);
+    let dob_tube = gear_entity(&game, PART_BIG_TUB_8);
+
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, burrow));
+    assert!(items::fit_item(&mut game.host.world, player, burrow, altaz));
+    game.steps(16);
+
+    for alt_deg in [0.0_f32, 27.0, 65.0] {
+        let az_rad = 135.0 * DEG;
+        let alt_rad = alt_deg * DEG;
+        {
+            let mut g = game.host.world.get_mut::<GearItem>(burrow).unwrap();
+            g.az = az_rad;
+            g.alt = alt_rad;
+        }
+        items::sync_fitted_transforms(&mut game.host.world);
+        game.steps(18);
+
+        let head_spot = *game.host.world.get::<Spot>(altaz).unwrap();
+        let tube_spot = *game.host.world.get::<Spot>(burrow).unwrap();
+        let (pivot_world, saddle_turn) =
+            items::altaz_saddle_pose(head_spot.at.narrow(), head_spot.turn, alt_rad);
+
+        // Positive altitude pitches local -Z (forward) UPWARD toward +Y!
+        let fwd = saddle_turn.forward();
+        let expected_sin = das_math::sin(alt_rad);
+        assert!(
+            (fwd.y - expected_sin).abs() < 1e-4,
+            "alt {alt_deg}°: saddle forward.y = {}, expected +sin(alt) = {expected_sin}",
+            fwd.y,
+        );
+
+        // Burrow 127 Vixen rail sole (local (0, 0, 0)) rests 0.00 mm flush on pitched altaz_saddle seat!
+        let expected_seat = pivot_world + saddle_turn.turn(Vec3::new(0.0, -0.100, 0.0));
+        let gap_mm = tube_spot.at.narrow().distance(expected_seat) * 1000.0;
+        assert!(gap_mm < 0.01, "alt {alt_deg}°: burrow127 rail gap {gap_mm:.4} mm (must be 0.00 mm)");
+        assert!(
+            tube_spot.turn.up().dot(saddle_turn.up()) > 0.9999,
+            "alt {alt_deg}°: burrow127 tilted off altaz_saddle normal"
+        );
+
+        // Rendered mesh matches exact saddle seat!
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let eye_at = scene.eye.at.narrow();
+        let rendered_burrow =
+            scene.bodies.iter().find(|b| b.id == named("equipment", 21)).expect("burrow127 rendered");
+        let rendered_gap_mm = (rendered_burrow.at + eye_at).distance(expected_seat) * 1000.0;
+        assert!(
+            rendered_gap_mm < 0.5,
+            "alt {alt_deg}°: rendered burrow127 drifted {rendered_gap_mm:.3} mm from altaz_saddle seat"
+        );
+
+        // Verify Larkspur 80 on altaz_saddle also keeps its -80 mm Vixen rail sole 0.00 mm flush!
+        let (lark_at, lark_turn) =
+            items::altaz_tube_pose(head_spot.at.narrow(), head_spot.turn, alt_rad, PART_LARKSPUR_80);
+        let lark_sole = lark_at + lark_turn.turn(Vec3::new(0.0, -0.080, 0.0));
+        assert!(
+            lark_sole.distance(expected_seat) * 1000.0 < 0.01,
+            "alt {alt_deg}°: larkspur80 sole must stay 0.00 mm flush on altaz_saddle"
+        );
+    }
+
+    // 3. P2 #3 — VIEW_GRAB HUD displays "Burrow 127" when rough-aiming Burrow 127 (NOT "Big Tub 8")!
+    {
+        let mut g = game.host.world.get_mut::<GearItem>(burrow).unwrap();
+        g.az = 0.0;
+        g.alt = 27.0 * DEG;
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(10);
+    let burrow_world = game.host.world.get::<Spot>(burrow).unwrap().at.narrow() + Vec3::Y * 0.10;
+    walk_to(&mut game, Vec3::new(0.95, 0.035, 0.0));
+    face(&mut game, burrow_world);
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, VIEW_GRAB, "pressing E on fitted Burrow 127 enters VIEW_GRAB");
+    let burrow_note = game.seats[0].page.value("note_text");
+    assert!(
+        burrow_note.contains("Burrow 127") && !burrow_note.contains("Big Tub 8"),
+        "Burrow 127 VIEW_GRAB HUD must show Burrow 127 (not Big Tub 8), got: {burrow_note:?}"
+    );
+    // Exit VIEW_GRAB
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+    assert_eq!(aim(&game).view, 0);
+
+    // 4. P2 #4 & P2 #3 — Mount Meridian 8 on EQ Head: verify 0.00 mm flush on eq_saddle (+104 mm bed)
+    //    AND VIEW_GRAB HUD displays "Meridian 8"!
+    assert!(items::remove_item(&mut game.host.world, player, burrow));
+    assert!(items::put_home(&mut game.host.world, player, burrow));
+    assert!(items::remove_item(&mut game.host.world, player, altaz));
+    assert!(items::put_home(&mut game.host.world, player, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    game.steps(18);
+
+    for (ra_deg, dec_deg) in [(0.0_f32, 0.0_f32), (45.0, 30.0)] {
+        {
+            let eq_e = items::eq_setup_entity(&game.host.world).unwrap();
+            let mut eq = game.host.world.get_mut::<EqSetup>(eq_e).unwrap();
+            eq.ra_angle_rad = ra_deg * DEG;
+            eq.dec_angle_rad = dec_deg * DEG;
+        }
+        items::sync_fitted_transforms(&mut game.host.world);
+        game.steps(18);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let saddle_b = scene.bodies.iter().find(|b| b.id == named("equipment", 15)).unwrap();
+        let mer_b = scene.bodies.iter().find(|b| b.id == named("equipment", 22)).unwrap();
+        let dec_axis = saddle_b.turn.turn(items::eq_dec_axis());
+        let saddle_bed = saddle_b.at + dec_axis * 0.104;
+        let mer_gap_mm = (mer_b.at - saddle_bed).length() * 1000.0;
+        assert!(
+            mer_gap_mm < 0.05,
+            "RA {ra_deg}° DEC {dec_deg}°: Meridian 8 Vixen rail must sit 0.00 mm flush on eq_saddle (+104 mm), got {mer_gap_mm:.3} mm"
+        );
+    }
+
+    // Grab Meridian 8 on EQ Head and verify VIEW_GRAB HUD displays "Meridian 8"!
+    let mer_world = game.host.world.get::<Spot>(meridian).unwrap().at.narrow() + Vec3::Y * 0.13;
+    walk_to(&mut game, Vec3::new(0.95, 0.035, 0.0));
+    face(&mut game, mer_world);
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, VIEW_GRAB, "pressing E on fitted Meridian 8 enters VIEW_GRAB");
+    let mer_note = game.seats[0].page.value("note_text");
+    assert!(
+        mer_note.contains("Meridian 8") && !mer_note.contains("Big Tub 8"),
+        "Meridian 8 VIEW_GRAB HUD must show Meridian 8 (not Big Tub 8), got: {mer_note:?}"
+    );
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 5. P2 #2 — Move player's own Big Tub 8 out to patio, start a workbench repair job with laser
+    //    collimator inserted, and verify customer repair tube (`workshop_tube`) renders on workbench
+    //    cradle with `workshop_laser` seated 0.00 mm flush in its 1.25" focuser!
+    assert!(items::pick_up(&mut game.host.world, player, dob_base));
+    assert!(items::place_base(&mut game.host.world, player, dob_base, Vec3::new(1.6, 0.035, -0.6), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, dob_tube));
+    assert!(items::fit_item(&mut game.host.world, player, dob_tube, dob_base));
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
+
+    // Open shed workbench, accept customer ticket 0, insert & power on 1.25" laser collimator.
+    ask_ui(&mut game, "wb_open");
+    ask_ui(&mut game, "wb_accept 0");
+    ask_ui(&mut game, "wb_laser_insert");
+    ask_ui(&mut game, "wb_laser_power");
+    game.steps(12);
+
+    let wb_scene = game.seats[0].scene.as_ref().unwrap();
+    let eye_at = wb_scene.eye.at.narrow();
+    let customer_tube =
+        wb_scene.bodies.iter().find(|b| b.id == named("workshop_tube", 0)).expect(
+            "customer repair tube must render on workbench cradle while player's Big Tub 8 is on patio",
+        );
+    let laser_body = wb_scene
+        .bodies
+        .iter()
+        .find(|b| b.id == named("workshop_laser", 0))
+        .expect("laser collimator must render");
+
+    let dob_home = items::spec(PART_BIG_TUB_8);
+    let expected_tube_at = dob_home.home_at - Vec3::Y * 0.118;
+    assert!(
+        (customer_tube.at + eye_at).distance(expected_tube_at) * 1000.0 < 0.05,
+        "customer tube must rest cleanly in workbench cradle"
+    );
+    let expected_laser_at = dob_home.home_at + dob_home.home_turn.turn(items::DOB_EYE_AT);
+    let laser_gap_mm = (laser_body.at + eye_at).distance(expected_laser_at) * 1000.0;
+    assert!(
+        laser_gap_mm < 0.05,
+        "inserted laser collimator must sit 0.00 mm flush in customer tube's focuser, gap = {laser_gap_mm:.3} mm"
+    );
+
+    // 6. P2 #5 — Verify smooth CSS transitions exist on workbench SVG laser dots.
+    let html = include_str!("../page/page.html");
+    assert!(
+        html.contains("transition:transform 0.14s ease-out")
+            && html.contains("transition:cx 0.14s ease-out, cy 0.14s ease-out"),
+        "workbench laser SVG dots must have smooth 0.14s ease-out CSS transitions"
+    );
+}

@@ -577,6 +577,15 @@ impl TelescopeView {
     }
 }
 
+fn tube_display_name(kind: u32) -> &'static str {
+    match kind {
+        PART_LARKSPUR_80 => "Larkspur 80",
+        PART_BURROW_127 => "Burrow 127",
+        PART_MERIDIAN_8 => "Meridian 8",
+        _ => "Big Tub 8",
+    }
+}
+
 fn short_name(kind: u32) -> &'static str {
     match kind {
         PART_DOB_BASE => "Dobsonian rocker base",
@@ -4231,16 +4240,23 @@ impl View for TelescopeView {
             apply_prompt(page, None, false);
             let alt_deg = (live_aim.alt / DEG).round() as i32;
             let az_deg = ((live_aim.az / DEG).rem_euclid(360.0).round() as i32) % 360;
-            let clash_warn =
-                aim.is_larkspur() && optics_sim::check_tripod_clash(live_aim.az, live_aim.alt, true);
-            let goto_tag = if aim.is_larkspur() && optics.goto_active { " · GoTo slewing" } else { "" };
+            let active_tube_kind = grab_tube
+                .and_then(|(te, _, _)| world.get::<GearItem>(te))
+                .map_or_else(|| aim.tube_kind(), |g| g.kind);
+            let tube_name = tube_display_name(active_tube_kind);
+            let on_eq_mount = grab_tube.and_then(|(te, _, _)| world.get::<GearItem>(te)).map_or_else(
+                || aim.is_larkspur() || active_tube_kind == PART_MERIDIAN_8,
+                |g| world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD),
+            );
+            let clash_warn = on_eq_mount && optics_sim::check_tripod_clash(live_aim.az, live_aim.alt, true);
+            let goto_tag = if on_eq_mount && optics.goto_active { " · GoTo slewing" } else { "" };
             let note = if clash_warn {
                 format!("⚠ Tripod leg clash — swing around pier · Alt {alt_deg}° · Az {az_deg}°")
-            } else if aim.is_larkspur() {
+            } else if on_eq_mount {
                 let clutch = if aim.is_tracking() { "Clutches locked" } else { "Clutches unlocked" };
-                format!("Larkspur 80 · {clutch}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°")
+                format!("{tube_name} · {clutch}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°")
             } else {
-                format!("Big Tub 8 · Rough aim · Alt {alt_deg}° · Az {az_deg}°")
+                format!("{tube_name} · Rough aim · Alt {alt_deg}° · Az {az_deg}°")
             };
             set_note(page, if menu_open { "" } else { &note }, if clash_warn { "warn" } else { "" });
             let has_finder = aim.has_finder != 0;
@@ -4251,7 +4267,7 @@ impl View for TelescopeView {
                 ("V", "1× sight"),
                 ("T", if field_tools.laser_on { "Laser (on)" } else { "Laser" }),
             ];
-            if aim.is_larkspur() {
+            if on_eq_mount {
                 hints.push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));
                 if optics.goto_plugged {
                     hints.push(("G", "GoTo slew"));
@@ -4259,14 +4275,18 @@ impl View for TelescopeView {
             }
             hints.push(("Q", "Release"));
             set_corner_hints(page, !menu_open, &hints);
-            let hint = if aim.is_larkspur() {
+            let hint = if on_eq_mount {
                 let clutch = if aim.is_tracking() { "Clutches locked" } else { "Clutches unlocked" };
                 format!(
-                    "Grabbing Larkspur 80 · {clutch} · WASD/Mouse aim · Shift fine · R clutches · E eyepiece · V sight · T laser · Q release"
+                    "Grabbing {tube_name} · {clutch} · WASD/Mouse aim · Shift fine · R clutches · E eyepiece · V sight · T laser · Q release"
                 )
-            } else {
+            } else if active_tube_kind == PART_BIG_TUB_8 {
                 "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
                     .to_owned()
+            } else {
+                format!(
+                    "Grabbing {tube_name} · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
+                )
             };
             page.set("hint", hint);
             return;
@@ -4274,6 +4294,16 @@ impl View for TelescopeView {
 
         if aim.view != 0 {
             apply_prompt(page, None, false);
+            let active_tube_kind = aim.tube_kind();
+            let on_eq_mount = world
+                .only::<Observing>()
+                .and_then(|r| world.get::<Observing>(r))
+                .filter(|obs| obs.player == me && !obs.tube.is_none())
+                .and_then(|obs| world.get::<GearItem>(obs.tube))
+                .map_or_else(
+                    || aim.is_larkspur() || active_tube_kind == PART_MERIDIAN_8,
+                    |g| world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD),
+                );
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
             let filter_tag = match active_filter {
@@ -4281,17 +4311,17 @@ impl View for TelescopeView {
                 FILTER_UHC => " · UHC Nebula",
                 _ => "",
             };
-            let track_tag = if aim.is_larkspur() && optics.goto_active {
+            let track_tag = if on_eq_mount && optics.goto_active {
                 " · GoTo slewing"
             } else if aim.is_tracking() {
                 " · EQ tracking"
-            } else if aim.is_larkspur() {
+            } else if on_eq_mount {
                 " · clutches unlocked (R lock)"
             } else {
                 ""
             };
             let collim_tag = if aim.view == 2
-                && !aim.is_larkspur()
+                && active_tube_kind == PART_BIG_TUB_8
                 && (!optics.is_collimated() || (aim.held & CLUTCH != 0))
             {
                 format!(
@@ -4321,7 +4351,7 @@ impl View for TelescopeView {
                     optics.finder_error_arcmin()
                 )
             };
-            let align_center_tag = if aim.is_larkspur()
+            let align_center_tag = if on_eq_mount
                 && pad.plugged_in
                 && pad.screen() == PadScreen::AlignSelect
                 && pad.align_step == goto_pad::ALIGN_STEP_CENTER
@@ -4416,7 +4446,9 @@ impl View for TelescopeView {
             };
             let note_kind = if cap_blocked {
                 "warn"
-            } else if (aim.view == 2 && defocus <= 1.5 && (aim.is_larkspur() || optics.is_collimated()))
+            } else if (aim.view == 2
+                && defocus <= 1.5
+                && (active_tube_kind != PART_BIG_TUB_8 || optics.is_collimated()))
                 || (aim.view == 1 && optics.is_finder_aligned())
             {
                 "ok"
@@ -4435,7 +4467,7 @@ impl View for TelescopeView {
                         hints.push(("E", if aim.is_red_dot() { "Red-Dot finder" } else { "8×50 finder" }));
                     }
                     hints.push(("V", "1× sight"));
-                    if !aim.is_larkspur() {
+                    if active_tube_kind == PART_BIG_TUB_8 {
                         hints.push(("R+WASD", "Collimate mirror"));
                     }
                 } else if optic == Optic::Binoculars {
@@ -4453,7 +4485,7 @@ impl View for TelescopeView {
                     hints.push(("E", "Optic"));
                     hints.push(("V", "Return"));
                 }
-                if aim.is_larkspur() {
+                if on_eq_mount {
                     if aim.view != 1 {
                         hints
                             .push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));

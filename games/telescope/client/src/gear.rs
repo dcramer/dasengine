@@ -20,7 +20,7 @@ use telescope_shared::{
     gear::{IMPORT, Joint},
     house_state::{HouseLights, LIGHT_BED},
     items::{
-        self, ALTAZ_ALT_PIVOT, BARLOW_STACK_OFFSET, BURROW_FINDER850_AT, BURROW_RED_DOT_AT,
+        self, ALTAZ_SADDLE_SEAT_LOCAL, BARLOW_STACK_OFFSET, BURROW_FINDER850_AT, BURROW_RED_DOT_AT,
         BURROW_VISUAL_BACK, DOB_EYE_AT, DOB_EYE_TURN, DOB_FINDER_AT, DOB_FINDER_TURN, GearItem, ItemAction,
         LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_SOCKET,
         LASER_COLLIMATOR_TARGET_CENTER, MERIDIAN_FINDER850_AT, MERIDIAN_RED_DOT_AT, MERIDIAN_VISUAL_BACK,
@@ -1256,6 +1256,7 @@ impl Gear {
         });
         let mut bearings = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut eq_joints = BTreeMap::<Entity, (Joint, Joint)>::new();
+        let mut altaz_joints = BTreeMap::<Entity, Joint>::new();
         let mut eyepiece_poses = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut cradle = None;
         let finder_at = Vec3::new(-0.0179326, 0.1256525, -0.33);
@@ -1776,6 +1777,8 @@ impl Gear {
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
                             + tube_turn.forward() * optics.dec_slide_m;
                         Joint { at: tube_at, turn: tube_turn }
+                    } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
+                        saddle_j.child(ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * VIXEN_RAIL_OFFSET_Y, Quat::NONE)
                     } else {
                         base_joint
                     };
@@ -1860,13 +1863,55 @@ impl Gear {
                     }
                 }
                 PART_ALTAZ_HEAD => {
-                    let pose = transfer(20, base_joint);
+                    let head_target = if is_mine || item.state != STATE_FITTED {
+                        base_joint
+                    } else if let Some((_, _, tube_parent, grab_az, _)) = grabbed_info
+                        && tube_parent == entity
+                    {
+                        Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -grab_az) }
+                    } else {
+                        base_joint
+                    };
+                    let head_pose = transfer(20, head_target);
+                    let alt_rad = if !is_mine && item.state == STATE_FITTED {
+                        if let Some((_, _, tube_parent, _, grab_j)) = grabbed_info
+                            && tube_parent == entity
+                        {
+                            asin(grab_j.turn.forward().y.clamp(-1.0, 1.0))
+                        } else {
+                            gear.iter()
+                                .find(|(_, _, g)| {
+                                    g.state == STATE_FITTED
+                                        && g.parent == entity
+                                        && items::is_altaz_tube(g.kind)
+                                })
+                                .map_or(0.0, |(_, _, g)| g.alt)
+                        }
+                    } else {
+                        0.0
+                    };
+                    let (saddle_at, saddle_turn) =
+                        items::altaz_saddle_pose(head_pose.at, head_pose.turn, alt_rad);
+                    let saddle_pose = transfer(29, Joint { at: saddle_at, turn: saddle_turn });
+                    if !is_mine && item.state == STATE_FITTED {
+                        altaz_joints.insert(entity, saddle_pose);
+                    }
                     if let Some(mesh) = self.burrow.mesh("altaz_head", 0.) {
                         scene.bodies.push(Body {
                             id: named("equipment", 20),
                             mesh,
-                            at: pose.at - eye.at,
-                            turn: pose.turn,
+                            at: head_pose.at - eye.at,
+                            turn: head_pose.turn,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                    if let Some(saddle_mesh) = self.burrow.mesh("altaz_saddle", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 29),
+                            mesh: saddle_mesh,
+                            at: saddle_pose.at - eye.at,
+                            turn: saddle_pose.turn,
                             highlight,
                             ..Body::default()
                         });
@@ -1882,11 +1927,8 @@ impl Gear {
                             + tube_turn.forward() * optics.dec_slide_m
                             - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
                         Joint { at: tube_at, turn: tube_turn }
-                    } else if let Some((grab_e, PART_BURROW_127, _, _, grab_j)) = grabbed_info
-                        && entity == grab_e
-                    {
-                        let pivot = base_joint.at + base_joint.turn.up() * ALTAZ_ALT_PIVOT.y * 0.3333;
-                        Joint { at: pivot - grab_j.turn.up() * 0.100, turn: grab_j.turn }
+                    } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
+                        saddle_j.child(ALTAZ_SADDLE_SEAT_LOCAL, Quat::NONE)
                     } else {
                         base_joint
                     };
@@ -2009,14 +2051,35 @@ impl Gear {
             }
         }
 
-        // Physical 1.25" Laser Collimator (`workshop.pack::laser_collimator`):
-        // rests on the shed workbench repair station, or inserts into the bench tube's focuser when active!
+        // Customer repair tube on the shed workbench cradle + physical 1.25" Laser Collimator:
+        // Whenever a repair job is active on the bench cradle and the player's own Big Tub 8 is not
+        // resting in its home cradle, render the customer Newtonian tube resting horizontally on the
+        // workbench cradle so the inserted laser collimator always seats 0.00 mm flush in its focuser.
+        let ws = items::workshop_state(&session.world).unwrap_or_default();
+        let bench_hl =
+            if matches!(target.primary, Some(WorldTarget::Workbench)) { AMBER } else { Vec3::ZERO };
+        let dob_home = items::spec(PART_BIG_TUB_8);
+        let customer_tube_on_bench = ws.active_ticket().is_some()
+            && matches!(ws.cradle(), CradleState::TubeOnBench | CradleState::PrimaryRemoved);
+        let player_dob_at_home =
+            gear.iter().any(|(_, _, g)| g.kind == PART_BIG_TUB_8 && g.state == STATE_HOME);
+        if customer_tube_on_bench
+            && !player_dob_at_home
+            && let Some(dob_mesh) = self.parts.mesh("dob", 0.)
+        {
+            let cradle_pose =
+                Joint { at: dob_home.home_at, turn: dob_home.home_turn }.child(-Vec3::Y * 0.118, Quat::NONE);
+            scene.bodies.push(Body {
+                id: named("workshop_tube", 0),
+                mesh: dob_mesh,
+                at: cradle_pose.at - eye.at,
+                turn: cradle_pose.turn * IMPORT,
+                highlight: bench_hl,
+                ..Body::default()
+            });
+        }
         if let Some(laser_mesh) = self.workshop.mesh("laser_collimator", 0.) {
-            let ws = items::workshop_state(&session.world).unwrap_or_default();
-            let bench_hl =
-                if matches!(target.primary, Some(WorldTarget::Workbench)) { AMBER } else { Vec3::ZERO };
             let laser_j = if ws.laser_inserted && ws.cradle() == CradleState::TubeOnBench {
-                let dob_home = items::spec(PART_BIG_TUB_8);
                 let tube_j = Joint { at: dob_home.home_at, turn: dob_home.home_turn };
                 tube_j.child(DOB_EYE_AT, DOB_EYE_TURN.normalized() * Quat::around(Vec3::X, -FRAC_PI_2))
             } else {
@@ -2474,6 +2537,7 @@ mod tests {
         let mut session = Session::new();
         session.me = session.world.spawn((Walker::default(),));
         let entities = items::spawn_gear(&mut session.world, Entity::NONE);
+        let expected_bodies = 35 + usize::from(gear.burrow.mesh("altaz_saddle", 0.).is_some());
         let eye = Eye { at: Vec3::new(10., STAND_EYES, 0.).wide(), turn: Quat::NONE, field_of_view: 1. };
         let mut draw = |session: &Session<Telescope>, dt, action: Option<ItemAction>| {
             let mut scene = Scene::empty(eye);
@@ -2501,8 +2565,8 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            // 24 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle = 35 bodies.
-            assert_eq!(previous.len(), 35);
+            // 24 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + optional altaz_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle.
+            assert_eq!(previous.len(), expected_bodies);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
                 (STATE_CARRIED, 0.088),

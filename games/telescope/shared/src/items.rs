@@ -95,9 +95,13 @@ pub const MERIDIAN_FINDER850_AT: Vec3 = Vec3::new(-0.08626703, 0.23226703, 0.140
 #[allow(clippy::excessive_precision)]
 pub const MERIDIAN_RED_DOT_AT: Vec3 = Vec3::new(-0.09050967, 0.23650967, 0.140);
 
-/// Exact Vixen saddle & altitude pivot on `altaz_head` (`burrow.pack::altaz_head`).
+/// Exact Vixen saddle & altitude pivot on `altaz_head` (`burrow.pack::altaz_head` + `altaz_saddle`).
 pub const ALTAZ_SADDLE_AT: Vec3 = Vec3::new(0.0, 0.200, 0.0);
 pub const ALTAZ_ALT_PIVOT: Vec3 = Vec3::new(0.0, 0.300, 0.0);
+/// Articulated `altaz_saddle` pivot in `altaz_head`-local coordinates (`(0, 0.300, 0)`).
+pub const ALTAZ_PIVOT: Vec3 = ALTAZ_ALT_PIVOT;
+/// Vixen dovetail saddle seat in `altaz_saddle`-local coordinates (at `alt = 0°`, sits at `(0, 0.200, 0)` in `altaz_head`).
+pub const ALTAZ_SADDLE_SEAT_LOCAL: Vec3 = Vec3::new(0.0, -0.100, 0.0);
 
 /// Exact 1.25" eyepiece seat on `star_diagonal` (`workshop.pack::star_diagonal`).
 pub const STAR_DIAGONAL_EYEPIECE_SEAT: Vec3 = Vec3::new(0.0, 0.048, 0.024);
@@ -105,8 +109,8 @@ pub const STAR_DIAGONAL_EYEPIECE_SEAT: Vec3 = Vec3::new(0.0, 0.048, 0.024);
 pub const LASER_COLLIMATOR_TARGET_CENTER: Vec3 = Vec3::new(0.0, 0.0, 0.0385);
 /// Resting spot of the physical 1.25" laser collimator & repair bench station on the shed workbench.
 pub const SHED_WORKBENCH_LASER: Vec3 = Vec3::new(10.22, 0.8745, 0.66);
-/// Vixen dovetail sole offset from `larkspur80`'s tube centerline to the saddle face (metres).
-pub const VIXEN_RAIL_OFFSET_Y: f32 = 0.083;
+/// Vixen dovetail sole offset from `larkspur80`'s tube centerline to the saddle bed (`184 - 104 = 80 mm`).
+pub const VIXEN_RAIL_OFFSET_Y: f32 = 0.080;
 
 /// Real focuser drawtube travel limits, in millimetres.
 pub const FOCUS_MIN_MM: f32 = 0.0;
@@ -330,24 +334,27 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [[0.044, 0.070, 0.115], [0.0, 0.035, 0.0], [10.22, 0.8565, 0.14], [0.22, -0.18, -0.46]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
-    // Gap #10 expanded observatory hardware neatly staged on the lower workbench shelf & benchtop.
-    make_part(
+    // Gap #10 expanded observatory hardware staged on the open waist-high north shed crates
+    // (`y = 0.567 m` top surface: ALT-AZ crate x=7.68, EQ crate x=8.51, HEAVY EQ crate x=9.34).
+    make_part_turned(
         (PART_BURROW_127, "burrow127", "Burrow 127 mm f/11.8 Mak-Cass"),
         [3.6, 0.08, 0.30, 24.0],
         (form::BOX, true),
-        [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [10.52, 0.2605, -0.45], [0.0, -0.24, -0.74]],
+        [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [8.51, 0.567, -2.594], [0.0, -0.24, -0.74]],
+        Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
-    make_part(
+    make_part_turned(
         (PART_MERIDIAN_8, "meridian8", "Meridian 8\" f/10 SCT"),
         [5.7, 0.08, 0.34, 24.0],
         (form::BOX, true),
-        [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [10.52, 0.2605, 0.35], [0.0, -0.26, -0.78]],
+        [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [9.34, 0.567, -2.594], [0.0, -0.26, -0.78]],
+        Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part(
         (PART_ALTAZ_HEAD, "altaz_head", "Alt-Az tripod head"),
         [2.8, 0.08, 0.28, 24.0],
         (form::BOX, true),
-        [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [10.52, 0.2605, -1.25], [0.0, -0.28, -0.74]],
+        [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [7.68, 0.567, -2.65], [0.0, -0.28, -0.74]],
     ),
     make_part(
         (PART_EYEPIECE_40, "eyepiece_40", "40 mm wide-field eyepiece"),
@@ -684,6 +691,31 @@ pub fn solve_eq_angles(head_turn: Quat, target_dir: Vec3, current_ra: f32) -> (f
             }
         }
     }
+}
+
+/// Articulated world `(saddle_at, saddle_turn)` for `burrow.pack::altaz_saddle`.
+/// Local origin `(0, 0, 0)` sits at `ALTAZ_PIVOT` `(0, 0.300, 0)` in `altaz_head`-local space and
+/// pitches around local `+X` by `+alt_rad` so `-Z` (tube front) tilts upward toward `+Y`.
+pub fn altaz_saddle_pose(head_at: Vec3, head_turn: Quat, alt_rad: f32) -> (Vec3, Quat) {
+    let pivot_world = head_at + head_turn.turn(ALTAZ_PIVOT);
+    let clamped_alt = alt_rad.clamp(-4.0 * DEG, 90.0 * DEG);
+    let saddle_turn = (head_turn * Quat::around(Vec3::X, clamped_alt)).normalized();
+    (pivot_world, saddle_turn)
+}
+
+/// World `(tube_at, tube_turn)` for an optical tube (`PART_BURROW_127` or `PART_LARKSPUR_80`)
+/// seated on `altaz_saddle` so its Vixen dovetail rail rests 0.00 mm flush at every altitude.
+pub fn altaz_tube_pose(head_at: Vec3, head_turn: Quat, alt_rad: f32, tube_kind: u32) -> (Vec3, Quat) {
+    let (pivot_world, saddle_turn) = altaz_saddle_pose(head_at, head_turn, alt_rad);
+    let seat_world = pivot_world + saddle_turn.turn(ALTAZ_SADDLE_SEAT_LOCAL);
+    let tube_at = if tube_kind == PART_LARKSPUR_80 {
+        // `larkspur80` Vixen rail sole sits at local `Y = -VIXEN_RAIL_OFFSET_Y` (-80 mm).
+        seat_world + saddle_turn.up() * VIXEN_RAIL_OFFSET_Y
+    } else {
+        // `burrow127` Vixen rail sole sits at local `Y = 0.0`.
+        seat_world
+    };
+    (tube_at, saddle_turn)
 }
 
 /// World-space holster clamp pose on the +Z steel tripod leg for the GoTo hand controller.
@@ -2342,16 +2374,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
         if let Some(tube_e) = mounted_tube
             && let Some(tube_gear) = world.get::<GearItem>(tube_e).copied()
         {
-            let pivot = head_at + ALTAZ_ALT_PIVOT;
-            let tube_turn = pointing(tube_gear.az, tube_gear.alt);
-            let rail_drop = if tube_gear.kind == PART_LARKSPUR_80 {
-                // `larkspur80` rail is at -0.083 m below centerline; saddle is 0.100 m below pivot.
-                0.100 - VIXEN_RAIL_OFFSET_Y
-            } else {
-                // `burrow127` rail sole sits at local Y = 0, optical axis at +0.100 m.
-                0.100
-            };
-            let tube_at = pivot - tube_turn.up() * rail_drop;
+            let (tube_at, tube_turn) = altaz_tube_pose(head_at, head_turn, tube_gear.alt, tube_gear.kind);
             world.insert(tube_e, Spot { at: tube_at.wide(), turn: tube_turn, place: tripod_spot.place });
         }
     }

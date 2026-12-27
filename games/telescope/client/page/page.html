@@ -195,9 +195,13 @@
   #workbench .wb-svg-card .wb-donut { fill:none; stroke:#e6b89c; stroke-width:1.8 }
   #workbench .wb-svg-card .wb-pinhole { fill:#040101; stroke:#ff8a75; stroke-width:1.4 }
   #workbench .wb-svg-card .wb-axis { stroke:#5c201b; stroke-width:0.8 }
+  #workbench .wb-svg-card .wb-dot { transition:transform 0.14s ease-out, opacity 0.14s ease-out }
   #workbench .wb-svg-card .wb-dot-sec { transform:translate(var(--sec-x, 0px), var(--sec-y, 0px)) }
   #workbench .wb-svg-card .wb-dot-ret { transform:translate(var(--ret-x, 0px), var(--ret-y, 0px)) }
-  #workbench .wb-svg-card .wb-dot circle { fill:#ff2e1f; stroke:#ffc8be; stroke-width:1.2 }
+  #workbench .wb-svg-card .wb-dot circle {
+    fill:#ff2e1f; stroke:#ffc8be; stroke-width:1.2;
+    transition:cx 0.14s ease-out, cy 0.14s ease-out
+  }
   #workbench[data-is="off"] .wb-svg-card .wb-dot { opacity:0.12 }
   #workbench .wb-btn-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
   #workbench .wb-btn {
