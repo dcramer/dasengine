@@ -422,3 +422,23 @@ fn three_stage_polar_alignment_rough_north_latitude_and_bolt_stops() {
     assert!(eq.polar_error_deg() < 0.02, "got {:.4}°", eq.polar_error_deg());
     assert!(eq.is_polar_aligned());
 }
+
+#[test]
+fn latitude_tolerance_accepts_39_000_through_41_000_without_rounding_ambiguity() {
+    assert!((eq_sim::LAT_STAGE_TOLERANCE_DEG - 1.05).abs() < 1e-6);
+
+    let mut eq = EqSetup::on_patio();
+    eq.level_x_deg = 0.0;
+    eq.level_z_deg = 0.0;
+    for lat in [39.000_f32, 39.015, 40.000, 40.015, 41.000] {
+        eq.set_latitude_deg(lat);
+        assert!(
+            eq.is_latitude_set(),
+            "latitude {lat:.3}° must pass is_latitude_set() cleanly with ±1.05° tolerance"
+        );
+    }
+    for lat in [38.800_f32, 41.200] {
+        eq.set_latitude_deg(lat);
+        assert!(!eq.is_latitude_set(), "latitude {lat:.3}° outside ±1.05° must fail");
+    }
+}

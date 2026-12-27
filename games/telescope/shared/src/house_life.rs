@@ -347,8 +347,8 @@ pub const FRIDGE_LIGHT_SWITCH_THRESHOLD: f32 = 0.02;
 pub const FRIDGE_STRAY_MAX: f32 = 0.06;
 /// Mild kitchen white-light exposure when standing in the kitchen with the fridge door open.
 pub const FRIDGE_KITCHEN_EXPOSURE_MAX: f32 = 0.30;
-/// Kitchen refrigerator door hinge world anchor (east kitchen wall, `house_props.rs`).
-pub const FRIDGE_DOOR_HINGE: Vec3 = Vec3::new(5.47, 1.32, -13.88);
+/// Kitchen refrigerator door hinge world anchor (east kitchen wall, flush with carved opening).
+pub const FRIDGE_DOOR_HINGE: Vec3 = Vec3::new(5.610, 1.523, -13.908);
 /// Cool-white interior fridge bulb world position.
 pub const FRIDGE_LIGHT_POS: Vec3 = Vec3::new(5.78, 1.65, -13.44);
 

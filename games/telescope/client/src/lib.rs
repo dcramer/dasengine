@@ -2232,7 +2232,15 @@ impl View for TelescopeView {
                 "pad_down" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Down))),
                 "pad_left" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Left))),
                 "pad_right" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Right))),
-                "pad_enter" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter))),
+                "pad_enter" => {
+                    if pad.screen() == PadScreen::AlignSelect
+                        && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+                        && (optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed)
+                    {
+                        self.set_toast(PadNotice::MountObstructed.message(), 4.2, "warn");
+                    }
+                    self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter)));
+                }
                 "pad_back" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back))),
                 "pad_rate" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Rate))),
                 "pad_menu" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Menu))),
@@ -2409,6 +2417,12 @@ impl View for TelescopeView {
             } else if controls.struck.contains("right") || controls.struck.contains("ArrowRight") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Right)));
             } else if controls.struck.contains("Enter") || controls.struck.contains("Space") {
+                if pad.screen() == PadScreen::AlignSelect
+                    && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+                    && (optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed)
+                {
+                    self.set_toast(PadNotice::MountObstructed.message(), 4.2, "warn");
+                }
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter)));
             } else if controls.struck.contains("Backspace") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back)));
@@ -2478,6 +2492,9 @@ impl View for TelescopeView {
                 && pad.screen() == PadScreen::AlignSelect
                 && pad.align_step == goto_pad::ALIGN_STEP_CENTER
             {
+                if optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed {
+                    self.set_toast(PadNotice::MountObstructed.message(), 4.2, "warn");
+                }
                 self.commands.push_back(GuideCommand::ConfirmAlign);
             } else if field_tools.selected_spec().is_some() {
                 self.commands.push_back(GuideCommand::SlewGoto);
@@ -3474,6 +3491,10 @@ impl View for TelescopeView {
                         self.audio.on_switch(page, false, false);
                         self.set_toast(notice.message(), 3.8, "warn");
                     }
+                    PadNotice::MountObstructed | PadNotice::StarBlocked => {
+                        self.audio.on_goto_obstructed(page);
+                        self.set_toast(notice.message(), 4.2, "warn");
+                    }
                     PadNotice::OneStarComplete | PadNotice::TwoStarComplete | PadNotice::Synced => {
                         self.audio.on_switch(page, true, false);
                         self.set_toast(notice.message(), 3.2, "");
@@ -3951,7 +3972,11 @@ impl View for TelescopeView {
             page.set("pad_pier_badge", format!("PIER {}", pad.pier_side().label()));
             let pad_hint = match pad.screen() {
                 PadScreen::AlignSelect if pad.align_step == goto_pad::ALIGN_STEP_CENTER => {
-                    "Use arrows to center star (or exit Q to look in finder/eyepiece), then press ENTER"
+                    if optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed {
+                        "Mount obstructed — press BACK to pick a clear star or flip pier"
+                    } else {
+                        "Use arrows to center star (or exit Q to look in finder/eyepiece), then press ENTER"
+                    }
                 }
                 PadScreen::MeridianFlipPrompt => "Press ENTER to confirm meridian flip, or BACK to cancel",
                 PadScreen::Slewing => "Mount slewing to target — press STOP to abort",
@@ -4301,7 +4326,11 @@ impl View for TelescopeView {
                 && pad.screen() == PadScreen::AlignSelect
                 && pad.align_step == goto_pad::ALIGN_STEP_CENTER
             {
-                format!(" · Center {} then press G to align", pad.active_target_name())
+                if optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed {
+                    " · Mount obstructed — pick a clear star or flip pier".to_owned()
+                } else {
+                    format!(" · Center {} then press G to align", pad.active_target_name())
+                }
             } else {
                 String::new()
             };

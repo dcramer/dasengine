@@ -15,6 +15,7 @@ use goto_pad::{
     register, visible_align_stars, visible_align_stars_excluding, world_from_az_alt,
 };
 use sky::{DEG, SkyState, angles};
+use std::f32::consts::TAU;
 
 fn assert_lcd_dimensions(lines: &[String; LCD_ROWS], context: &str) {
     for (row, line) in lines.iter().enumerate() {
@@ -364,7 +365,19 @@ fn lcd_renders_exact_4x20_across_all_six_screens() {
     assert!(align_pick[1].contains("VEGA"));
     assert!(align_pick[2].contains("ALT ") && align_pick[2].contains("AZ "));
 
-    pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky); // center star
+    pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky); // slew or tripod-clash flip prompt
+    if pad.screen() == PadScreen::MeridianFlipPrompt {
+        pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky);
+        let (mut saz, mut salt) = (cur_az, cur_alt);
+        for _ in 0..400 {
+            let (na, nl, arrived) = pad.tick_slew(saz, salt, 0.1);
+            saz = na;
+            salt = nl;
+            if arrived {
+                break;
+            }
+        }
+    }
     let align_center = pad.render_lcd(&sky, cur_az, cur_alt);
     assert_lcd_dimensions(&align_center, "AlignSelect center");
     assert!(align_center[0].contains("SLEW TO VEGA"));
@@ -631,8 +644,21 @@ fn interactive_full_two_star_keypad_workflow_park_and_clear() {
     pad.press_key(PadKey::Enter, az, alt, &eq, &sky); // open AlignSelect
     pad.press_key(PadKey::Down, az, alt, &eq, &sky); // highlight 2-STAR ALIGN
     pad.press_key(PadKey::Enter, az, alt, &eq, &sky); // pick star 1 (Vega is index 0)
-    let act1 = pad.press_key(PadKey::Enter, az, alt, &eq, &sky); // rough slew to Vega
-    assert!(matches!(act1, PadAction::StartSlew { .. }));
+    let act1 = pad.press_key(PadKey::Enter, az, alt, &eq, &sky); // rough slew to Vega (or pier-clash flip)
+    if pad.screen() == PadScreen::MeridianFlipPrompt {
+        let flip1 = pad.press_key(PadKey::Enter, az, alt, &eq, &sky);
+        assert!(matches!(flip1, PadAction::MeridianFlip { .. }));
+        for _ in 0..400 {
+            let (na, nl, arrived) = pad.tick_slew(az, alt, 0.1);
+            az = na;
+            alt = nl;
+            if arrived {
+                break;
+            }
+        }
+    } else {
+        assert!(matches!(act1, PadAction::StartSlew { .. }));
+    }
 
     // Player nudges with keypad (test ManualNudge), then centers Vega and hits Enter.
     let nudge = pad.press_key(PadKey::Up, az, alt, &eq, &sky);
@@ -650,7 +676,21 @@ fn interactive_full_two_star_keypad_workflow_park_and_clear() {
     for _ in 0..pos {
         pad.press_key(PadKey::Down, az, alt, &eq, &sky);
     }
-    assert!(matches!(pad.press_key(PadKey::Enter, az, alt, &eq, &sky), PadAction::StartSlew { .. }));
+    let act2 = pad.press_key(PadKey::Enter, az, alt, &eq, &sky);
+    if pad.screen() == PadScreen::MeridianFlipPrompt {
+        let flip2 = pad.press_key(PadKey::Enter, az, alt, &eq, &sky);
+        assert!(matches!(flip2, PadAction::MeridianFlip { .. }));
+        for _ in 0..400 {
+            let (na, nl, arrived) = pad.tick_slew(az, alt, 0.1);
+            az = na;
+            alt = nl;
+            if arrived {
+                break;
+            }
+        }
+    } else {
+        assert!(matches!(act2, PadAction::StartSlew { .. }));
+    }
     (az, alt) = angles(alph_w);
     assert_eq!(pad.press_key(PadKey::Enter, az, alt, &eq, &sky), PadAction::Aligned(AlignmentMode::TwoStar));
     assert_eq!(pad.screen(), PadScreen::Home);
@@ -792,4 +832,70 @@ fn all_sky_two_star_solution_handles_mixed_hemisphere_star_pair() {
         pad.polar_error_est_deg,
         true_err
     );
+}
+
+#[test]
+fn obstructed_and_off_target_alignment_is_refused_without_corrupting_model() {
+    let sky = SkyState::epoch();
+    let eq = polar_aligned_eq();
+    let mut pad = GotoPad::new_plugged();
+
+    // 1. Start 1-Star alignment on Altair (clear path from park az=0°, alt=40°).
+    let (az0, alt0) = (0.0_f32, 40.0 * DEG);
+    pad.press_key(PadKey::Enter, az0, alt0, &eq, &sky); // AlignSelect -> mode
+    pad.press_key(PadKey::Enter, az0, alt0, &eq, &sky); // 1-Star -> pick star (Vega=0)
+    pad.press_key(PadKey::Down, az0, alt0, &eq, &sky); // Altair=1 (clear)
+    let slew = pad.press_key(PadKey::Enter, az0, alt0, &eq, &sky);
+    assert!(matches!(slew, PadAction::StartSlew { .. }));
+    assert_eq!(pad.screen(), PadScreen::AlignSelect);
+    assert_eq!(pad.align_step, goto_pad::ALIGN_STEP_CENTER);
+
+    // 2. Simulate a tripod-leg obstruction halting the slew 17° short!
+    let halted_az = (pad.slew_cmd_az_rad - 20.0 * DEG).rem_euclid(TAU);
+    let halted_alt = (pad.slew_cmd_alt_rad - 10.0 * DEG).clamp(0.0, 80.0 * DEG);
+    pad.mark_obstructed();
+    let obstructed_lcd = pad.render_lcd(&sky, halted_az, halted_alt);
+    assert_lcd_dimensions(&obstructed_lcd, "obstructed align");
+    assert!(obstructed_lcd[0].contains("MOUNT OBSTRUCTED"), "got {:?}", obstructed_lcd);
+
+    // Pressing Enter while obstructed MUST refuse and leave Unaligned model intact!
+    let refused = pad.press_key(PadKey::Enter, halted_az, halted_alt, &eq, &sky);
+    assert_eq!(refused, PadAction::Warning(PadNotice::MountObstructed));
+    assert_eq!(pad.alignment_mode(), AlignmentMode::Unaligned);
+    assert_eq!(pad.align_stars_done, 0);
+    assert_eq!(pad.offset_ra_rad, 0.0);
+    assert_eq!(pad.offset_dec_rad, 0.0);
+
+    // 3. Even if notice was cleared manually, pressing Enter > 6° away from BOTH the star
+    //    and the commanded arrival point must ALSO refuse without corrupting alignment!
+    pad.notice = goto_pad::NOTICE_NONE;
+    let refused_far = pad.press_key(PadKey::Enter, halted_az, halted_alt, &eq, &sky);
+    assert_eq!(refused_far, PadAction::Warning(PadNotice::MountObstructed));
+    assert_eq!(pad.alignment_mode(), AlignmentMode::Unaligned);
+    assert_eq!(pad.align_stars_done, 0);
+
+    // 4. Selecting Vega from park (0°, 40°) crosses a tripod leg -> triggers MeridianFlipPrompt!
+    let mut clash_pad = GotoPad::new_plugged();
+    let (clash_az, clash_alt) = (0.0_f32, 40.0 * DEG);
+    clash_pad.press_key(PadKey::Enter, clash_az, clash_alt, &eq, &sky); // AlignSelect
+    clash_pad.press_key(PadKey::Enter, clash_az, clash_alt, &eq, &sky); // 1-Star -> pick star (Vega)
+    let pick_act = clash_pad.press_key(PadKey::Enter, clash_az, clash_alt, &eq, &sky);
+    assert_eq!(pick_act, PadAction::Warning(PadNotice::StarBlocked));
+    assert_eq!(clash_pad.screen(), PadScreen::MeridianFlipPrompt);
+    assert_eq!(clash_pad.flip_reason, goto_pad::FLIP_TRIPOD_CLASH);
+
+    // Confirming the flip slews cleanly and lands back in AlignSelect (ALIGN_STEP_CENTER) on arrival!
+    let flip_act = clash_pad.press_key(PadKey::Enter, clash_az, clash_alt, &eq, &sky);
+    assert!(matches!(flip_act, PadAction::MeridianFlip { .. }));
+    let (mut cur_az, mut cur_alt) = (clash_az, clash_alt);
+    for _ in 0..400 {
+        let (na, nl, arrived) = clash_pad.tick_slew(cur_az, cur_alt, 0.1);
+        cur_az = na;
+        cur_alt = nl;
+        if arrived {
+            break;
+        }
+    }
+    assert_eq!(clash_pad.screen(), PadScreen::AlignSelect);
+    assert_eq!(clash_pad.align_step, goto_pad::ALIGN_STEP_CENTER);
 }

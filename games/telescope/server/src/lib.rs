@@ -737,8 +737,19 @@ impl Rules for TelescopeRules {
                             night_cfg,
                             obs_prog.site(),
                         );
-                        let action = pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky);
-                        apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                        let aborted_off_target = optics.goto_aborted() && {
+                            let actual_w = goto_pad::world_from_az_alt(cur_az, cur_alt);
+                            goto_pad::ALIGN_STARS.get(pad.target_index as usize).is_some_and(|s| {
+                                goto_pad::angular_separation_deg(actual_w, s.world_dir(&sky))
+                                    > goto_pad::ALIGN_CONFIRM_MAX_ERR_DEG
+                            })
+                        };
+                        if optics.goto_obstructed() || optics.goto_active || aborted_off_target {
+                            pad.mark_obstructed();
+                        } else {
+                            let action = pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky);
+                            apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                        }
                     }
                 }
                 GuideCommand::PadKey(raw) => {
@@ -759,8 +770,31 @@ impl Rules for TelescopeRules {
                             night_cfg,
                             obs_prog.site(),
                         );
-                        let action = pad.press_key(key, cur_az, cur_alt, &eq, &sky);
-                        apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                        let confirm_in_align = key == PadKey::Enter
+                            && pad.screen() == PadScreen::AlignSelect
+                            && pad.align_step == goto_pad::ALIGN_STEP_CENTER;
+                        let aborted_off_target = confirm_in_align && optics.goto_aborted() && {
+                            let actual_w = goto_pad::world_from_az_alt(cur_az, cur_alt);
+                            goto_pad::ALIGN_STARS.get(pad.target_index as usize).is_some_and(|s| {
+                                goto_pad::angular_separation_deg(actual_w, s.world_dir(&sky))
+                                    > goto_pad::ALIGN_CONFIRM_MAX_ERR_DEG
+                            })
+                        };
+                        if confirm_in_align
+                            && (optics.goto_obstructed() || optics.goto_active || aborted_off_target)
+                        {
+                            pad.mark_obstructed();
+                        } else {
+                            let action = pad.press_key(key, cur_az, cur_alt, &eq, &sky);
+                            if key == PadKey::Back
+                                && pad.screen() == PadScreen::AlignSelect
+                                && pad.align_step == goto_pad::ALIGN_STEP_PICK_STAR
+                                && optics.goto_obstructed()
+                            {
+                                optics.goto_status = optics_sim::GOTO_IDLE;
+                            }
+                            apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                        }
                     }
                 }
                 GuideCommand::ToggleFlashlight => {
@@ -1373,7 +1407,8 @@ impl Rules for TelescopeRules {
                     if track_anchor.flip_slew == 0 && optics_sim::check_tripod_clash(next_az, next_alt, true)
                     {
                         optics.halt_goto_obstructed();
-                        pad.slewing = false;
+                        pad.mark_obstructed();
+                        track_anchor.flip_slew = 0;
                     } else {
                         if arrived {
                             optics.goto_active = false;

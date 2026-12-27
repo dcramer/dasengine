@@ -73,8 +73,9 @@ pub const LAT_MIN_DEG: f32 = 15.0;
 pub const LAT_MAX_DEG: f32 = 68.0;
 /// Stage 1 Rough North acceptance threshold (`±2.0°` of True North — guarantees Polaris inside 6° polar scope).
 pub const ROUGH_NORTH_TOLERANCE_DEG: f32 = 2.0;
-/// Stage 2 Latitude Dial acceptance threshold (`±1.0°` of Boulder's `40.015°` — guarantees Polaris inside 6° polar scope).
-pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.0;
+/// Stage 2 Latitude Dial acceptance threshold (`±1.05°` of Boulder's `40.015°` — accepts
+/// `39.000°..=41.000°` without HUD rounding ambiguity while keeping Polaris inside the 6° polar scope).
+pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.05;
 /// Realistic fine azimuth tangent-bolt travel limit (`±14°`) inside Stage 3 Polar Scope.
 pub const POLAR_BOLT_AZ_LIMIT_DEG: f32 = 14.0;
 /// Polar alignment threshold (`< 0.15°` keeps targets dead-center for 10+ minutes).
@@ -400,7 +401,7 @@ impl EqSetup {
         self.polar_az_err_deg.abs() <= ROUGH_NORTH_TOLERANCE_DEG
     }
 
-    /// True when Stage 2 Side Latitude Dial is within `±1.0°` of Boulder's `40.015°` latitude.
+    /// True when Stage 2 Side Latitude Dial is within `±1.05°` of Boulder's `40.015°` latitude.
     pub fn is_latitude_set(&self) -> bool {
         (self.latitude_deg() - SITE_LAT_DEG).abs() <= LAT_STAGE_TOLERANCE_DEG
     }

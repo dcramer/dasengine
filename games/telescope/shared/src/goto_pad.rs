@@ -33,6 +33,9 @@ pub const MIN_TWO_STAR_SEP_DEG: f32 = 10.0;
 pub const MAX_TWO_STAR_SEP_DEG: f32 = 170.0;
 /// German-equatorial hour-angle allowance past the meridian before requiring a meridian flip.
 pub const MERIDIAN_LIMIT_DEG: f32 = 10.0;
+/// Maximum angular separation (degrees) from the alignment star or completed rough-slew point
+/// allowed when confirming alignment via `Enter` / `ConfirmAlign`.
+pub const ALIGN_CONFIRM_MAX_ERR_DEG: f32 = 6.0;
 
 /// Realistic default unaligned mount home index error (~12.0° combined sky pointing miss).
 pub const UNALIGNED_ERR_RA_DEG: f32 = 10.5;
@@ -112,6 +115,8 @@ pub const NOTICE_SLEW_ABORTED: u8 = 9;
 pub const NOTICE_PARKED: u8 = 10;
 pub const NOTICE_ALIGN_CLEARED: u8 = 11;
 pub const NOTICE_MERIDIAN_LIMIT: u8 = 12;
+pub const NOTICE_MOUNT_OBSTRUCTED: u8 = 13;
+pub const NOTICE_STAR_BLOCKED: u8 = 14;
 
 /// Number of curated bright alignment stars in `ALIGN_STARS`.
 pub const ALIGN_STAR_COUNT: usize = 12;
@@ -439,6 +444,8 @@ pub enum PadNotice {
     MountParked,
     AlignCleared,
     MeridianLimitHit,
+    MountObstructed,
+    StarBlocked,
 }
 
 impl PadNotice {
@@ -457,6 +464,8 @@ impl PadNotice {
             Self::MountParked => NOTICE_PARKED,
             Self::AlignCleared => NOTICE_ALIGN_CLEARED,
             Self::MeridianLimitHit => NOTICE_MERIDIAN_LIMIT,
+            Self::MountObstructed => NOTICE_MOUNT_OBSTRUCTED,
+            Self::StarBlocked => NOTICE_STAR_BLOCKED,
         }
     }
 
@@ -474,6 +483,8 @@ impl PadNotice {
             NOTICE_PARKED => Self::MountParked,
             NOTICE_ALIGN_CLEARED => Self::AlignCleared,
             NOTICE_MERIDIAN_LIMIT => Self::MeridianLimitHit,
+            NOTICE_MOUNT_OBSTRUCTED => Self::MountObstructed,
+            NOTICE_STAR_BLOCKED => Self::StarBlocked,
             _ => Self::None,
         }
     }
@@ -494,6 +505,8 @@ impl PadNotice {
             Self::MountParked => "Mount parked at home",
             Self::AlignCleared => "Alignment model cleared",
             Self::MeridianLimitHit => "Meridian limit reached — flip required",
+            Self::MountObstructed => "Mount obstructed — pick a clear star or flip pier",
+            Self::StarBlocked => "Star blocked by tripod — pick another",
         }
     }
 
@@ -513,6 +526,8 @@ impl PadNotice {
             Self::MountParked => "MOUNT PARKED",
             Self::AlignCleared => "ALIGNMENT CLEARED",
             Self::MeridianLimitHit => "MERIDIAN LIMIT HIT!",
+            Self::MountObstructed => "MOUNT OBSTRUCTED!",
+            Self::StarBlocked => "STAR BLOCKED TRIPOD!",
         }
     }
 }
@@ -743,6 +758,22 @@ pub fn nominal_pier_side(ra_rad: f32, sky: &SkyState) -> PierSide {
     if ha < 0.0 { PierSide::West } else { PierSide::East }
 }
 
+/// Returns `true` if the direct shortest-arc slew path from `(current_az, current_alt)` to
+/// `(target_az, target_alt)` collides with the German-equatorial tripod pier or legs.
+pub fn slew_path_clashes(current_az: f32, current_alt: f32, target_az: f32, target_alt: f32) -> bool {
+    let d_az = shortest_angle_diff(current_az, target_az);
+    let d_alt = target_alt - current_alt;
+    for step in 1..=8 {
+        let t = step as f32 / 8.0;
+        let az = (current_az + d_az * t).rem_euclid(TAU);
+        let alt = (current_alt + d_alt * t).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
+        if optics_sim::check_tripod_clash(az, alt, true) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Checks whether slewing from `(current_az, current_alt)` to `(target_ra, target_az, target_alt)`
 /// on `current_pier` crosses the meridian limit or would collide the OTA with the tripod legs.
 pub fn check_meridian_flip(
@@ -758,19 +789,7 @@ pub fn check_meridian_flip(
     let preferred = if ha_deg < 0.0 { PierSide::West } else { PierSide::East };
 
     // Sample the direct slew path for 3D tripod-pier / tripod-leg collisions.
-    let d_az = shortest_angle_diff(current_az, target_az);
-    let d_alt = target_alt - current_alt;
-    let mut clash = false;
-    for step in 1..=8 {
-        let t = step as f32 / 8.0;
-        let az = (current_az + d_az * t).rem_euclid(TAU);
-        let alt = (current_alt + d_alt * t).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
-        if optics_sim::check_tripod_clash(az, alt, true) {
-            clash = true;
-            break;
-        }
-    }
-    if clash {
+    if slew_path_clashes(current_az, current_alt, target_az, target_alt) {
         return MeridianCheck::TripodClash { target_pier: current_pier.opposite() };
     }
 
@@ -1110,6 +1129,7 @@ impl GotoPad {
             self.polar_error_est_deg = 0.0;
             self.align_stars_done = 1;
             self.align_mode = ALIGN_ONE_STAR;
+            self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
             self.notice = NOTICE_ONE_STAR_OK;
             return Ok(AlignmentMode::OneStar);
         }
@@ -1133,6 +1153,7 @@ impl GotoPad {
         self.align_star_2 = star_idx as u8;
         self.align_stars_done = 2;
         self.align_mode = ALIGN_TWO_STAR;
+        self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
         self.notice = NOTICE_TWO_STAR_OK;
         Ok(AlignmentMode::TwoStar)
     }
@@ -1275,6 +1296,13 @@ impl GotoPad {
         self.screen = SCREEN_SLEWING;
     }
 
+    /// Records that a tripod-leg obstruction halted the active slew so alignment cannot be
+    /// confirmed until the player picks a clear star or flips the pier.
+    pub fn mark_obstructed(&mut self) {
+        self.slewing = false;
+        self.notice = NOTICE_MOUNT_OBSTRUCTED;
+    }
+
     /// Confirms a pending meridian flip, swaps pier side, and begins slewing to the target.
     pub fn confirm_meridian_flip(&mut self, current_az: f32, current_alt: f32) -> PadAction {
         if self.screen != SCREEN_MERIDIAN_FLIP {
@@ -1282,6 +1310,9 @@ impl GotoPad {
         }
         let new_pier = PierSide::from_u8(self.pending_pier_side);
         self.pier_side = new_pier.as_u8();
+        if self.target_kind == TARGET_ALIGN_STAR && self.prev_screen == SCREEN_ALIGN_SELECT {
+            self.align_step = ALIGN_STEP_CENTER;
+        }
         self.begin_slew_internal(current_az, current_alt);
         PadAction::MeridianFlip { new_pier, az_rad: self.slew_cmd_az_rad, alt_rad: self.slew_cmd_alt_rad }
     }
@@ -1301,7 +1332,12 @@ impl GotoPad {
             self.slewing = false;
             self.slew_remaining_deg = 0.0;
             if self.screen == SCREEN_SLEWING {
-                self.screen = SCREEN_HOME;
+                self.screen = if self.target_kind == TARGET_ALIGN_STAR && self.align_step == ALIGN_STEP_CENTER
+                {
+                    SCREEN_ALIGN_SELECT
+                } else {
+                    SCREEN_HOME
+                };
             }
             self.notice = if self.target_kind == TARGET_PARK { NOTICE_PARKED } else { NOTICE_SLEW_ARRIVED };
             return (self.slew_cmd_az_rad, self.slew_cmd_alt_rad, true);
@@ -1545,12 +1581,23 @@ impl GotoPad {
                         let true_dec = star.dec_deg * DEG;
                         let cmd_world = self.commanded_goto_world(true_ra, true_dec, eq, sky);
                         let (cmd_az, cmd_alt) = angles(cmd_world);
+                        let cmd_alt = cmd_alt.clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
                         self.target_kind = TARGET_ALIGN_STAR;
                         self.target_index = idx;
                         self.target_ra_rad = true_ra;
                         self.target_dec_rad = true_dec;
                         self.slew_cmd_az_rad = cmd_az;
-                        self.slew_cmd_alt_rad = cmd_alt.clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
+                        self.slew_cmd_alt_rad = cmd_alt;
+                        if slew_path_clashes(current_az, current_alt, cmd_az, cmd_alt) {
+                            self.prev_screen = SCREEN_ALIGN_SELECT;
+                            self.screen = SCREEN_MERIDIAN_FLIP;
+                            self.pending_pier_side = self.pier_side().opposite().as_u8();
+                            self.flip_reason = FLIP_TRIPOD_CLASH;
+                            self.slewing = false;
+                            self.meridian_warning = true;
+                            self.notice = NOTICE_STAR_BLOCKED;
+                            return PadAction::Warning(PadNotice::StarBlocked);
+                        }
                         self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
                         self.align_step = ALIGN_STEP_CENTER;
                         self.notice = NOTICE_NONE;
@@ -1572,8 +1619,21 @@ impl GotoPad {
                         PadAction::ManualNudge { d_az_rad, d_alt_rad }
                     }
                     PadKey::Enter => {
+                        if self.notice() == PadNotice::MountObstructed {
+                            return PadAction::Warning(PadNotice::MountObstructed);
+                        }
                         let star_idx = self.target_index as usize;
                         let actual_world = world_from_az_alt(current_az, current_alt);
+                        if let Some(star) = ALIGN_STARS.get(star_idx) {
+                            let star_world = rigid_to_world(sky, star.equatorial_vec());
+                            let cmd_world = world_from_az_alt(self.slew_cmd_az_rad, self.slew_cmd_alt_rad);
+                            let err_true = angular_separation_deg(actual_world, star_world);
+                            let err_cmd = angular_separation_deg(actual_world, cmd_world);
+                            if err_true > ALIGN_CONFIRM_MAX_ERR_DEG && err_cmd > ALIGN_CONFIRM_MAX_ERR_DEG {
+                                self.notice = NOTICE_MOUNT_OBSTRUCTED;
+                                return PadAction::Warning(PadNotice::MountObstructed);
+                            }
+                        }
                         match self.confirm_align_star(star_idx, actual_world, eq, sky) {
                             Ok(mode) => {
                                 if self.align_plan >= 2 && self.align_stars_done < 2 {
@@ -1592,6 +1652,7 @@ impl GotoPad {
                     PadKey::Back => {
                         self.align_step = ALIGN_STEP_PICK_STAR;
                         self.cursor = 0;
+                        self.notice = NOTICE_NONE;
                         PadAction::None
                     }
                     _ => PadAction::None,
@@ -1815,15 +1876,24 @@ impl GotoPad {
                     }
                 }
                 _ => {
-                    let name = self.active_target_name().to_ascii_uppercase();
-                    let l0 = format!("SLEW TO {name}");
-                    let l3 = format!("SPD:{:<3}   [BCK]ABORT", self.slew_rate().label());
-                    [
-                        lcd_line(&l0),
-                        lcd_line("CENTER IN EYEPIECE"),
-                        lcd_line("PRESS ENTER TO ALIGN"),
-                        lcd_line(&l3),
-                    ]
+                    if self.notice() == PadNotice::MountObstructed {
+                        [
+                            lcd_line("MOUNT OBSTRUCTED!"),
+                            lcd_line("TRIPOD LEG BLOCKED"),
+                            lcd_line("PICK CLEAR STAR/FLIP"),
+                            lcd_line("[BCK]PICK OTHER STAR"),
+                        ]
+                    } else {
+                        let name = self.active_target_name().to_ascii_uppercase();
+                        let l0 = format!("SLEW TO {name}");
+                        let l3 = format!("SPD:{:<3}   [BCK]ABORT", self.slew_rate().label());
+                        [
+                            lcd_line(&l0),
+                            lcd_line("CENTER IN EYEPIECE"),
+                            lcd_line("PRESS ENTER TO ALIGN"),
+                            lcd_line(&l3),
+                        ]
+                    }
                 }
             },
 

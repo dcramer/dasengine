@@ -752,6 +752,16 @@ impl RigOptics {
         self.goto_status = GOTO_OBSTRUCTED;
     }
 
+    /// True when the last GoTo slew was halted by a German-equatorial tripod-leg obstruction.
+    pub const fn goto_obstructed(&self) -> bool {
+        self.goto_status == GOTO_OBSTRUCTED
+    }
+
+    /// True when the last GoTo slew was cancelled or aborted before arriving.
+    pub const fn goto_aborted(&self) -> bool {
+        self.goto_status == GOTO_ABORTED
+    }
+
     /// Advances an active GoTo slew by `dt` seconds at `8°/s` along the shortest azimuth arc.
     pub fn step_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
         let az = current_az.rem_euclid(TAU);

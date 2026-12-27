@@ -1113,8 +1113,11 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
 
 /// Radius of the 3-knob primary mirror collimation bolt circle on the rear cell of `Big Tub 8`.
 pub const COLLIM_KNOB_RADIUS_M: f32 = 0.085;
-/// Rear primary mirror cell face axial Z coordinate in `Big Tub 8`'s optical centerline frame.
-pub const COLLIM_KNOB_REAR_Z_M: f32 = 0.5893;
+/// Rear primary mirror cell collar Z coordinate in `Big Tub 8`'s optical centerline frame.
+/// With `dob`'s rear plate at `Z = 0.5680` m and an `18 mm` threaded stud along `-Z`, seating the
+/// collar at `0.5735` m threads the stud `12.5 mm` solidly inside the plate at neutral (`0` turns)
+/// and `>= 6.5 mm` inside across full travel, leaving `5.5 mm` of realistic exposed thread collar.
+pub const COLLIM_KNOB_REAR_Z_M: f32 = 0.5735;
 /// Maximum interactive raycast reach for the 3 rear `Big Tub 8` collimation knobs.
 pub const COLLIM_KNOB_REACH_M: f32 = 1.95;
 /// Axial thread travel in metres per full knob revolution (`+turns` CW threads inward `-Z`).
@@ -1145,7 +1148,9 @@ pub fn collim_knob_pose_on_tube(tube_at: Vec3, tube_turn: Quat, index: usize, tu
     let base = tube_at + tube_turn.turn(collim_knob_local_pos(index, 0.0));
     let head_at = tube_at + tube_turn.turn(collim_knob_local_pos(index, turns));
     let axis = tube_turn.turn(Vec3::Z).direction_or(Vec3::Z);
-    let turn = (tube_turn * Quat::around(Vec3::Z, turns * TAU)).normalized();
+    // Facing the rear mirror cell (looking along -Z toward the front), clockwise around the
+    // outward +Z axis is a negative right-hand angle (`-turns * TAU`).
+    let turn = (tube_turn * Quat::around(Vec3::Z, -turns * TAU)).normalized();
     CollimKnobPose { index: index as u8, base, head_at, axis, turn, visible: true }
 }
 

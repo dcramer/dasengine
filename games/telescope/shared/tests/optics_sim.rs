@@ -343,6 +343,8 @@ fn goto_hand_controller_slews_shortest_arc_with_polar_error_realism() {
     opt.halt_goto_obstructed();
     assert!(!opt.goto_active);
     assert_eq!(opt.goto_status, GOTO_OBSTRUCTED);
+    assert!(opt.goto_obstructed());
+    assert!(!opt.goto_aborted());
     assert_ne!(opt.goto_status, GOTO_ARRIVED);
 
     // Unplugging cancels an active slew cleanly to GOTO_ABORTED, and unplugging while idle resets to GOTO_IDLE.
@@ -352,6 +354,8 @@ fn goto_hand_controller_slews_shortest_arc_with_polar_error_realism() {
     opt.plug_goto(false);
     assert!(!opt.goto_active);
     assert_eq!(opt.goto_status, GOTO_ABORTED);
+    assert!(opt.goto_aborted());
+    assert!(!opt.goto_obstructed());
     opt.plug_goto(true);
     opt.plug_goto(false);
     assert_eq!(opt.goto_status, GOTO_IDLE);
@@ -434,4 +438,54 @@ fn three_rear_collimation_knobs_steer_along_120_degree_vectors() {
     }
     assert_eq!(o.collim_knob_steps(0), COLLIM_KNOB_MAX_STEPS);
     assert!(!o.turn_collim_knob(0, true));
+}
+
+#[test]
+fn collim_knob_stud_seats_inside_rear_plate_and_rotates_clockwise() {
+    use das_math::{Quat, Vec3};
+    use telescope_shared::items::{COLLIM_KNOB_REAR_Z_M, collim_knob_local_pos, collim_knob_pose_on_tube};
+
+    const DOB_REAR_PLATE_Z_M: f32 = 0.5680;
+    const STUD_LEN_M: f32 = 0.018;
+
+    assert!((COLLIM_KNOB_REAR_Z_M - 0.5735).abs() < 1e-6);
+
+    // Across the full ±4 turn travel range, the 18 mm stud must penetrate solidly inside
+    // Big Tub 8's rear mirror cell plate (Z <= 0.5680) with zero floating gap!
+    for turns in [-4.0_f32, -3.0, -1.0, 0.0, 1.0, 3.0, 4.0] {
+        for idx in 0..3 {
+            let local = collim_knob_local_pos(idx, turns);
+            let stud_tip_z = local.z - STUD_LEN_M;
+            assert!(
+                stud_tip_z <= DOB_REAR_PLATE_Z_M - 0.005,
+                "knob {idx} at {turns} turns: stud tip Z={stud_tip_z:.4} must penetrate >= 5 mm inside rear plate {DOB_REAR_PLATE_Z_M}"
+            );
+            assert!(
+                local.z >= DOB_REAR_PLATE_Z_M,
+                "knob {idx} collar Z={:.4} must stay proud of rear plate {DOB_REAR_PLATE_Z_M}",
+                local.z
+            );
+        }
+    }
+
+    // Facing the rear mirror cell (looking along -Z toward front of tube, +Y up, +X right),
+    // pressing E (+1/8 turn CW) must rotate a 12 o'clock (+Y) index mark CLOCKWISE toward +X (1:30),
+    // and pressing X (-1/8 turn CCW) must rotate it COUNTERCLOCKWISE toward -X (10:30)!
+    let pose_0 = collim_knob_pose_on_tube(Vec3::ZERO, Quat::NONE, 0, 0.0);
+    let pose_cw = collim_knob_pose_on_tube(Vec3::ZERO, Quat::NONE, 0, 0.125);
+    let pose_ccw = collim_knob_pose_on_tube(Vec3::ZERO, Quat::NONE, 0, -0.125);
+
+    let mark_0 = pose_0.turn.turn(Vec3::Y);
+    let mark_cw = pose_cw.turn.turn(Vec3::Y);
+    let mark_ccw = pose_ccw.turn.turn(Vec3::Y);
+
+    assert!((mark_0 - Vec3::Y).length() < 1e-5);
+    assert!(
+        mark_cw.x > 0.70 && mark_cw.y > 0.70,
+        "CW (+1/8 turn) facing rear cell must move +Y index mark to +X/+Y (1:30), got {mark_cw:?}"
+    );
+    assert!(
+        mark_ccw.x < -0.70 && mark_ccw.y > 0.70,
+        "CCW (-1/8 turn) facing rear cell must move +Y index mark to -X/+Y (10:30), got {mark_ccw:?}"
+    );
 }

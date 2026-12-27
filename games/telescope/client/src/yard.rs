@@ -514,20 +514,41 @@ impl Yard {
             });
         }
 
-        // 5. Kitchen refrigerator door swing + cool-white interior point light when open.
+        // 5. Kitchen refrigerator upper door leaf (always rendered flush over the carved cavity
+        //    at 0° closed, swinging smoothly 0° → 95° into the kitchen) + brushed-steel handle
+        //    + cool-white interior cavity point light when open.
         let fridge_light = self.house_life.fridge_light_intensity();
-        if self.house_life.fridge_open_t > 0.005 || self.highlight_fridge {
-            let swing = Quat::around(Vec3::Y, -self.house_life.fridge_angle_rad());
-            let leaf_center = FRIDGE_DOOR_HINGE + swing.turn(Vec3::new(-0.025, 0.0, 0.42));
+        let swing = Quat::around(Vec3::Y, -self.house_life.fridge_angle_rad());
+        let leaf_center = FRIDGE_DOOR_HINGE + swing.turn(Vec3::new(-0.030, 0.0, 0.438));
+        scene.items.push(Item {
+            id: named("fridge_door", 0),
+            at: leaf_center - eye,
+            turn: swing,
+            size: Vec3::new(0.060, 1.155, 0.876),
+            rounding: 0.012,
+            color: Vec3::new(0.76, 0.80, 0.84),
+            metal: 0.72,
+            roughness: 0.28,
+            highlight: rim(self.highlight_fridge),
+            ..Item::default()
+        });
+        let handle_z = 0.818; // Z = -13.090 when closed
+        let handle_y = -0.10;
+        let handle_parts = [
+            (Vec3::new(-0.088, handle_y, handle_z), Vec3::new(0.018, 0.46, 0.018)),
+            (Vec3::new(-0.070, handle_y + 0.19, handle_z), Vec3::new(0.022, 0.018, 0.018)),
+            (Vec3::new(-0.070, handle_y - 0.19, handle_z), Vec3::new(0.022, 0.018, 0.018)),
+        ];
+        for (idx, (local_pos, size)) in handle_parts.into_iter().enumerate() {
             scene.items.push(Item {
-                id: named("fridge_door", 0),
-                at: leaf_center - eye,
+                id: named("fridge_handle", idx as u64),
+                at: FRIDGE_DOOR_HINGE + swing.turn(local_pos) - eye,
                 turn: swing,
-                size: Vec3::new(0.05, 1.58, 0.84),
-                rounding: 0.012,
-                color: Vec3::new(0.76, 0.80, 0.84),
-                metal: 0.72,
-                roughness: 0.28,
+                size,
+                rounding: 0.006,
+                color: Vec3::new(0.84, 0.86, 0.89),
+                metal: 0.88,
+                roughness: 0.22,
                 highlight: rim(self.highlight_fridge),
                 ..Item::default()
             });
@@ -665,9 +686,13 @@ mod tests {
             yard.set_countdown(67);
             let mut scene = Scene::empty(eye);
             yard.draw(&mut scene);
-            assert_eq!(scene.items.len(), usize::from(mode == 1));
-            if mode == 1 {
-                assert_eq!(scene.items[0].highlight, SWITCH_RIM);
+            // Hinged fridge door + 3 handle parts are always rendered; switch lip renders when highlighted.
+            assert_eq!(scene.items.len(), 4 + usize::from(mode == 1));
+            assert!(scene.items.iter().any(|it| it.id == named("fridge_door", 0)));
+            let switch_item = scene.items.iter().find(|it| it.id == named("switch", 0));
+            assert_eq!(switch_item.is_some(), mode == 1);
+            if let Some(sw) = switch_item {
+                assert_eq!(sw.highlight, SWITCH_RIM);
             }
             let architecture = BATCHES.len() + FIXTURES.len() + PLATES.len();
             let moving = DOORS.len() + DOOR_GLASS.len() + TOYS.len() + 1;

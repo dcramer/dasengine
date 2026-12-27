@@ -590,8 +590,22 @@
     background:color-mix(in srgb, var(--mark) 10%, transparent)
   }
   #guide .nb-btn.accent:hover { background:color-mix(in srgb, var(--mark) 18%, transparent) }
-  #guide .nb-btn[data-is="active"] {
+  #guide .nb-btn[data-is="active"],
+  #guide .nb-btn.accent[data-is="active"] {
     background:var(--ink); color:var(--paper); border-color:var(--ink); font-weight:700
+  }
+  #guide .nb-btn[data-is="active"]:hover,
+  #guide .nb-btn[data-is="active"]:focus-visible,
+  #guide .nb-btn.accent[data-is="active"]:hover,
+  #guide .nb-btn.accent[data-is="active"]:focus-visible {
+    background:color-mix(in srgb, var(--ink) 88%, var(--paper));
+    color:var(--paper); border-color:var(--ink); outline:none
+  }
+  #guide[data-is="red"] .nb-btn[data-is="active"]:hover,
+  #guide[data-is="red"] .nb-btn[data-is="active"]:focus-visible,
+  #guide[data-is="red"] .nb-btn.accent[data-is="active"]:hover,
+  #guide[data-is="red"] .nb-btn.accent[data-is="active"]:focus-visible {
+    background:var(--mark); color:var(--paper); border-color:var(--mark); outline:none
   }
   #guide .nb-close {
     flex-shrink:0; font-size:12px; padding:4px 9px
