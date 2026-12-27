@@ -104,6 +104,7 @@ impl Soundscape {
     }
 
     /// Speed in horizontal metres per second and dt in real seconds, independent of sky time.
+    #[allow(dead_code)]
     pub fn update(
         &mut self,
         page: &mut Page,
@@ -230,7 +231,6 @@ impl Soundscape {
     }
 
     /// Crisp ascending-pitch metallic bolt seat, adding a mechanical latch click on the 4th final tighten.
-    #[allow(dead_code)]
     pub fn on_screw(&self, page: &mut Page, tight_count: u8) {
         let pitch = 0.94 + 0.05 * f32::from(tight_count.min(8));
         page.play("screw_turn", Heard { pitch, ..Heard::default() });
@@ -240,26 +240,22 @@ impl Soundscape {
     }
 
     /// Soft brass knurled polar or tripod leveling bolt tick.
-    #[allow(dead_code)]
     pub fn on_bolt_tick(&self, page: &mut Page) {
         page.play("bolt_tick", Heard::default());
     }
 
     /// Delicate anodized eyepiece filter ring thread or unthread.
-    #[allow(dead_code)]
     pub fn on_filter_thread(&self, page: &mut Page, attached: bool) {
         let pitch = if attached { 1.06 } else { 0.92 };
         page.play("filter_thread", Heard { pitch, ..Heard::default() });
     }
 
     /// Ultra-subtle quartz digital watch raise pip.
-    #[allow(dead_code)]
     pub fn on_watch_chime(&self, page: &mut Page) {
         page.play("watch_pip", Heard { loud: 0.22, pitch: 1.85, ..Heard::default() });
     }
 
     /// Low mechanical clutch-stop thud and hand-controller alert double-pip on GoTo tripod clash.
-    #[allow(dead_code)]
     pub fn on_goto_obstructed(&self, page: &mut Page) {
         page.play("goto_clash", Heard::default());
     }

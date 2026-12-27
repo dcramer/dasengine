@@ -38,11 +38,61 @@
 
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
   .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh #000c }
-  /* Centre the wires on the viewport independently of the fractional stop size. */
-  .reticle { position:fixed; inset:0; mask:radial-gradient(circle, transparent 8px, #000 8px); clip-path:circle(calc(var(--diameter) / 2) at center); pointer-events:none }
-  .reticle::before,.reticle::after { content:""; position:absolute; background:#f0523dcc }
-  .reticle::before { left:calc(50% - .5px); top:0; bottom:0; width:1px }
-  .reticle::after { top:calc(50% - .5px); left:0; right:0; height:1px }
+  /* Calibrated 8x50 finder reticle with Telrad concentric rings and open 0.5° centre. */
+  .reticle {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:var(--diameter); height:var(--diameter);
+    border-radius:50%; overflow:hidden; pointer-events:none
+  }
+  .reticle svg { width:100%; height:100%; display:block }
+  .reticle .finder-wire {
+    stroke:#e84232; stroke-opacity:0.46; stroke-width:0.55; fill:none
+  }
+  .reticle .telrad-ring {
+    stroke:#e83e30; stroke-opacity:0.38; stroke-width:0.65; fill:none
+  }
+
+  /* Auto-fading translucent eyepiece micro-vernier drawtube focus strip */
+  #focus-vernier {
+    position:fixed; left:50%; bottom:68px; transform:translateX(-50%);
+    display:flex; align-items:center; gap:10px;
+    padding:5px 12px; border-radius:999px; pointer-events:none;
+    background:color-mix(in srgb, var(--shade) 84%, transparent);
+    border:1px solid color-mix(in srgb, var(--hud) 22%, transparent);
+    box-shadow:0 3px 14px #0006; backdrop-filter:blur(6px);
+    opacity:var(--fv-alpha, 0); transition:opacity 120ms linear;
+    font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums; color:var(--hud); z-index:11
+  }
+  #focus-vernier .fv-scale { display:flex; align-items:center; gap:6px }
+  #focus-vernier .fv-end { font-size:10px; color:var(--hud2); opacity:0.78 }
+  #focus-vernier .fv-track {
+    position:relative; width:136px; height:14px;
+    display:flex; align-items:center
+  }
+  #focus-vernier .fv-ticks {
+    position:relative; width:100%; height:10px;
+    border-bottom:1px solid color-mix(in srgb, var(--hud) 38%, transparent);
+    background:
+      repeating-linear-gradient(90deg,
+        color-mix(in srgb, var(--hud) 72%, transparent) 0 1px,
+        transparent 1px 20%) left bottom / 100% 9px no-repeat,
+      repeating-linear-gradient(90deg,
+        color-mix(in srgb, var(--hud) 38%, transparent) 0 1px,
+        transparent 1px 4%) left bottom / 100% 5px no-repeat
+  }
+  #focus-vernier .fv-marker {
+    position:absolute; top:1px; bottom:1px; left:var(--fv-pos, 48%);
+    width:2px; transform:translateX(-50%); border-radius:2px;
+    background:var(--hud); box-shadow:0 0 6px var(--hud), 0 0 2px #fff
+  }
+  #focus-vernier[data-is="ok"] .fv-marker {
+    background:#8ef0a4; box-shadow:0 0 8px #6be888, 0 0 2px #fff
+  }
+  #hud[data-is="red"] #focus-vernier[data-is="ok"] .fv-marker {
+    background:#ff9f87; box-shadow:0 0 8px #ff7b62
+  }
+  #focus-vernier .fv-readout { min-width:48px; text-align:right }
 
   /* Dynamic interactive aiming dot */
   #dot {
@@ -416,6 +466,13 @@
   #guide .target-row .t-main { display:flex; flex-direction:column; gap:1px; min-width:0 }
   #guide .target-row b { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
   #guide .target-row .t-kind { font-size:11.5px; color:var(--soft) }
+  #guide .target-row .t-log {
+    font-size:11px; line-height:1.3; font-weight:500; color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+  }
+  #guide .target-row .t-log:empty { display:none }
   #guide .target-row .t-where {
     font-size:11.5px; color:var(--soft); text-align:right; white-space:nowrap;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -607,7 +664,17 @@
 
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
-  <div class="reticle" data-show="finder"></div>
+  <div id="finder" class="reticle" data-show="finder">
+    <svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <line class="finder-wire" x1="-99" y1="0" x2="-7.5" y2="0"/>
+      <line class="finder-wire" x1="7.5" y1="0" x2="99" y2="0"/>
+      <line class="finder-wire" x1="0" y1="-99" x2="0" y2="-7.5"/>
+      <line class="finder-wire" x1="0" y1="7.5" x2="0" y2="99"/>
+      <circle class="telrad-ring" cx="0" cy="0" r="7.13"/>
+      <circle class="telrad-ring" cx="0" cy="0" r="28.54"/>
+      <circle class="telrad-ring" cx="0" cy="0" r="57.10"/>
+    </svg>
+  </div>
   <div id="polar-scope" data-show="polar_scope" data-mark="polar_ok" data-style="--tx:polar_tx;--ty:polar_ty">
     <svg viewBox="-100 -100 200 200" aria-hidden="true">
       <line class="polar-wire" x1="-98" y1="0" x2="-28" y2="0"/>
@@ -699,6 +766,18 @@
         <span data-field="1"></span>
       </div>
     </template>
+  </div>
+
+  <div id="focus-vernier" data-show="focus_vernier" data-mark="focus_vernier_ok" data-style="--fv-alpha:focus_vernier_alpha;--fv-pos:focus_vernier_pos">
+    <div class="fv-scale">
+      <span class="fv-end">0</span>
+      <div class="fv-track">
+        <div class="fv-ticks"></div>
+        <div class="fv-marker"></div>
+      </div>
+      <span class="fv-end">50</span>
+    </div>
+    <span class="fv-readout" data-text="focus_vernier_mm"></span>
   </div>
 
   <div id="note" class="note" data-show="note_show" data-mark="note_kind">
@@ -797,6 +876,7 @@
                   <div class="t-main">
                     <b data-field="0"></b>
                     <span class="t-kind" data-field="1"></span>
+                    <span class="t-log" data-field="6"></span>
                   </div>
                   <span class="t-where" data-field="2"></span>
                   <span class="t-badge" data-field="3"></span>

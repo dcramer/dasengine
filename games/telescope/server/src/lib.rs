@@ -296,6 +296,13 @@ impl Rules for TelescopeRules {
     fn start(world: &mut World) {
         let _ = star_cache();
         let place = yard::build(world);
+        for &(middle, size) in telescope_shared::patio_props::COLLIDERS {
+            let spot = Spot { at: middle.wide(), place, ..Spot::default() };
+            world.spawn((
+                spot,
+                Collider { size, form: form::BOX, layers: layer::SOLID, ..Collider::default() },
+            ));
+        }
         let root = Spot { at: Vec3::ZERO.wide(), place, ..Spot::default() };
         world.spawn((
             root,

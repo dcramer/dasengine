@@ -25,10 +25,12 @@ use telescope_shared::{
         PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
+    logbook,
     optics_sim::{
         self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
         GOTO_SLEWING, LOCK_SCREWS_TOTAL, RigOptics,
     },
+    patio_props,
     sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
     tools_flashlight, tools_lesson, tools_moonless,
@@ -91,6 +93,18 @@ fn load_accessories_meshes(game: &mut Game) {
         .unwrap();
     let seat = &mut game.seats[0];
     let pack = seat.view.accessories_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_patio_props_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/patio_props.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.patio_props_pack();
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
@@ -1226,7 +1240,7 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
     walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
     assert!((aim(&game).optic().power() - (2400.0 / 9.0)).abs() < 1e-3);
-    assert!(game.seats[0].page.value("hint").contains("9 mm + 2× Barlow (266×)"));
+    assert!(game.seats[0].page.value("hint").contains("9 mm + 2× Barlow (267×)"));
 }
 
 #[test]
@@ -3122,7 +3136,7 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
         "obstructed halt must never report arrival: {obstruct_toast:?}"
     );
     assert_eq!(game.seats[0].page.value("toast_kind"), "warn");
-    assert!(game.seats[0].page.heard().contains_key("thud_soft"));
+    assert!(game.seats[0].page.heard().contains_key("goto_clash"));
 
     // 5. Manual cancel: start slewing back to M33 and unplug GoTo mid-slew -> GOTO_ABORTED + cancel toast.
     game.seats[0].press("Tab");
@@ -3151,4 +3165,424 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     assert!(!rig_optics(&game).goto_active);
     assert_eq!(rig_optics(&game).goto_status, GOTO_ABORTED);
     assert_eq!(game.seats[0].page.value("toast_text"), "GoTo slew cancelled");
+}
+
+fn steer_in_sight_to(game: &mut Game, dir_of: impl Fn(&SkyState) -> Vec3) {
+    if aim(game).optic() != Optic::Eye {
+        walk(game, "KeyV", 6);
+    }
+    assert_eq!(aim(game).optic(), Optic::Eye);
+    for _ in 0..28 {
+        let l = lights(game);
+        let sky = SkyState::at(f64::from(l.elapsed), 0.0, 1.0);
+        let (target_az, target_alt) = angles(dir_of(&sky));
+        let cur = aim(game);
+        let d_az = (target_az - cur.az + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        let d_alt = target_alt - cur.alt;
+        if d_az.abs() < 0.0008 && d_alt.abs() < 0.0008 {
+            break;
+        }
+        let look_left = -d_az * das_math::cos(cur.alt).max(0.1);
+        let look_up = d_alt;
+        game.seats[0].turn(look_left.clamp(-0.25, 0.25), look_up.clamp(-0.25, 0.25));
+        game.steps(6);
+    }
+    walk(game, "KeyV", 6);
+}
+
+#[test]
+fn wave_8_realism_integration_end_to_end() {
+    let html = include_str!("../page/page.html");
+    assert!(html.contains("id=\"finder\""));
+    assert!(html.contains("class=\"telrad-ring\" cx=\"0\" cy=\"0\" r=\"7.13\""));
+    assert!(html.contains("class=\"telrad-ring\" cx=\"0\" cy=\"0\" r=\"28.54\""));
+    assert!(html.contains("class=\"telrad-ring\" cx=\"0\" cy=\"0\" r=\"57.10\""));
+    assert!(html.contains("id=\"focus-vernier\""));
+    assert!(html.contains("class=\"t-log\" data-field=\"6\""));
+
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_patio_props_meshes(&mut game);
+    game.steps(30);
+
+    // 1. Server colliders for patio_props (chair, chart table, weather post) exist in Space.
+    {
+        let world = &game.host.world;
+        let place = world.only::<das_place::Place>().unwrap();
+        let space = world.derived_before::<Space>().unwrap();
+        let what = What::layers(layer::SOLID);
+        for &(middle, size) in patio_props::COLLIDERS {
+            let from =
+                Spot { at: (middle + Vec3::Y * (size.y * 0.5 + 0.5)).wide(), place, ..Spot::default() };
+            let hit = space
+                .ray(world, &from, -Vec3::Y * 1.0, what)
+                .unwrap_or_else(|| panic!("missing server collider for patio prop at {middle:?}"));
+            assert!(
+                (hit.part - 0.5).abs() < 0.01,
+                "expected collider top at {middle:?}, hit part={}",
+                hit.part
+            );
+        }
+    }
+
+    // 2. Door-coupled spatial acoustics inside living room: opening back doors boosts outdoor crickets.
+    walk_to(&mut game, Vec3::new(-1.0, 0.36, -11.2));
+    game.steps(12);
+    let crickets_closed = *game.seats[0].page.heard().get("crickets").expect("crickets loop indoors");
+    press_e_at(&mut game, door_solid(DOOR_BACK_L, 0.0).middle, "open left back door");
+    press_e_at(&mut game, door_solid(DOOR_BACK_R, 0.0).middle, "open right back door");
+    game.until("back double doors open", 60, |g| {
+        let d = doors(g);
+        d.open_at(DOOR_BACK_L) > 0.98 && d.open_at(DOOR_BACK_R) > 0.98
+    });
+    game.steps(30);
+    let crickets_open = *game.seats[0].page.heard().get("crickets").expect("crickets loop with door open");
+    assert!(
+        crickets_open > crickets_closed * 1.8,
+        "opening glazed back doors must increase indoor crickets loudness: {crickets_closed} -> {crickets_open}"
+    );
+
+    // Turn off porch & string lights later, but first verify porch_lit == true renders patio_props + chart lamp + 9 moths.
+    walk_to(&mut game, Vec3::new(-1.0, 0.36, -8.5));
+    walk_to(&mut game, Vec3::new(-1.0, 0.36, -6.65));
+    walk_to(&mut game, Vec3::new(-0.64, 0.02, -5.5));
+    walk_to(&mut game, Vec3::new(0.0, 0.035, -0.7));
+    game.steps(12);
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        for i in 0..4u64 {
+            assert!(
+                scene.bodies.iter().any(|b| b.id == named("patio_props", i)),
+                "patio_props mesh {i} missing from scene"
+            );
+        }
+        assert!(
+            scene.lights.iter().any(|l| l.id == named("chart_lamp", 0)),
+            "red chart lamp light missing from scene"
+        );
+        let moth_puffs = scene
+            .puffs
+            .iter()
+            .filter(|p| {
+                p.kind == PuffKind::Point && p.at.length() < 15.0 && p.color.y > 0.75 && p.color.x > 0.95
+            })
+            .count();
+        assert_eq!(moth_puffs, 9, "expected 9 porch moths when porch/string lights are ON");
+    }
+
+    // Toggle wrist watch ON -> subtle watch_pip chime triggers.
+    game.seats[0].press("KeyV");
+    game.steps(8);
+    assert!(game.seats[0].page.heard().contains_key("watch_pip"), "expected watch_pip micro-sound on V");
+    game.seats[0].press("KeyV");
+    game.steps(6);
+
+    // 3. Assemble Big Tub 8 + 2× Barlow + 9 mm eyepiece, take off dust cap.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+    let bearing = base_at + Vec3::Y * BEARING_HEIGHT;
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "fit Big Tub 8");
+    take_off_dob_cap(&mut game);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 2× Barlow lens");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+
+    let tube_entity = gear_entity(&game, PART_BIG_TUB_8);
+    let drawtube_scale_y = |g: &Game| {
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("drawtube", tube_entity.to_bits()))
+            .map(|b| b.scale.y)
+    };
+    let drawtube_before = drawtube_scale_y(&game).expect("drawtube body missing before focusing");
+
+    // Enter eyepiece view: verify exact 267× rounded magnification (NOT 266×).
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
+    assert!(
+        game.seats[0].page.value("note_text").contains("9 mm + 2× Barlow (267×)"),
+        "expected 267× in note_text, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+    assert!(
+        game.seats[0].page.value("hint").contains("9 mm + 2× Barlow (267×)"),
+        "expected 267× in hint, got {:?}",
+        game.seats[0].page.value("hint")
+    );
+
+    // 4. Auto-fading eyepiece micro-vernier focus strip reveal & fade.
+    assert_eq!(game.seats[0].page.value("focus_vernier"), "1");
+    assert_eq!(game.seats[0].page.value("focus_vernier_alpha"), "0.000");
+
+    // Rack focus outward by +10 mm -> vernier strip lights up to 1.000.
+    for _ in 0..20 {
+        game.seats[0].controls.wheel = 1.0;
+        game.steps(2);
+    }
+    let alpha_active: f32 = game.seats[0].page.value("focus_vernier_alpha").parse().unwrap();
+    assert!(alpha_active > 0.9, "focus vernier must reveal while focusing, got {alpha_active}");
+    assert!(game.seats[0].page.value("focus_vernier_mm").contains("mm"));
+
+    // Exit briefly to verify 3D focuser drawtube extended when aim.focus_mm increased!
+    let extended_focus = aim(&game).focus_mm;
+    walk(&mut game, "KeyQ", 8);
+    game.steps(10);
+    let drawtube_after = drawtube_scale_y(&game).expect("drawtube body missing after focusing");
+    assert!(
+        drawtube_after > drawtube_before + 0.1,
+        "3D drawtube must visibly extend when racking focus ({extended_focus:.1} mm): {drawtube_before} -> {drawtube_after}"
+    );
+
+    // Re-enter eyepiece and rack back to sharp focus (19.0 mm + 0.15 mm UHC shift tested below).
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
+    while (aim(&game).focus_mm - 19.0).abs() > 0.3 {
+        let dir = if aim(&game).focus_mm > 19.0 { -1.0 } else { 1.0 };
+        game.seats[0].controls.wheel = dir;
+        game.steps(2);
+    }
+    // Wait > 1.6 s idle -> vernier strip smoothly fades to 0.000.
+    game.steps(120);
+    assert_eq!(
+        game.seats[0].page.value("focus_vernier_alpha"),
+        "0.000",
+        "focus vernier must auto-fade to 0 when not focusing"
+    );
+
+    // 5. Damped telescope settle vibration: slew then stop -> excites micro-oscillation <= 0.08°, decays to 0.
+    game.seats[0].hold(&["KeyD"]);
+    game.steps(12);
+    game.seats[0].hold(&[]);
+    game.steps(2);
+    let vib_peak = game.seats[0].view.settle_vibration_rad();
+    assert!(
+        vib_peak > 1e-5 && vib_peak <= 0.08 * DEG + 1e-6,
+        "stopping Dobsonian slew must excite damped vibration <= 0.08°: got {}°",
+        vib_peak / DEG
+    );
+    game.steps(60);
+    assert_eq!(
+        game.seats[0].view.settle_vibration_rad(),
+        0.0,
+        "damped vibration must settle cleanly to 0.0 within ~1 s"
+    );
+
+    // 6. Newtonian 4-vane spider diffraction spikes on bright star Vega (mag 0.03, B-V 0.0).
+    let vega_eq = equatorial(279.2347 * DEG, 38.7837 * DEG);
+    steer_in_sight_to(&mut game, |sky| sky.to_world(vega_eq));
+    game.steps(12);
+    assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let newtonian_spikes = scene.puffs.iter().filter(|p| p.kind == PuffKind::Spark).count();
+        assert!(
+            newtonian_spikes >= 4,
+            "Big Tub 8 Newtonian eyepiece must render 4-vane diffraction spikes on Vega, got {newtonian_spikes}"
+        );
+    }
+
+    // 7. Filter thread micro-sound + auto-logging Moon into structured ObservingLog & Field Guide Sky tab!
+    let _ = game.seats[0].page.heard();
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("filter_moon".to_owned());
+    game.until("client receives Moon ND25 filter", 30, |g| {
+        items::rig_optics(g.seats[0].world()).is_some_and(|o| o.filter_for(PART_EYEPIECE_9) == FILTER_MOON)
+    });
+    game.steps(2);
+    assert!(
+        game.seats[0].page.heard().contains_key("filter_thread"),
+        "threading Moon ND25 filter must trigger filter_thread micro-sound"
+    );
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    let (moon_idx, moon_spec) = guide::find_target("Moon").expect("Moon target");
+    steer_in_sight_to(&mut game, |sky| guide::target_direction(moon_spec, sky));
+    game.steps(20);
+    assert!(field_tools(&game).is_logged(moon_idx), "Moon must auto-log in focused Big Tub 8 eyepiece");
+    let moon_entry = game.seats[0]
+        .view
+        .observing_log()
+        .get(moon_idx)
+        .copied()
+        .expect("Moon structured logbook entry missing");
+    assert!(moon_entry.logged);
+    assert_eq!(moon_entry.scope_kind, logbook::SCOPE_BIG_TUB_8);
+    assert_eq!(moon_entry.eyepiece_mm, 9);
+    assert!(moon_entry.barlow);
+    assert_eq!(moon_entry.power, 267);
+    assert_eq!(moon_entry.filter, logbook::FILTER_ND25);
+    let formatted = logbook::ObservingLog::format_entry(&moon_entry);
+    assert!(
+        formatted.contains("Big Tub 8") && formatted.contains("9mm+2× (267×)") && formatted.contains("ND25"),
+        "unexpected formatted log entry: {formatted:?}"
+    );
+
+    game.seats[0].press("Tab");
+    game.steps(8);
+    let moon_row = game.seats[0]
+        .page
+        .value("targets")
+        .lines()
+        .find(|line| line.starts_with("Moon"))
+        .expect("Moon row missing in Sky tab");
+    assert!(
+        moon_row.contains(&formatted),
+        "Field Guide Sky tab must display formatted logbook entry {formatted:?} in row {moon_row:?}"
+    );
+    game.seats[0].press("Escape");
+    game.steps(6);
+    walk(&mut game, "KeyQ", 8);
+
+    // 8. Equatorial rig micro-sounds (bolt_tick, screw_turn, screw_latch) + Larkspur 80 Achromat optical signature.
+    // Pick up Tripod, place on patio, level it -> bolt_tick plays!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(3.6, 0.02, 2.5));
+    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "level tripod");
+    assert_eq!(aim(&game).view, VIEW_EQ_LEVEL);
+    let _ = game.seats[0].page.heard();
+    game.seats[0].hold(&["KeyW"]);
+    game.steps(10);
+    game.seats[0].hold(&[]);
+    assert!(game.seats[0].page.heard().contains_key("bolt_tick"), "tripod leveling must emit bolt_tick");
+    walk(&mut game, "KeyQ", 8);
+
+    // Fit EQ head and tighten all 4 lock screws -> screw_turn on 1..4, screw_latch on 4!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    for s in 1..=LOCK_SCREWS_TOTAL {
+        let _ = game.seats[0].page.heard();
+        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("tighten lock screw ({s}/"));
+        let heard = game.seats[0].page.heard();
+        assert!(heard.contains_key("screw_turn"), "screw {s} must play screw_turn");
+        if s == LOCK_SCREWS_TOTAL {
+            assert!(heard.contains_key("screw_latch"), "final 4th screw must play screw_latch");
+        }
+    }
+
+    // Enter polar scope -> adjusting polar az/alt bolts emits bolt_tick!
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "polar scope");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    let _ = game.seats[0].page.heard();
+    game.seats[0].hold(&["KeyD"]);
+    game.steps(12);
+    game.seats[0].hold(&[]);
+    assert!(
+        game.seats[0].page.heard().contains_key("bolt_tick"),
+        "polar bolt adjustment must emit bolt_tick"
+    );
+    walk(&mut game, "KeyQ", 8);
+
+    // Fit Larkspur 80 + 32 mm eyepiece and verify Achromat optics on Vega (no Newtonian spikes, violet halo present!).
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    let lark_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+    press_e_at(&mut game, lark_at, "insert 32 mm eyepiece");
+
+    press_e_at(&mut game, lark_at, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Larkspur32);
+    steer_in_sight_to(&mut game, |sky| sky.to_world(vega_eq));
+    game.steps(12);
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let spikes = scene.puffs.iter().filter(|p| p.kind == PuffKind::Spark).count();
+        assert_eq!(spikes, 0, "Larkspur 80 refractor must NOT emit Newtonian diffraction spikes");
+        let violet_halos = scene
+            .puffs
+            .iter()
+            .filter(|p| p.kind == PuffKind::Point && p.color.z > 0.95 && p.color.x > 0.4 && p.color.y < 0.3)
+            .count();
+        assert!(
+            violet_halos >= 1,
+            "Larkspur 80 achromat must render f/7.5 violet secondary spectrum halo on bright star Vega"
+        );
+    }
+
+    // Also verify GoTo spatial motor loop (`goto_motor`) plays while slewing!
+    walk(&mut game, "KeyQ", 8);
+    let (m33_idx, _) = guide::find_target("M33").expect("M33 target");
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("toggle_goto".to_owned());
+    game.seats[0].controls.asked.push(format!("target {m33_idx}"));
+    game.steps(12);
+    game.seats[0].press("Escape");
+    game.steps(6);
+    let _ = game.seats[0].page.heard();
+    game.seats[0].press("KeyG");
+    game.until("GoTo motor loop plays while slewing", 30, |g| rig_optics(g).goto_active);
+    game.steps(8);
+    assert!(
+        game.seats[0].page.heard().contains_key("goto_motor"),
+        "active GoTo slew must emit spatial goto_motor loop"
+    );
+
+    // 9. Restart World resets ObservingLog cleanly.
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("wait 0".to_owned());
+    game.steps(12);
+    assert_eq!(field_tools(&game).logged_count(), 0);
+    assert_eq!(
+        game.seats[0].view.observing_log().summary().0,
+        0,
+        "Restart World must reset structured ObservingLog"
+    );
 }

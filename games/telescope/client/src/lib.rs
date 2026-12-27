@@ -6,16 +6,18 @@ mod foliage;
 mod gear;
 mod grips;
 mod house_props;
+mod patio_props;
 mod yard;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::{Quat, Vec3, atan2, exp, powf, tan};
+use das_math::{Quat, Vec3, atan2, cos, exp, powf, sin, tan};
 use das_movement::{Legs, Walker, eyes, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
 use std::collections::VecDeque;
+use std::f32::consts::TAU;
 use telescope_shared::{
     Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
     Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_BALANCE,
@@ -23,8 +25,9 @@ use telescope_shared::{
     eq_sim::EqSetup,
     guide,
     house_state::{
-        DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
-        TOY_COUNT, Zone, zone_at,
+        DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, DOORS as HOUSE_DOORS, HouseDoors, HouseLights,
+        HouseToys, LIGHT_PORCH, LIGHT_STRINGS, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES, TOY_COUNT, Zone,
+        zone_at,
     },
     inspect_target_from_eye,
     items::{
@@ -33,6 +36,7 @@ use telescope_shared::{
         PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::{self, LessonKind},
+    logbook,
     optics_sim::{
         self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
         LOCK_SCREWS_TOTAL, RigOptics,
@@ -106,6 +110,11 @@ struct PreviousAudio {
     polar_bump_err: f32,
     goto_active: bool,
     goto_status: u8,
+    filter_32: u8,
+    filter_9: u8,
+    watch_open: bool,
+    eq_level: (f32, f32),
+    eq_polar: (f32, f32),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -176,8 +185,11 @@ pub struct TelescopeView {
     foliage: foliage::Foliage,
     yard: yard::Yard,
     house_props: house_props::HouseProps,
+    patio_props: patio_props::PatioProps,
+    patio_props_pack: Pack,
     gear: gear::Gear,
     audio: audio::Soundscape,
+    observing_log: logbook::ObservingLog,
     constellations: bool,
     title_open: bool,
     has_started: bool,
@@ -191,6 +203,12 @@ pub struct TelescopeView {
     toast_timer: f32,
     before: f64,
     last_focus_sound: f64,
+    last_bolt_sound: f64,
+    focus_hud_timer: f32,
+    vib_amp: f32,
+    vib_phase: f32,
+    prev_tube_aim: Option<(u32, f32, f32)>,
+    prev_slew_speed: f32,
     crouch_t: f32,
     grab_t: f32,
     zoom_t: f32,
@@ -209,8 +227,11 @@ impl Default for TelescopeView {
             foliage: foliage::Foliage::default(),
             yard: yard::Yard::default(),
             house_props: house_props::HouseProps::default(),
+            patio_props: patio_props::PatioProps::default(),
+            patio_props_pack: Pack::default(),
             gear: gear::Gear::default(),
             audio: audio::Soundscape::default(),
+            observing_log: logbook::ObservingLog::new(),
             constellations: false,
             title_open: cfg!(target_arch = "wasm32"),
             has_started: !cfg!(target_arch = "wasm32"),
@@ -224,6 +245,12 @@ impl Default for TelescopeView {
             toast_timer: 0.0,
             before: 0.0,
             last_focus_sound: 0.0,
+            last_bolt_sound: -1.0,
+            focus_hud_timer: 0.0,
+            vib_amp: 0.0,
+            vib_phase: 0.0,
+            prev_tube_aim: None,
+            prev_slew_speed: 0.0,
             crouch_t: 0.0,
             grab_t: 0.0,
             zoom_t: 0.0,
@@ -245,6 +272,18 @@ impl TelescopeView {
 
     pub fn accessories_pack(&self) -> Pack {
         self.gear.accessories_pack()
+    }
+
+    pub fn patio_props_pack(&self) -> Pack {
+        self.patio_props_pack.clone()
+    }
+
+    pub fn observing_log(&self) -> &logbook::ObservingLog {
+        &self.observing_log
+    }
+
+    pub fn settle_vibration_rad(&self) -> f32 {
+        self.vib_amp
     }
 
     pub fn set_title_open(&mut self, open: bool) {
@@ -1119,6 +1158,8 @@ impl View for TelescopeView {
         self.foliage.load(models);
         self.yard.load(models);
         self.house_props.load(models);
+        self.patio_props.load(models);
+        self.patio_props_pack = models.pack("patio_props");
         self.gear.load(models);
         self.audio.start(page)
     }
@@ -1416,7 +1457,15 @@ impl View for TelescopeView {
         aim.nudge(-self.left, self.up);
         let tube = aim.tube();
         let optics = items::rig_optics(world).unwrap_or_default();
-        let view_turn = if aim.view == 1 { optics.apply_finder_offset(tube) } else { tube };
+        let view_turn = if aim.view == 1 {
+            optics.apply_finder_offset(tube)
+        } else if aim.view == 2 && self.vib_amp >= 1e-5 {
+            let vib_az = self.vib_amp * sin(self.vib_phase);
+            let vib_alt = self.vib_amp * 0.65 * cos(self.vib_phase * 1.17);
+            sky::pointing(aim.az + vib_az, aim.alt + vib_alt)
+        } else {
+            tube
+        };
         let bearing = bearing_for_observer(world);
         let spot = Spot {
             at: (bearing + tube.forward() * 0.59).wide(),
@@ -1439,6 +1488,7 @@ impl View for TelescopeView {
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
         self.gear.set_watch_raised(self.watch_open && aim.view == 0 && !self.title_open && !self.guide_open);
+        self.gear.set_focus_mm(aim.focus_mm);
         let target = if aim.view == 0 && !self.guide_open && !self.title_open {
             let place = world.get_or_default::<Spot>(me).place;
             inspect_target_from_eye(world, me, Spot { at: scene.eye.at, turn: scene.eye.turn, place })
@@ -1540,6 +1590,10 @@ impl View for TelescopeView {
         self.yard.set_toys(toys.poses(), highlight_toy);
         self.yard.draw(scene);
         self.house_props.draw(scene);
+        if outside_view || aim.view == 3 {
+            let porch_lit = (lights.mask & (LIGHT_PORCH | LIGHT_STRINGS)) != 0;
+            self.patio_props.draw(scene, now as f32, porch_lit, true);
+        }
         self.foliage.draw(scene);
 
         // Wearable shed headlamp beam (forehead-offset spotlight clamped against walls).
@@ -1657,6 +1711,11 @@ impl View for TelescopeView {
                 if aim.view == 2 { optics_sim::seeing_arcsec(aim.alt, optics.mirror_delta_c) } else { 0.0 };
             let dew_haze = if aim.view == 1 || aim.view == 2 { optics.dew_fraction } else { 0.0 };
             let params = catalogue::SkyRenderParams {
+                optic_design: if aim.view == 2 {
+                    if aim.is_larkspur() { catalogue::OPTIC_ACHROMAT } else { catalogue::OPTIC_NEWTONIAN }
+                } else {
+                    0
+                },
                 defocus_arcsec: defocus,
                 bahtinov_error_mm: bahtinov_error,
                 filter: active_filter,
@@ -1717,7 +1776,64 @@ impl View for TelescopeView {
         let walker = world.get_or_default::<Walker>(me);
         let speed = if aim.view == 0 { walker.velocity.along_plane(Vec3::Y).length() } else { 0.0 };
         let grounded = aim.view == 0 && walker.air_time < 0.1;
-        self.audio.update(page, body_pos, speed, grounded, lights.shed_mode == 2, dt);
+        let back_door_open = eased_doors[DOOR_BACK_L].max(eased_doors[DOOR_BACK_R]);
+        let shed_doors_open = eased_doors[DOOR_SHED_L].max(eased_doors[DOOR_SHED_R]);
+        let mount_rel = items::find_kind(world, PART_EQ_HEAD)
+            .or_else(|| items::find_kind(world, PART_LARKSPUR_80))
+            .and_then(|e| world.get::<Spot>(e))
+            .map(|s| scene.eye.turn.inverse().turn(s.at.narrow() - scene.eye.at.narrow()));
+        self.audio.update_detailed(
+            page,
+            body_pos,
+            speed,
+            grounded,
+            lights.shed_mode == 2,
+            back_door_open,
+            shed_doors_open,
+            optics.goto_active,
+            mount_rel,
+            dt,
+        );
+
+        let mut display_sky = sky;
+        if moonless {
+            display_sky.night = night_light(angles(sky.sun).1, -90.0 * DEG, 0.0, lamps);
+            display_sky.night.faintest -= 2.5 * (1.0 - sky.adapt);
+        }
+
+        if field_tools.logged_mask() == 0 && self.observing_log.logged_mask() != 0 {
+            self.observing_log = logbook::ObservingLog::new();
+        }
+
+        let eq_now = items::eq_setup(world);
+        let eq_level = eq_now.map_or((0.0, 0.0), |e| (e.level_x_deg, e.level_z_deg));
+        let eq_polar = eq_now.map_or((0.0, 0.0), |e| (e.polar_az_err_deg, e.polar_alt_err_deg));
+        let max_vib_rad = if aim.is_larkspur() { 0.035 * DEG } else { 0.08 * DEG };
+        let mut vib_excite = 0.0_f32;
+
+        if aim.view == 2 {
+            if let Some((prev_v, prev_az, prev_alt)) = self.prev_tube_aim
+                && prev_v == 2
+                && dt > 1e-4
+            {
+                let d_az = optics_sim::shortest_angle_diff(prev_az, aim.az);
+                let d_alt = aim.alt - prev_alt;
+                let slew_speed = (d_az / dt).hypot(d_alt / dt);
+                if self.prev_slew_speed > 0.002 && slew_speed < 0.0005 {
+                    let impulse = (self.prev_slew_speed * 0.025).clamp(0.35, 1.0) * max_vib_rad;
+                    vib_excite = vib_excite.max(impulse);
+                }
+                self.prev_slew_speed = slew_speed;
+            } else {
+                self.prev_slew_speed = 0.0;
+            }
+            self.prev_tube_aim = Some((aim.view, aim.az, aim.alt));
+        } else {
+            self.prev_tube_aim = Some((aim.view, aim.az, aim.alt));
+            self.prev_slew_speed = 0.0;
+            self.vib_amp = 0.0;
+            self.vib_phase = 0.0;
+        }
 
         let gear_states = gear_states_array(world);
         let dob_cap_on =
@@ -1769,14 +1885,36 @@ impl View for TelescopeView {
             if prev.flashlight_on != flashlight_on {
                 self.audio.on_switch(page, flashlight_on, false);
             }
+            if !prev.watch_open && self.watch_open {
+                self.audio.on_watch_chime(page);
+            }
+            if optics.filter_32 != prev.filter_32 {
+                self.audio.on_filter_thread(page, optics.filter_32 != FILTER_NONE);
+            }
+            if optics.filter_9 != prev.filter_9 {
+                self.audio.on_filter_thread(page, optics.filter_9 != FILTER_NONE);
+            }
             if optics.lock_screws > prev.lock_screws {
-                self.audio.on_fit(page, false);
+                self.audio.on_screw(page, optics.screws_tight());
                 if optics.are_screws_tight() {
                     self.set_toast("All 4 EQ lock screws tight — ready for polar alignment", 3.0, "");
                 }
             }
+            let bolt_moved = (aim.view == VIEW_EQ_LEVEL
+                && ((eq_level.0 - prev.eq_level.0).abs() > 1e-4
+                    || (eq_level.1 - prev.eq_level.1).abs() > 1e-4))
+                || (aim.view == VIEW_EQ_POLAR
+                    && ((eq_polar.0 - prev.eq_polar.0).abs() > 1e-4
+                        || (eq_polar.1 - prev.eq_polar.1).abs() > 1e-4));
+            if bolt_moved && now - self.last_bolt_sound >= 0.12 {
+                self.audio.on_bolt_tick(page);
+                self.last_bolt_sound = now;
+            }
             let bump_err = optics.polar_bump_error_deg();
             if bump_err > prev.polar_bump_err + 0.05 {
+                if aim.view == 2 {
+                    vib_excite = vib_excite.max(max_vib_rad);
+                }
                 let msg = if !optics.are_screws_tight() {
                     format!(
                         "Loose EQ lock screws ({}/{LOCK_SCREWS_TOTAL})! Mount slipped — tighten screws on EQ head",
@@ -1788,13 +1926,16 @@ impl View for TelescopeView {
                 self.set_toast(msg, 4.0, "warn");
             }
             if prev.goto_active && !optics.goto_active {
+                if aim.view == 2 {
+                    vib_excite = vib_excite.max(max_vib_rad);
+                }
                 match optics.goto_status {
                     GOTO_ARRIVED => {
                         self.audio.on_switch(page, true, false);
                         self.set_toast("GoTo slew arrived", 2.5, "");
                     }
                     GOTO_OBSTRUCTED => {
-                        self.audio.on_drop(page, false);
+                        self.audio.on_goto_obstructed(page);
                         self.set_toast(
                             "GoTo halted — tripod leg obstruction! Slew manually around the leg or meridian-flip",
                             4.5,
@@ -1808,7 +1949,10 @@ impl View for TelescopeView {
                     _ => {}
                 }
             } else if optics.goto_status == GOTO_OBSTRUCTED && prev.goto_status != GOTO_OBSTRUCTED {
-                self.audio.on_drop(page, false);
+                if aim.view == 2 {
+                    vib_excite = vib_excite.max(max_vib_rad);
+                }
+                self.audio.on_goto_obstructed(page);
                 self.set_toast(
                     "GoTo halted — tripod leg obstruction! Slew manually around the leg or meridian-flip",
                     4.5,
@@ -1817,8 +1961,58 @@ impl View for TelescopeView {
             }
             let newly_logged = field_tools.logged_mask() & !prev.logged_mask;
             if newly_logged != 0 {
-                let idx = newly_logged.trailing_zeros() as usize;
-                if let Some(spec) = guide::TARGETS.get(idx) {
+                let elapsed_min = (lights.elapsed.max(0.0) / 60.0).floor() as u16;
+                let scope_kind = match aim.view {
+                    1 => logbook::SCOPE_FINDER,
+                    2 => {
+                        if aim.is_larkspur() {
+                            logbook::SCOPE_LARKSPUR_80
+                        } else {
+                            logbook::SCOPE_BIG_TUB_8
+                        }
+                    }
+                    _ => logbook::SCOPE_NAKED_EYE,
+                };
+                let eyepiece_mm =
+                    if aim.view == 2 { if aim.eyepiece == PART_EYEPIECE_9 { 9 } else { 32 } } else { 0 };
+                let barlow = aim.view == 2 && aim.has_barlow();
+                let log_filter = match active_filter {
+                    FILTER_MOON => logbook::FILTER_ND25,
+                    FILTER_UHC => logbook::FILTER_UHC,
+                    _ => logbook::FILTER_CLEAR,
+                };
+                let power = if aim.view == 2 {
+                    let focal_mm = if aim.is_larkspur() { 600.0 } else { 1200.0 };
+                    logbook::ObservingLog::rounded_magnification(focal_mm, f32::from(eyepiece_mm), barlow)
+                } else if aim.view == 1 {
+                    8
+                } else {
+                    1
+                };
+                let sqm_tenths = logbook::sqm_to_tenths(display_sky.night.sqm);
+                let mut bits = newly_logged;
+                let mut first_idx = None;
+                while bits != 0 {
+                    let idx = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    first_idx.get_or_insert(idx);
+                    self.observing_log.record(
+                        idx,
+                        logbook::LogEntry {
+                            logged: true,
+                            elapsed_min,
+                            scope_kind,
+                            eyepiece_mm,
+                            barlow,
+                            filter: log_filter,
+                            power,
+                            sqm_tenths,
+                        },
+                    );
+                }
+                if let Some(idx) = first_idx
+                    && let Some(spec) = guide::TARGETS.get(idx)
+                {
                     let count = field_tools.logged_count();
                     let total = guide::TARGETS.len();
                     let msg = if spec.id == spec.name {
@@ -1858,6 +2052,47 @@ impl View for TelescopeView {
                 }
             }
         }
+
+        // Update auto-fading eyepiece micro-vernier focus strip timer.
+        if aim.view == 2 && !cap_blocked {
+            if self.previous.is_some_and(|p| p.view == 2 && (aim.focus_mm - p.focus_mm).abs() > 1e-3) {
+                self.focus_hud_timer = 1.6;
+            } else if self.focus_hud_timer > 0.0 {
+                self.focus_hud_timer = (self.focus_hud_timer - dt).max(0.0);
+            }
+        } else {
+            self.focus_hud_timer = 0.0;
+        }
+
+        // Update damped harmonic telescope settle vibration in VIEW_EYEPIECE.
+        if aim.view == 2 {
+            if vib_excite > 0.0 {
+                self.vib_amp = self.vib_amp.max(vib_excite).min(max_vib_rad);
+            } else if self.vib_amp > 0.0 && dt > 0.0 {
+                self.vib_amp *= exp(-dt / 0.14);
+                self.vib_phase = (self.vib_phase + dt * 50.0).rem_euclid(TAU);
+                if self.vib_amp < 1e-5 {
+                    self.vib_amp = 0.0;
+                    self.vib_phase = 0.0;
+                }
+            }
+        }
+
+        let focus_vernier_mount = aim.view == 2 && !cap_blocked && !menu_open;
+        let focus_vernier_alpha = if focus_vernier_mount && self.focus_hud_timer > 0.0 {
+            (self.focus_hud_timer / 0.45).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let focus_pct = ((aim.focus_mm - items::FOCUS_MIN_MM) / (items::FOCUS_MAX_MM - items::FOCUS_MIN_MM))
+            .clamp(0.0, 1.0)
+            * 100.0;
+        page.show("focus_vernier", focus_vernier_mount);
+        page.set("focus_vernier_alpha", format!("{focus_vernier_alpha:.3}"));
+        page.set("focus_vernier_pos", format!("{focus_pct:.2}%"));
+        page.set("focus_vernier_mm", format!("{:.1} mm", aim.focus_mm));
+        page.set("focus_vernier_ok", if defocus <= 1.5 { "ok" } else { "" });
+
         self.previous = Some(PreviousAudio {
             lights_mask: lights.mask,
             shed_mode: lights.shed_mode,
@@ -1876,6 +2111,11 @@ impl View for TelescopeView {
             polar_bump_err: optics.polar_bump_error_deg(),
             goto_active: optics.goto_active,
             goto_status: optics.goto_status,
+            filter_32: optics.filter_32,
+            filter_9: optics.filter_9,
+            watch_open: self.watch_open,
+            eq_level,
+            eq_polar,
         });
 
         // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
@@ -1900,12 +2140,6 @@ impl View for TelescopeView {
         page.show("toast", show_toast);
         page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
         page.set("toast_kind", if show_toast { self.toast_kind } else { "" });
-
-        let mut display_sky = sky;
-        if moonless {
-            display_sky.night = night_light(angles(sky.sun).1, -90.0 * DEG, 0.0, lamps);
-            display_sky.night.faintest -= 2.5 * (1.0 - sky.adapt);
-        }
 
         let lit_count = lights.mask.count_ones() + u32::from(lights.shed_mode == SHED_WHITE);
         let show_watch = self.watch_open && aim.view == 0 && !menu_open;
@@ -2077,7 +2311,7 @@ impl View for TelescopeView {
                 page.show("has_target", false);
             }
 
-            let mut rows: Vec<(f32, usize, [String; 6])> = guide::TARGETS
+            let mut rows: Vec<(f32, usize, [String; 7])> = guide::TARGETS
                 .iter()
                 .enumerate()
                 .map(|(idx, spec)| {
@@ -2101,7 +2335,13 @@ impl View for TelescopeView {
                     } else {
                         ""
                     };
-                    (alt_deg, idx, [name, kind, where_col, badge, action, mark.to_owned()])
+                    let log_line = self
+                        .observing_log
+                        .get(idx)
+                        .filter(|e| e.logged)
+                        .map(logbook::ObservingLog::format_entry)
+                        .unwrap_or_default();
+                    (alt_deg, idx, [name, kind, where_col, badge, action, mark.to_owned(), log_line])
                 })
                 .collect();
             rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -2344,15 +2584,18 @@ impl View for TelescopeView {
                         aim.focus_mm
                     ),
                     Optic::Plossl9 => format!(
-                        "9 mm (133×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        "9 mm ({}×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 9.0, false),
                         aim.focus_mm
                     ),
                     Optic::PlosslBarlow => format!(
-                        "32 mm + 2× Barlow (75×) · 0.67° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        "32 mm + 2× Barlow ({}×) · 0.67° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 32.0, true),
                         aim.focus_mm
                     ),
                     Optic::Plossl9Barlow => format!(
-                        "9 mm + 2× Barlow (266×) · 0.22° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        "9 mm + 2× Barlow ({}×) · 0.22° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 9.0, true),
                         aim.focus_mm
                     ),
                     Optic::Larkspur32 => format!(
@@ -2368,7 +2611,8 @@ impl View for TelescopeView {
                         aim.focus_mm
                     ),
                     Optic::Larkspur9Barlow => format!(
-                        "Larkspur 80 · 9 mm + 2× Barlow (133×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        "Larkspur 80 · 9 mm + 2× Barlow ({}×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        logbook::ObservingLog::rounded_magnification(600.0, 9.0, true),
                         aim.focus_mm
                     ),
                 }
@@ -2434,15 +2678,18 @@ impl View for TelescopeView {
                         aim.focus_mm
                     ),
                     Optic::Plossl9 => format!(
-                        "9 mm (133×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        "9 mm ({}×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 9.0, false),
                         aim.focus_mm
                     ),
                     Optic::PlosslBarlow => format!(
-                        "32 mm + 2× Barlow (75×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        "32 mm + 2× Barlow ({}×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 32.0, true),
                         aim.focus_mm
                     ),
                     Optic::Plossl9Barlow => format!(
-                        "9 mm + 2× Barlow (266×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        "9 mm + 2× Barlow ({}×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        logbook::ObservingLog::rounded_magnification(1200.0, 9.0, true),
                         aim.focus_mm
                     ),
                     Optic::Larkspur32 => format!(
@@ -2458,7 +2705,8 @@ impl View for TelescopeView {
                         aim.focus_mm
                     ),
                     Optic::Larkspur9Barlow => format!(
-                        "Larkspur 80 · 9 mm + 2× Barlow (133×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        "Larkspur 80 · 9 mm + 2× Barlow ({}×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        logbook::ObservingLog::rounded_magnification(600.0, 9.0, true),
                         aim.focus_mm
                     ),
                 }
