@@ -257,6 +257,7 @@ pub fn pointing(az: f32, alt: f32) -> Quat {
 pub enum Optic {
     Eye,
     RedDot,
+    Binoculars,
     Finder,
     Plossl,
     Plossl9,
@@ -270,7 +271,7 @@ pub enum Optic {
 
 impl Optic {
     pub const fn is_eyepiece(self) -> bool {
-        !matches!(self, Self::Eye | Self::RedDot | Self::Finder)
+        !matches!(self, Self::Eye | Self::RedDot | Self::Binoculars | Self::Finder)
     }
 
     pub const fn is_naked_eye(self) -> bool {
@@ -284,7 +285,7 @@ impl Optic {
     pub const fn aperture_mm(self) -> f32 {
         match self {
             Self::Eye | Self::RedDot => 7.0,
-            Self::Finder => 50.0,
+            Self::Binoculars | Self::Finder => 50.0,
             Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow => 203.0,
             Self::Larkspur32 | Self::Larkspur9 | Self::Larkspur32Barlow | Self::Larkspur9Barlow => 80.0,
         }
@@ -293,6 +294,7 @@ impl Optic {
     pub fn power(self) -> f32 {
         match self {
             Self::Eye | Self::RedDot => 1.0,
+            Self::Binoculars => 10.0,
             Self::Finder => 8.0,
             Self::Plossl => 1200.0 / 32.0,
             Self::Plossl9 => 1200.0 / 9.0,
@@ -310,6 +312,7 @@ impl Optic {
         match self {
             Self::Eye => 62.0 * DEG,
             Self::RedDot => 34.0 * DEG,
+            Self::Binoculars => 6.5 * DEG,
             Self::Finder => 7.0 * DEG,
             Self::Plossl | Self::PlosslBarlow | Self::Larkspur32 | Self::Larkspur32Barlow => {
                 50.0 * DEG / self.power()
@@ -323,6 +326,7 @@ impl Optic {
     pub fn fov(self) -> f32 {
         match self {
             Self::RedDot => 34.0 * DEG,
+            Self::Binoculars => 7.8 * DEG,
             _ => 2.0 * atan2(tan(31.0 * DEG), self.power()),
         }
     }

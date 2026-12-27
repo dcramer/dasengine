@@ -42,18 +42,19 @@ Brutally honest gap inventory comparing the current live `dasengine` build (`056
   - **Gap**: Currently only **Oct 21, 2020 (Half Moon)** and **New Moon Dark Sky** exist on the `Nights` tab. Original `telescope-simulator` had 4 seasonal showcase nights (**Autumn: Moon & Planets**, **Winter: Jupiter & Orion**, **Spring: Galaxies**, **Summer: Milky Way**), **Full / Half / No Moon** selector, and **Real Tonight** (`Date.now()`).
   - **Fix**: Wire seasonal night presets + Moon phase choice (`No Moon / Half Moon / Full Moon`) + live real-world date/time option into `SkyState` and the Field Guide `Nights` tab!
 
-- [ ] **7. Interactive House & Backyard Immersion Parity (Easter Eggs & Lived-In World)**
+- [x] **7. Interactive House & Backyard Immersion Parity (DONE — Wave 12)**
   - **Gap**: Original `telescope-simulator` had interactive living details that made the house feel magical and worth exploring:
     - **Sittable Furniture & Observing Chair** (`E` to sit on the Denver observing chair on the patio, sofa, armchair, kitchen stools, or lie on the bedroom bed looking up at **glow-in-the-dark ceiling stars**!).
-    - **Drawable Curtains** in living room, bedroom, and den (blocking indoor white light spill out into the yard when closed — a real backyard astronomer trick!).
-    - **Kitchen Fridge Door** (opening spills bright cool-white fridge light into the kitchen & shows astronomy fridge notes/magnets!), **Bathroom Rubber Duck** (squeaks & squashes!), **Wandering Backyard Garden Gnome** (quietly relocates to new yard spots when you aren't looking!), and **Occasional Neighbor Motion-Sensor Floodlight** (briefly flashes on for 7 s with a click, ruining dark adaptation unless you wait it out!).
-    - **Binoculars** on the living room coffee table (pick up & look through 10×50 wide-field binoculars!).
+    - **Drawable Curtains** in living room, bedroom, and den (blocking indoor white light spill out into the yard by 85% when closed — a real backyard astronomer trick!).
+    - **Kitchen Fridge Door** (opening spills bright cool-white fridge light into the kitchen & shows handwritten astronomy fridge notes/magnets!), **Bathroom Rubber Duck** (spring-damped squash & synthesized squeak!), **Wandering Backyard Garden Gnome** (quietly relocates to new yard spots only when unseen for `>= 45 s` and `>= 3.5 m` away!), and **Occasional Neighbor Motion-Sensor Floodlight** (briefly flashes on for 7 s with a click & glare, temporarily degrading dark adaptation!).
+    - **Binoculars** on the living room coffee table (`E` to pick up / pocket, `B` to raise/lower upright `10×50` wide-field `6.5°` sky view with twin circular field stop!).
 
 - [ ] **8. Full Mechanic-Simulator Immersion Polish**
-  - **Gap**: Wave 9 added 11 individual 3D fasteners (`pier_bolt` ×4, `saddle_knob` ×2, `clutch_knob` ×2, `cw_knob`, `focuser_screw` ×2). Still missing:
+  - **Progress (Wave 12)**:
+    - **3 Physical Rear Primary Mirror Collimation Knobs (`workshop.pack::collim_knob`)** wired live on the rear cell of `Big Tub 8` (`0°, 120°, 240°`, individually raycastable & cyan-highlighted; `E` CW / `X` CCW by `1/8` turn with tactile ratchet clicks, live 3D spin/thread motion, and direct 120°-vector primary mirror collimation!).
+  - **Remaining**:
     - **Hold-to-turn tactile option + animated 3D altitude/azimuth tangent knobs** physically spinning during `VIEW_EQ_AIM`, `VIEW_EQ_TILT`, and `VIEW_EQ_POLAR`.
     - **Eyepiece diagonal (`90° star diagonal`)** as a separate physical part required on refractors/SCTs (explaining mirror-flipped vs inverted views!).
-    - **3 Physical Rear Primary Mirror Collimation Knobs & Locking Screws** on `Big Tub 8` (targetable right on the back of the Dobsonian tube instead of only `R+WASD` inside the eyepiece!).
     - **Smooth Headed Chrome Pointer-Lock & 60 FPS Pacing**: Verify headed Windows Chrome pointer-lock fallback (no `pointerlockerror` retries) and check why RTX 5090 headless Chrome paced at `55.3 FPS` vs `60.0 FPS`.
 
 ---

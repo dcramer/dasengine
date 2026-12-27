@@ -259,6 +259,27 @@ impl HouseLights {
         total
     }
 
+    /// Total local stray light polluting the observing sky, incorporating `HouseLife` window
+    /// curtains (85% attenuation for Living Room, Bedroom, and Den when drawn shut), open kitchen
+    /// fridge light, and temporary neighbor motion-sensor floodlight glare.
+    pub fn stray_lamps_with_life(self, shed_doors_closed: bool, life: &crate::house_life::HouseLife) -> f32 {
+        let mut total = 0.0;
+        for (bit, weight) in STRAY_WEIGHTS {
+            if self.mask & bit != 0 && !matches!(bit, LIGHT_LIVING | LIGHT_BED | LIGHT_DEN) {
+                total += weight;
+            }
+        }
+        total += life.attenuated_indoor_stray_lamps(
+            self.is_on(LIGHT_LIVING),
+            self.is_on(LIGHT_BED),
+            self.is_on(LIGHT_DEN),
+        );
+        if self.shed_mode == SHED_WHITE {
+            total += if shed_doors_closed { SHED_STRAY_CLOSED } else { SHED_STRAY_OPEN };
+        }
+        total + life.total_extra_stray_lamps()
+    }
+
     /// Instantaneous white-light exposure (`0.0..=1.0`) at `pos`.
     pub fn white_exposure_at(self, pos: Vec3, shed_doors_closed: bool) -> f32 {
         match zone_at(pos) {

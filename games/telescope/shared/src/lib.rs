@@ -8,6 +8,7 @@ pub mod gear;
 pub mod goto_pad;
 pub mod guide;
 pub mod handling;
+pub mod house_life;
 pub mod house_state;
 pub mod items;
 pub mod lessons;
@@ -108,6 +109,8 @@ pub const VIEW_EQ_AIM: u32 = 8;
 pub const VIEW_EQ_TILT: u32 = 9;
 /// `Aim::view` value when operating the red-backlit 4×20 GoTo hand controller LCD overlay.
 pub const VIEW_PAD: u32 = 10;
+/// `Aim::view` value when looking through the coffee-table 10×50 Porro-prism binoculars (`6.5°` upright).
+pub const VIEW_BINOS: u32 = 11;
 
 pub const STAND_EYES: f32 = 1.54;
 pub const CROUCH_EYES: f32 = 0.86;
@@ -224,11 +227,13 @@ pub enum GuideCommand {
     SlewGoto,
     ToggleFlashlight,
     ToggleCompass,
+    ToggleBinoculars,
     SetMoonless(bool),
     SetLesson(u32),
     OpenPad,
     ClosePad,
     ConfirmAlign,
+    StandUp,
     PadKey(u8),
     SetNightPreset(u8),
     SetMoonMode(u8),
@@ -253,11 +258,13 @@ impl GuideCommand {
             Self::SetMoonless(false) => 76,
             Self::SetMoonless(true) => 77,
             Self::ToggleCompass => 78,
+            Self::ToggleBinoculars => 79,
             Self::SetLesson(kind) if kind <= 2 => 80 + kind,
             Self::SetLesson(_) => 0,
             Self::OpenPad => 85,
             Self::ClosePad => 86,
             Self::ConfirmAlign => 87,
+            Self::StandUp => 88,
             Self::PadKey(key) if key <= 8 => 90 + key as u32,
             Self::PadKey(_) => 0,
             Self::WaitMinutes(mins) if mins <= 900 => 100 + mins,
@@ -295,10 +302,12 @@ impl GuideCommand {
             76 => Self::SetMoonless(false),
             77 => Self::SetMoonless(true),
             78 => Self::ToggleCompass,
+            79 => Self::ToggleBinoculars,
             80..=82 => Self::SetLesson(raw - 80),
             85 => Self::OpenPad,
             86 => Self::ClosePad,
             87 => Self::ConfirmAlign,
+            88 => Self::StandUp,
             90..=98 => Self::PadKey((raw - 90) as u8),
             100..=1000 => Self::WaitMinutes(raw - 100),
             1010..=1014 => Self::SetNightPreset((raw - 1010) as u8),
@@ -394,6 +403,7 @@ impl Aim {
                     (true, true, true) => Optic::Larkspur9Barlow,
                 }
             }
+            VIEW_BINOS => Optic::Binoculars,
             _ => Optic::Eye,
         }
     }
@@ -434,6 +444,10 @@ impl Aim {
         self.view == VIEW_PAD
     }
 
+    pub const fn is_binos(self) -> bool {
+        self.view == VIEW_BINOS
+    }
+
     pub const fn is_eq_setup(self) -> bool {
         matches!(self.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_POLAR | VIEW_EQ_AIM | VIEW_EQ_TILT)
     }
@@ -469,6 +483,18 @@ pub enum WorldTarget {
     Flashlight,
     /// Brushed-brass pocket magnetic compass resting on the shed bench (`tools::SHED_COMPASS`).
     Compass,
+    /// Drawable window curtain (`0` = living room, `1` = bedroom, `2` = den).
+    Curtain(usize),
+    /// Sittable furniture slot (`house_life::SeatId::as_u8()`, `1..=6`).
+    Seat(u8),
+    /// Kitchen refrigerator door (`house_life::FRIDGE_DOOR_HINGE`).
+    Fridge,
+    /// Bathroom squeaky rubber duck (`house_life::RUBBER_DUCK_POS`).
+    RubberDuck,
+    /// Living room coffee-table 10×50 binoculars (`house_life::BINOCULARS_TABLE_POS`).
+    Binoculars,
+    /// Physical rear primary mirror collimation knob on `Big Tub 8` (`0..3`, spaced `120°`).
+    CollimKnob(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -580,6 +606,74 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         consider(&mut best_small, along, WorldTarget::Toy(i));
     }
 
+    let life = world
+        .only::<house_life::HouseLife>()
+        .and_then(|e| world.get::<house_life::HouseLife>(e).copied())
+        .unwrap_or_default();
+
+    // Bathroom squeaky rubber duck.
+    {
+        let pos = house_life::RUBBER_DUCK_POS + Vec3::Y * 0.045;
+        if let Some(along) =
+            items::ray_obb(origin, ray, pos, Quat::NONE, Vec3::new(0.12, 0.12, 0.12), 0.04, 2.0)
+        {
+            let clear = (along - 0.08).max(0.0);
+            if clear <= 0.05 || space.ray(world, &eye, ray * clear, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::RubberDuck);
+            }
+        }
+    }
+
+    // Living room coffee-table 10×50 binoculars (pick up when on table, or put back when pocketed).
+    if !life.binoculars_state().is_raised() {
+        let pos = house_life::BINOCULARS_TABLE_POS + Vec3::Y * 0.038;
+        let turn = Quat::around(Vec3::Y, house_life::BINOCULARS_TABLE_YAW);
+        if let Some(along) = items::ray_obb(origin, ray, pos, turn, Vec3::new(0.22, 0.10, 0.20), 0.045, 2.15)
+        {
+            let clear = (along - 0.08).max(0.0);
+            if clear <= 0.05 || space.ray(world, &eye, ray * clear, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Binoculars);
+            }
+        }
+    }
+
+    // Kitchen refrigerator door (east kitchen wall).
+    {
+        let fridge_center = Vec3::new(5.55, 1.32, -13.44);
+        if origin.x < 5.75
+            && let Some(along) = items::ray_obb(
+                origin,
+                ray,
+                fridge_center,
+                Quat::NONE,
+                Vec3::new(0.32, 1.65, 0.86),
+                0.04,
+                2.25,
+            )
+        {
+            let clear = (along - 0.12).max(0.0);
+            if clear <= 0.05 || space.ray(world, &eye, ray * clear, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Fridge);
+            }
+        }
+    }
+
+    // 3 drawable linen window curtains (Living Room, Bedroom, Den).
+    for spec in &house_life::CURTAINS {
+        let room_inward = -spec.outward_normal;
+        if (origin - spec.rod_center).dot(room_inward) <= 0.0 {
+            continue;
+        }
+        let center = spec.rod_center - Vec3::Y * (spec.drop_height_m * 0.5) + room_inward * 0.03;
+        let size = Vec3::new(spec.window_width_m + 0.22, spec.drop_height_m + 0.10, 0.18);
+        if let Some(along) = items::ray_obb(origin, ray, center, Quat::NONE, size, 0.03, 2.65) {
+            let clear = (along - 0.12).max(0.0);
+            if clear <= 0.05 || space.ray(world, &eye, ray * clear, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Curtain(spec.index));
+            }
+        }
+    }
+
     let doors = world.only::<house_state::HouseDoors>().and_then(|e| world.get::<house_state::HouseDoors>(e));
     let mut best_door: Option<(f32, WorldTarget)> = None;
     for i in 0..house_state::DOOR_COUNT {
@@ -594,7 +688,60 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         }
     }
 
-    match (best_small, best_door) {
+    // 6 sittable furniture spots (lower priority than small props/switches/doors).
+    let mut best_seat: Option<(f32, WorldTarget)> = None;
+    if !life.is_seated() {
+        const SEAT_BOXES: [(house_life::SeatId, Vec3, Vec3, f32); 6] = [
+            (
+                house_life::SeatId::PatioObservingChair,
+                Vec3::new(-2.11, 0.035 + 0.46, 2.045),
+                Vec3::new(0.62, 0.85, 0.62),
+                2.20,
+            ),
+            (
+                house_life::SeatId::LivingSofa,
+                Vec3::new(-5.60, 0.36 + 0.42, -13.35),
+                Vec3::new(1.85, 0.72, 0.86),
+                2.25,
+            ),
+            (
+                house_life::SeatId::LivingArmchair,
+                Vec3::new(-7.00, 0.36 + 0.45, -11.05),
+                Vec3::new(0.84, 0.78, 0.84),
+                2.20,
+            ),
+            (
+                house_life::SeatId::KitchenStoolWest,
+                Vec3::new(3.30, 0.36 + 0.42, -13.12),
+                Vec3::new(0.46, 0.78, 0.46),
+                2.05,
+            ),
+            (
+                house_life::SeatId::KitchenStoolEast,
+                Vec3::new(4.10, 0.36 + 0.42, -13.12),
+                Vec3::new(0.46, 0.78, 0.46),
+                2.05,
+            ),
+            (
+                house_life::SeatId::BedroomBed,
+                Vec3::new(-6.60, 0.36 + 0.34, -16.00),
+                Vec3::new(1.95, 0.56, 1.55),
+                2.55,
+            ),
+        ];
+        for (seat_id, center, size, max_reach) in SEAT_BOXES {
+            if let Some(along) = items::ray_obb(origin, ray, center, Quat::NONE, size, 0.04, max_reach) {
+                let clear = (along - 0.14).max(0.0);
+                if (clear <= 0.05 || space.ray(world, &eye, ray * clear, what).is_none())
+                    && best_seat.is_none_or(|(bs, _)| along < bs)
+                {
+                    best_seat = Some((along, WorldTarget::Seat(seat_id.as_u8())));
+                }
+            }
+        }
+    }
+
+    let primary_house = match (best_small, best_door) {
         (Some((sa, st)), Some((dt, door))) => {
             if dt + 0.10 < sa {
                 Some((door, dt))
@@ -604,6 +751,18 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         }
         (Some((sa, st)), None) => Some((st, sa)),
         (None, Some((dt, door))) => Some((door, dt)),
+        (None, None) => None,
+    };
+    match (primary_house, best_seat) {
+        (Some((pt, pd)), Some((sd, st))) => {
+            if sd + 0.18 < pd {
+                Some((st, sd))
+            } else {
+                Some((pt, pd))
+            }
+        }
+        (Some(p), None) => Some(p),
+        (None, Some((sd, st))) => Some((st, sd)),
         (None, None) => None,
     }
 }
@@ -658,6 +817,32 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
             }
         }
     }
+    // Physical rear primary mirror collimation knobs on `Big Tub 8` take priority over the tube casting.
+    let collim_poses = items::collim_knob_world_poses(world);
+    if let Some((knob_idx, knob_dist)) =
+        items::raycast_collim_knobs(origin, ray, items::COLLIM_KNOB_REACH_M, &collim_poses)
+    {
+        let clear = world.derived_before::<Space>().is_none_or(|space| {
+            let probe = (knob_dist - 0.04).max(0.0);
+            probe < 1e-4
+                || space
+                    .ray(
+                        world,
+                        &eye,
+                        ray * probe,
+                        What::layers(layer::SOLID).without(items::LAYER_GEAR).but(player),
+                    )
+                    .is_none()
+        });
+        if clear && house.is_none_or(|(_, hd)| knob_dist <= hd + 0.06) {
+            return TargetInfo {
+                primary: Some(WorldTarget::CollimKnob(knob_idx)),
+                secondary: None,
+                drop: None,
+            };
+        }
+    }
+
     if let Some((fast_id, fast_dist)) =
         fasteners::raycast_fasteners(origin, ray, fasteners::FASTENER_REACH_M, &fastener_poses)
     {
@@ -815,6 +1000,7 @@ impl Game for Telescope {
         optics_sim::register(world);
         seasons::register(world);
         items::register(world);
+        house_life::register(world);
         house_state::register(world);
         tools::register(world);
         world.register::<Observing>();
@@ -845,14 +1031,40 @@ impl Game for Telescope {
             }
         }
         if aim.view == 0 {
-            let wish = Wish {
-                right: input.right,
-                ahead: input.ahead,
-                look_left: input.look_left,
-                look_up: input.look_up,
-                ..Wish::default()
-            };
-            walk(world, player, &wish, seconds);
+            let seated_pose = world
+                .only::<house_life::HouseLife>()
+                .and_then(|e| world.get::<house_life::HouseLife>(e))
+                .filter(|hl| hl.is_seated())
+                .map(|hl| hl.current_seat_pose());
+            if let Some(pose) = seated_pose {
+                if let Some(mut spot) = world.get_mut::<Spot>(player)
+                    && input.look_left.abs() > 1e-6
+                {
+                    spot.turn = (Quat::around(Vec3::Y, input.look_left) * spot.turn).normalized();
+                }
+                if let Some(mut walker) = world.get_mut::<Walker>(player) {
+                    walker.velocity = Vec3::ZERO;
+                    walker.pitch = pose.clamp_pitch(walker.pitch + input.look_up);
+                }
+                if input.right.abs() > 0.15 || input.ahead.abs() > 0.15 || aim.pressed & LEAVE != 0 {
+                    world.tell(IssuedCommand { player, command: GuideCommand::StandUp });
+                }
+            } else {
+                let wish = Wish {
+                    right: input.right,
+                    ahead: input.ahead,
+                    look_left: input.look_left,
+                    look_up: input.look_up,
+                    ..Wish::default()
+                };
+                walk(world, player, &wish, seconds);
+            }
+        } else if aim.is_binos() {
+            let step = seconds * if aim.held & FINE != 0 { 3.0 * DEG } else { 36.0 * DEG };
+            aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+            if aim.pressed & LEAVE != 0 || command == GuideCommand::ToggleBinoculars {
+                aim.view = 0;
+            }
         } else if aim.is_pad() {
             if aim.pressed & LEAVE != 0 || command == GuideCommand::ClosePad {
                 aim.flags &= !AIM_FROM_GRAB;

@@ -398,3 +398,40 @@ fn rig_optics_registers_replicates_and_is_bitwise_deterministic() {
     let decoded = read_component::<RigOptics>(&bytes).expect("RigOptics wire decode");
     assert_eq!(decoded, stored);
 }
+
+#[test]
+fn three_rear_collimation_knobs_steer_along_120_degree_vectors() {
+    use optics_sim::{COLLIM_KNOB_COUNT, COLLIM_KNOB_MAX_STEPS, COLLIM_KNOB_STEP_ARCMIN};
+
+    let mut o = RigOptics::default();
+    assert_eq!(o.collim_knob_steps_array(), [0, 0, 0]);
+    for i in 0..COLLIM_KNOB_COUNT {
+        assert_eq!(o.collim_knob_steps(i), 0);
+        assert_eq!(o.collim_knob_turns(i), 0.0);
+    }
+
+    // Knob 0 (0°): CW shifts +X by COLLIM_KNOB_STEP_ARCMIN.
+    assert!(o.turn_collim_knob(0, true));
+    assert_eq!(o.collim_knob_steps(0), 1);
+    assert!((o.collim_knob_turns(0) - 0.125).abs() < 1e-6);
+    assert!((o.collim_x_arcmin - COLLIM_KNOB_STEP_ARCMIN).abs() < 1e-4);
+    assert!(o.collim_y_arcmin.abs() < 1e-4);
+
+    // Turning Knob 1 (120°) and Knob 2 (240°) CW equally cancels tilt (piston-only motion)!
+    assert!(o.turn_collim_knob(1, true));
+    assert!(o.turn_collim_knob(2, true));
+    assert_eq!(o.collim_knob_steps_array(), [1, 1, 1]);
+    assert!(o.collim_error_arcmin() < 1e-4, "equal turns on all 3 knobs must cancel tilt");
+
+    // Reversing Knob 1 CCW restores exact opposite 120° vector.
+    assert!(o.turn_collim_knob(1, false));
+    assert_eq!(o.collim_knob_steps(1), 0);
+    assert!(o.collim_x_arcmin > 0.0 && o.collim_y_arcmin < 0.0);
+
+    // Clamps cleanly at ±COLLIM_KNOB_MAX_STEPS.
+    for _ in 0..40 {
+        o.turn_collim_knob(0, true);
+    }
+    assert_eq!(o.collim_knob_steps(0), COLLIM_KNOB_MAX_STEPS);
+    assert!(!o.turn_collim_knob(0, true));
+}

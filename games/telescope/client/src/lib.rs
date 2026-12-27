@@ -20,12 +20,13 @@ use std::collections::VecDeque;
 use std::f32::consts::TAU;
 use telescope_shared::{
     Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
-    Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_AIM,
+    Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_BINOS, VIEW_EQ_AIM,
     VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, WIDE, WorldTarget,
-    eq_sim::EqSetup,
+    eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
     goto_pad::{self, AlignmentMode, GotoPad, PadKey, PadNotice, PadScreen},
     guide,
+    house_life::{self, BinocularsState, CURTAINS, HouseLife, SeatId},
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, DOORS as HOUSE_DOORS, HouseDoors, HouseLights,
         HouseToys, LIGHT_PORCH, LIGHT_STRINGS, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES, TOY_COUNT, Zone,
@@ -92,6 +93,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "headlamp", says: "Headlamp (red / white / off)", keys: &["KeyL"] },
     Action { name: "flashlight", says: "Red LED flashlight", keys: &["KeyF"] },
     Action { name: "compass", says: "Pocket brass compass", keys: &["KeyK"] },
+    Action { name: "binoculars", says: "10×50 binoculars", keys: &["KeyB"] },
     Action { name: "laser", says: "Green laser pointer", keys: &["KeyT"] },
     Action { name: "goto", says: "GoTo slew to selected target", keys: &["KeyG"] },
     Action { name: "guide", says: "Field Guide & logbook", keys: &["Tab"] },
@@ -124,9 +126,14 @@ struct PreviousAudio {
     watch_open: bool,
     eq_level: (f32, f32),
     eq_polar: (f32, f32),
-    at_az_stop: bool,
     pad_notice: u8,
     pad_screen: u8,
+    curtain_bits: u8,
+    fridge_open_target: bool,
+    duck_squeaks: u32,
+    floodlight_trips: u32,
+    binoculars_state: u8,
+    collim_knobs: [i32; 3],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -233,6 +240,16 @@ pub struct TelescopeView {
     smooth_elapsed: Option<f64>,
     last_server_elapsed: f32,
     server_elapsed_stall_s: f32,
+    smooth_eq_az_deg: Option<f32>,
+    smooth_eq_lat_deg: Option<f32>,
+    last_rep_eq_az: f32,
+    last_rep_eq_lat: f32,
+    eq_rep_stall_s: f32,
+    eq_input_right: f32,
+    eq_input_ahead: f32,
+    eq_fine_held: bool,
+    seat_blend_smooth: f32,
+    last_seat: SeatId,
     last_target: TargetInfo,
     doors_smooth: Option<[f32; 7]>,
     previous: Option<PreviousAudio>,
@@ -284,11 +301,29 @@ impl Default for TelescopeView {
             smooth_elapsed: None,
             last_server_elapsed: 0.0,
             server_elapsed_stall_s: 0.0,
+            smooth_eq_az_deg: None,
+            smooth_eq_lat_deg: None,
+            last_rep_eq_az: 0.0,
+            last_rep_eq_lat: eq_sim::SITE_LAT_DEG,
+            eq_rep_stall_s: 0.0,
+            eq_input_right: 0.0,
+            eq_input_ahead: 0.0,
+            eq_fine_held: false,
+            seat_blend_smooth: 0.0,
+            last_seat: SeatId::None,
             last_target: TargetInfo::default(),
             doors_smooth: None,
             previous: None,
         }
     }
+}
+
+fn wrap_deg_180(deg: f32) -> f32 {
+    let mut d = (deg + 180.0).rem_euclid(360.0) - 180.0;
+    if d <= -180.0 {
+        d += 360.0;
+    }
+    d
 }
 
 impl TelescopeView {
@@ -306,6 +341,108 @@ impl TelescopeView {
 
     pub fn fasteners_pack(&self) -> Pack {
         self.gear.fasteners_pack()
+    }
+
+    pub fn workshop_pack(&self) -> Pack {
+        self.gear.workshop_pack()
+    }
+
+    pub fn yard_extras_pack(&self) -> Pack {
+        self.yard.extras_pack()
+    }
+
+    /// Projects glass-smooth 60 FPS `(azimuth_deg, latitude_deg)` for `VIEW_EQ_AIM` and `VIEW_EQ_TILT`,
+    /// shared identically by `camera(...)` and `show(...)` so swinging or pitching the EQ mount moves
+    /// smoothly every single frame with zero 20 Hz server-tick stair-stepping.
+    fn preview_smooth_eq(&self, world: &World, aim_view: u32, now: f64) -> Option<(f32, f32, f32, f32, f32)> {
+        if !matches!(aim_view, VIEW_EQ_AIM | VIEW_EQ_TILT) {
+            return None;
+        }
+        let eq = items::eq_setup(world)?;
+        let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
+        let rep_az = eq.azimuth_deg();
+        let rep_lat = eq.latitude_deg();
+        let stall_s = if self.smooth_eq_az_deg.is_none()
+            || wrap_deg_180(rep_az - self.last_rep_eq_az).abs() > 1e-4
+            || (rep_lat - self.last_rep_eq_lat).abs() > 1e-4
+        {
+            0.0
+        } else {
+            (self.eq_rep_stall_s + dt).min(0.15)
+        };
+        let az_vel = if aim_view == VIEW_EQ_AIM && self.eq_input_right.abs() > 1e-4 {
+            self.eq_input_right * if self.eq_fine_held { 6.0 } else { 32.0 }
+        } else {
+            0.0
+        };
+        let lat_vel = if aim_view == VIEW_EQ_TILT && self.eq_input_ahead.abs() > 1e-4 {
+            self.eq_input_ahead * if self.eq_fine_held { 2.0 } else { 12.0 }
+        } else {
+            0.0
+        };
+
+        let smooth_az = match self.smooth_eq_az_deg {
+            Some(prev_az) if wrap_deg_180(rep_az - prev_az).abs() <= 35.0 => {
+                if az_vel.abs() > 1e-4 {
+                    let step = az_vel * dt;
+                    let pred = wrap_deg_180(prev_az + step);
+                    let target = wrap_deg_180(rep_az + az_vel * stall_s);
+                    let err = wrap_deg_180(target - pred);
+                    let alpha = 1.0 - exp(-dt * 6.0);
+                    let max_corr = step.abs() * 0.25 + 1e-4;
+                    let corr = (err * alpha).clamp(-max_corr, max_corr);
+                    wrap_deg_180(pred + corr)
+                } else {
+                    let err = wrap_deg_180(rep_az - prev_az);
+                    if err.abs() < 0.004 {
+                        rep_az
+                    } else {
+                        wrap_deg_180(prev_az + err * (1.0 - exp(-dt * 24.0)))
+                    }
+                }
+            }
+            _ => rep_az,
+        };
+        let smooth_lat = match self.smooth_eq_lat_deg {
+            Some(prev_lat) if (rep_lat - prev_lat).abs() <= 20.0 => {
+                if lat_vel.abs() > 1e-4 {
+                    let step = lat_vel * dt;
+                    let pred = (prev_lat + step).clamp(eq_sim::LAT_MIN_DEG, eq_sim::LAT_MAX_DEG);
+                    let target =
+                        (rep_lat + lat_vel * stall_s).clamp(eq_sim::LAT_MIN_DEG, eq_sim::LAT_MAX_DEG);
+                    let err = target - pred;
+                    let alpha = 1.0 - exp(-dt * 6.0);
+                    let max_corr = step.abs() * 0.25 + 1e-4;
+                    let corr = (err * alpha).clamp(-max_corr, max_corr);
+                    (pred + corr).clamp(eq_sim::LAT_MIN_DEG, eq_sim::LAT_MAX_DEG)
+                } else {
+                    let err = rep_lat - prev_lat;
+                    if err.abs() < 0.004 {
+                        rep_lat
+                    } else {
+                        (prev_lat + err * (1.0 - exp(-dt * 24.0)))
+                            .clamp(eq_sim::LAT_MIN_DEG, eq_sim::LAT_MAX_DEG)
+                    }
+                }
+            }
+            _ => rep_lat,
+        };
+        Some((smooth_az, smooth_lat, rep_az, rep_lat, stall_s))
+    }
+
+    fn preview_seat_blend(&self, world: &World, now: f64) -> (f32, SeatId) {
+        let life =
+            world.only::<HouseLife>().and_then(|e| world.get::<HouseLife>(e).copied()).unwrap_or_default();
+        let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
+        let seat = if life.is_seated() { life.seat() } else { self.last_seat };
+        let goal = if life.is_seated() { 1.0 } else { 0.0 };
+        let step = house_life::SEAT_BLEND_SPEED * dt;
+        let next = if self.seat_blend_smooth < goal {
+            (self.seat_blend_smooth + step).min(goal)
+        } else {
+            (self.seat_blend_smooth - step).max(goal)
+        };
+        (next.clamp(0.0, 1.0), seat)
     }
 
     pub fn smooth_elapsed(&self) -> Option<f64> {
@@ -336,9 +473,10 @@ impl TelescopeView {
             0.0_f32
         } else {
             let doors = world.get_or_default::<HouseDoors>(root);
+            let house_life = world.get_or_default::<HouseLife>(root);
             let ft = world.get_or_default::<FieldTools>(root);
             let night_cfg = items::night_config(world).unwrap_or_default();
-            let lamps = lights.stray_lamps(doors.shed_closed()) + ft.headlamp_stray();
+            let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + ft.headlamp_stray();
             let observing = world.get_or_default::<Observing>(root).player != Entity::NONE;
             if night_cfg.night_preset() == NightPreset::Autumn {
                 let probe = SkyState::at_night(server_elapsed, lamps, lights.adapt, night_cfg);
@@ -540,6 +678,7 @@ fn build_prompt(
     lights: HouseLights,
     doors: &HouseDoors,
     toys: &HouseToys,
+    house_life: &HouseLife,
     tools: FieldTools,
     target: TargetInfo,
 ) -> PromptParts {
@@ -548,6 +687,84 @@ fn build_prompt(
 
     if let Some(primary) = target.primary {
         match primary {
+            WorldTarget::CollimKnob(idx) => {
+                let knob_num = usize::from(idx) + 1;
+                let deg = usize::from(idx) * 120;
+                let verb = format!("Turn mirror collimation knob #{knob_num} ({deg}°) CW");
+                let sec_verb = format!("Turn knob #{knob_num} CCW");
+                return PromptParts {
+                    flat: format!("E {verb} · X {sec_verb}"),
+                    key: "E".to_owned(),
+                    verb,
+                    sec_key: "X".to_owned(),
+                    sec_verb,
+                    ..PromptParts::default()
+                };
+            }
+            WorldTarget::Curtain(idx) => {
+                let room = CURTAINS.get(idx).map_or("window", |c| c.room);
+                let closed = house_life.is_curtain_target_closed(idx);
+                let verb = if closed {
+                    format!("Open {room} curtains")
+                } else {
+                    format!("Draw {room} curtains shut")
+                };
+                return PromptParts {
+                    flat: format!("E {verb}"),
+                    key: "E".to_owned(),
+                    verb,
+                    drop_verb: drop_tag,
+                    ..PromptParts::default()
+                };
+            }
+            WorldTarget::Seat(raw) => {
+                let seat = SeatId::from_u8(raw);
+                let verb = if seat == SeatId::BedroomBed {
+                    "Lie down on bedroom bed".to_owned()
+                } else {
+                    format!("Sit on {}", seat.label())
+                };
+                return PromptParts {
+                    flat: format!("E {verb}"),
+                    key: "E".to_owned(),
+                    verb,
+                    ..PromptParts::default()
+                };
+            }
+            WorldTarget::Fridge => {
+                let verb = if house_life.fridge_open_target {
+                    "Close fridge door".to_owned()
+                } else {
+                    "Open fridge door".to_owned()
+                };
+                return PromptParts {
+                    flat: format!("E {verb}"),
+                    key: "E".to_owned(),
+                    verb,
+                    ..PromptParts::default()
+                };
+            }
+            WorldTarget::RubberDuck => {
+                return PromptParts {
+                    flat: "E squeeze rubber duck".to_owned(),
+                    key: "E".to_owned(),
+                    verb: "Squeeze rubber duck".to_owned(),
+                    ..PromptParts::default()
+                };
+            }
+            WorldTarget::Binoculars => {
+                let (flat, verb) = if house_life.binoculars_state() == BinocularsState::OnCoffeeTable {
+                    ("E pick up 10×50 binoculars", "Pick up 10×50 binoculars")
+                } else {
+                    ("E put 10×50 binoculars back on coffee table", "Put 10×50 binoculars back")
+                };
+                return PromptParts {
+                    flat: flat.to_owned(),
+                    key: "E".to_owned(),
+                    verb: verb.to_owned(),
+                    ..PromptParts::default()
+                };
+            }
             WorldTarget::Fastener(raw) => {
                 if let Some(id) = FastenerId::from_u8(raw) {
                     let fast = items::rig_fasteners(world).unwrap_or_default();
@@ -1579,7 +1796,10 @@ impl View for TelescopeView {
         } else if controls.struck.contains("Escape") && view == VIEW_PAD {
             self.commands.push_back(GuideCommand::ClosePad);
         } else if controls.struck.contains("Escape")
-            && matches!(view, VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_EQ_POLAR | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
+            && matches!(
+                view,
+                VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_EQ_POLAR | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_BINOS
+            )
         {
             self.escape_leave = true;
         }
@@ -1751,6 +1971,25 @@ impl View for TelescopeView {
                 self.commands.push_back(GuideCommand::ToggleFlashlight);
             }
         }
+        let house_life = world
+            .only::<HouseLife>()
+            .and_then(|root| world.get::<HouseLife>(root))
+            .copied()
+            .unwrap_or_default();
+        if view == 0 && house_life.is_seated() && controls.struck.contains("Space") {
+            self.commands.push_back(GuideCommand::StandUp);
+        }
+        if controls.struck.contains("binoculars") && matches!(view, 0 | VIEW_BINOS) {
+            if house_life.binoculars_state() == BinocularsState::OnCoffeeTable {
+                self.set_toast(
+                    "Pick up the 10×50 binoculars from the living room coffee table first",
+                    3.0,
+                    "",
+                );
+            } else {
+                self.commands.push_back(GuideCommand::ToggleBinoculars);
+            }
+        }
         if controls.struck.contains("compass") && view == 0 {
             if !tools_compass_owned(&field_tools) {
                 self.set_toast("Pick up the brass compass from the shed bench first", 2.5, "");
@@ -1823,6 +2062,9 @@ impl View for TelescopeView {
             }
         }
 
+        self.eq_input_right = controls.axis("right", "left");
+        self.eq_input_ahead = controls.axis("ahead", "back");
+        self.eq_fine_held = controls.is_down("fine");
         self.zoom_held = matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
             && (controls.is_down("zoom") || controls.is_down("Mouse2"));
         let gain = if view == 0 {
@@ -1858,6 +2100,9 @@ impl View for TelescopeView {
         let key_focus = controls.axis("focus_out", "focus_in") * 0.25;
         let right = controls.axis("right", "left");
         let ahead = controls.axis("ahead", "back");
+        self.eq_input_right = right;
+        self.eq_input_ahead = ahead;
+        self.eq_fine_held = controls.is_down("fine");
         let look_left = std::mem::take(&mut self.left);
         let look_up = std::mem::take(&mut self.up);
         self.manual_slew_active =
@@ -1895,8 +2140,27 @@ impl View for TelescopeView {
         let optic = aim.optic();
         if aim.view == 0 {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
-            let spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
+            let mut spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
+            let (seat_blend, seat) = self.preview_seat_blend(world, now);
+            if seat_blend > 1e-4 && seat.is_seated() {
+                let eased = seat_blend * seat_blend * (3.0 - 2.0 * seat_blend);
+                let pose = house_life::seat_pose(seat);
+                spot.at = spot.at.narrow().blend(pose.eye_world_pos(), eased).wide();
+            }
             return Some(Camera { spot, field_of_view: self.yard_fov() });
+        }
+        if aim.view == VIEW_BINOS {
+            let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
+            let mut base_eye = eyes(&body, world.get::<Walker>(me)?, &legs);
+            let (seat_blend, seat) = self.preview_seat_blend(world, now);
+            if seat_blend > 1e-4 && seat.is_seated() {
+                let eased = seat_blend * seat_blend * (3.0 - 2.0 * seat_blend);
+                let pose = house_life::seat_pose(seat);
+                base_eye.at = base_eye.at.narrow().blend(pose.eye_world_pos(), eased).wide();
+            }
+            aim.nudge(-self.left, self.up);
+            let spot = Spot { at: base_eye.at, turn: Optic::Binoculars.turn(aim.tube()), place: body.place };
+            return Some(Camera { spot, field_of_view: Optic::Binoculars.fov() });
         }
         if aim.view == VIEW_EQ_LEVEL || aim.view == VIEW_EQ_BALANCE || aim.view == VIEW_PAD {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
@@ -1926,9 +2190,16 @@ impl View for TelescopeView {
             return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
         if aim.view == VIEW_EQ_AIM {
-            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-            let rig = items::live_eq_rig_pose(world)
-                .unwrap_or_else(|| items::eq_rig_pose(body.at.narrow(), Quat::NONE, eq, 0.0));
+            let mut eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            if let Some((smooth_az, smooth_lat, _, _, _)) = self.preview_smooth_eq(world, aim.view, now) {
+                eq.polar_az_err_deg = smooth_az;
+                eq.polar_alt_err_deg = smooth_lat - eq_sim::SITE_LAT_DEG;
+            }
+            let tripod_at = items::find_kind(world, PART_TRIPOD)
+                .and_then(|e| world.get::<Spot>(e))
+                .map_or(body.at.narrow(), |s| s.at.narrow());
+            let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+            let rig = items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m);
             let head_fwd = rig.head_turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
             let yaw = atan2(-head_fwd.x, -head_fwd.z);
             let anchor = rig.head_at + Vec3::Y * 0.22;
@@ -1941,9 +2212,16 @@ impl View for TelescopeView {
             return Some(Camera { spot, field_of_view: 54.0 * DEG });
         }
         if aim.view == VIEW_EQ_TILT {
-            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-            let rig = items::live_eq_rig_pose(world)
-                .unwrap_or_else(|| items::eq_rig_pose(body.at.narrow(), Quat::NONE, eq, 0.0));
+            let mut eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            if let Some((smooth_az, smooth_lat, _, _, _)) = self.preview_smooth_eq(world, aim.view, now) {
+                eq.polar_az_err_deg = smooth_az;
+                eq.polar_alt_err_deg = smooth_lat - eq_sim::SITE_LAT_DEG;
+            }
+            let tripod_at = items::find_kind(world, PART_TRIPOD)
+                .and_then(|e| world.get::<Spot>(e))
+                .map_or(body.at.narrow(), |s| s.at.narrow());
+            let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+            let rig = items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m);
             let side_sign =
                 if (body.at.narrow() - rig.head_at).dot(rig.head_turn.right()) >= 0.0 { 1.0 } else { -1.0 };
             let side_dir = rig.head_turn.turn(Vec3::X * side_sign).direction_or(Vec3::X);
@@ -2025,6 +2303,7 @@ impl View for TelescopeView {
         let lights = world.get_or_default::<HouseLights>(root);
         let doors = world.get_or_default::<HouseDoors>(root);
         let toys = world.get_or_default::<HouseToys>(root);
+        let house_life = world.get_or_default::<HouseLife>(root);
         let field_tools = world.get_or_default::<FieldTools>(root);
         let optics = world.get_or_default::<RigOptics>(root);
         let fast = world.get_or_default::<RigFasteners>(root);
@@ -2054,6 +2333,28 @@ impl View for TelescopeView {
         self.last_server_elapsed = server_elapsed_f32;
         self.server_elapsed_stall_s = stall_s;
 
+        if let Some((s_az, s_lat, r_az, r_lat, eq_stall)) = self.preview_smooth_eq(world, aim.view, now) {
+            self.smooth_eq_az_deg = Some(s_az);
+            self.smooth_eq_lat_deg = Some(s_lat);
+            self.last_rep_eq_az = r_az;
+            self.last_rep_eq_lat = r_lat;
+            self.eq_rep_stall_s = eq_stall;
+            self.gear.set_smooth_eq(Some((s_az, s_lat)));
+        } else {
+            self.smooth_eq_az_deg = None;
+            self.smooth_eq_lat_deg = None;
+            self.eq_rep_stall_s = 0.0;
+            self.gear.set_smooth_eq(None);
+        }
+
+        let (seat_blend, seat_id) = self.preview_seat_blend(world, now);
+        self.seat_blend_smooth = seat_blend;
+        if house_life.is_seated() {
+            self.last_seat = seat_id;
+        } else if seat_blend <= 1e-4 {
+            self.last_seat = SeatId::None;
+        }
+
         let outside_view = matches!(
             aim.view,
             0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_PAD
@@ -2082,7 +2383,8 @@ impl View for TelescopeView {
             scene.look.darkest = 0.05;
         }
 
-        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+        let lamps =
+            lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + field_tools.headlamp_stray();
         let sky = SkyState::at_night(smooth_elapsed, lamps, lights.adapt, night_cfg);
         scene.sky.turn = sky.rotation();
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
@@ -2100,6 +2402,13 @@ impl View for TelescopeView {
             _ => None,
         };
         let highlight_headlamp = matches!(target.primary, Some(WorldTarget::Headlamp));
+        let highlight_curtain = match target.primary {
+            Some(WorldTarget::Curtain(idx)) => Some(idx),
+            _ => None,
+        };
+        let highlight_fridge = matches!(target.primary, Some(WorldTarget::Fridge));
+        let highlight_duck = matches!(target.primary, Some(WorldTarget::RubberDuck));
+        let highlight_binos = matches!(target.primary, Some(WorldTarget::Binoculars));
 
         let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
         self.before = now;
@@ -2151,6 +2460,13 @@ impl View for TelescopeView {
         self.yard.set_highlight_switch(highlight_switch);
         self.yard.set_doors(eased_doors, highlight_door);
         self.yard.set_toys(toys.poses(), highlight_toy);
+        self.yard.set_house_life(
+            house_life,
+            highlight_curtain,
+            highlight_fridge,
+            highlight_duck,
+            highlight_binos,
+        );
         self.yard.draw(scene);
         self.house_props.draw(scene);
         if outside_view || aim.view == 3 {
@@ -2309,15 +2625,20 @@ impl View for TelescopeView {
         page.set("mode_eq_mark", if self.title_mode == TitleMode::Eq { "active" } else { "" });
         page.set("title_mode_desc", self.title_mode.description());
 
+        let in_binos = aim.view == VIEW_BINOS;
         page.show("dot", aim.view == 0 && !menu_open);
         page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder && !in_polar_scope);
         page.show("red_dot", optic == Optic::RedDot && !in_polar_scope);
         page.set("red_dot_alpha", format!("{:.3}", self.red_dot_brightness));
         page.set("red_dot_glow", format!("{:.1}px", 4.0 + self.red_dot_brightness * 12.0));
-        page.show("stop", !optic.is_naked_eye() || in_polar_scope);
+        page.show("stop", (!optic.is_naked_eye() && !in_binos) || in_polar_scope);
+        page.show("binos_stop", in_binos);
         page.show("bubble_level", aim.view == VIEW_EQ_LEVEL);
         page.show("polar_scope", in_polar_scope);
+        if !in_polar_scope {
+            page.set("polar_readout", "");
+        }
         if in_polar_scope {
             let diameter = 100.0 * tan(POLAR_SCOPE_FIELD / 2.0) / tan(POLAR_SCOPE_FOV / 2.0);
             page.set("diameter", format!("{diameter:.4}vh"));
@@ -2372,7 +2693,7 @@ impl View for TelescopeView {
         let eq_now = items::eq_setup(world);
         let eq_level = eq_now.map_or((0.0, 0.0), |e| (e.level_x_deg, e.level_z_deg));
         let eq_polar = eq_now.map_or((0.0, 0.0), |e| (e.polar_az_err_deg, e.polar_alt_err_deg));
-        let at_az_stop = eq_now.is_some_and(|e| e.at_az_bolt_stop() && !e.is_polar_aligned());
+        let collim_knobs = optics.collim_knob_steps_array();
         let max_vib_rad = if aim.is_larkspur() { 0.035 * DEG } else { 0.08 * DEG };
         let mut vib_excite = 0.0_f32;
 
@@ -2533,12 +2854,39 @@ impl View for TelescopeView {
                 self.audio.on_bolt_tick(page);
                 self.last_bolt_sound = now;
             }
-            if aim.view == VIEW_EQ_POLAR && at_az_stop && !prev.at_az_stop {
-                self.set_toast(
-                    "Azimuth bolt at ±14° stop — exit (Q) and aim at EQ base to Rough-Align North first!",
-                    4.5,
-                    "warn",
-                );
+            if collim_knobs != prev.collim_knobs {
+                self.audio.on_bolt_tick(page);
+            }
+            if house_life.curtain_target_bits != prev.curtain_bits {
+                self.audio.on_curtain(page);
+            }
+            if house_life.fridge_open_target != prev.fridge_open_target {
+                self.audio.on_door(page, house_life.fridge_open_target);
+                if house_life.fridge_open_target {
+                    self.set_toast(format!("Fridge note: \"{}\"", house_life.current_fridge_note()), 4.2, "");
+                }
+            }
+            if house_life.duck_squeaks != prev.duck_squeaks {
+                self.audio.on_duck_squeak(page);
+            }
+            if house_life.floodlight_trips != prev.floodlight_trips {
+                self.audio.on_switch(page, true, true);
+                self.set_toast(house_life::FLOODLIGHT_TOAST, 5.0, "warn");
+            }
+            if house_life.binoculars_state != prev.binoculars_state {
+                let prev_b = BinocularsState::from_u8(prev.binoculars_state);
+                let now_b = house_life.binoculars_state();
+                if prev_b == BinocularsState::OnCoffeeTable && now_b == BinocularsState::Pocketed {
+                    self.audio.on_lift(page, false);
+                    self.set_toast(
+                        "Picked up 10×50 binoculars — press B anytime for wide-field 6.5° view",
+                        3.8,
+                        "",
+                    );
+                } else if prev_b != BinocularsState::OnCoffeeTable && now_b == BinocularsState::OnCoffeeTable
+                {
+                    self.audio.on_fit(page, false);
+                }
             }
             let bump_err = optics.polar_bump_error_deg();
             if bump_err > prev.polar_bump_err + 0.05 {
@@ -2781,9 +3129,14 @@ impl View for TelescopeView {
             watch_open: self.watch_open,
             eq_level,
             eq_polar,
-            at_az_stop,
             pad_notice: pad.notice,
             pad_screen: pad.screen,
+            curtain_bits: house_life.curtain_target_bits,
+            fridge_open_target: house_life.fridge_open_target,
+            duck_squeaks: house_life.duck_squeaks,
+            floodlight_trips: house_life.floodlight_trips,
+            binoculars_state: house_life.binoculars_state,
+            collim_knobs,
         });
 
         // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
@@ -3407,6 +3760,9 @@ impl View for TelescopeView {
                 match optic {
                     Optic::Eye => "1× Sight along tube".to_owned(),
                     Optic::RedDot => format!("{red_dot_note}{align_center_tag}"),
+                    Optic::Binoculars => {
+                        "10×50 Binoculars · 6.5° wide-field upright · Milky Way, M31, M45 Pleiades".to_owned()
+                    }
                     Optic::Finder => format!("{finder_align_note}{align_center_tag}"),
                     Optic::Plossl => format!(
                         "32 mm (37.5×) · 1.33° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
@@ -3470,6 +3826,8 @@ impl View for TelescopeView {
                     if !aim.is_larkspur() {
                         hints.push(("R+WASD", "Collimate mirror"));
                     }
+                } else if optic == Optic::Binoculars {
+                    hints.push(("B / Q", "Lower binoculars"));
                 } else if optic == Optic::RedDot {
                     hints.push(("Scroll", "LED brightness"));
                     hints.push(("E", "Eyepiece"));
@@ -3511,6 +3869,10 @@ impl View for TelescopeView {
                 match optic {
                     Optic::Eye => {
                         "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
+                    }
+                    Optic::Binoculars => {
+                        "10×50 Binoculars · 6.5° upright · WASD/Mouse scan · Shift fine · B or Q lower"
+                            .to_owned()
                     }
                     Optic::RedDot => format!(
                         "Red-Dot 1× · upright · LED {red_dot_pct}% · Scroll brightness · WASD aim · Shift fine · R+WASD align · E eyepiece · V sight · Q exit"
@@ -3562,10 +3924,21 @@ impl View for TelescopeView {
         }
 
         self.gear.draw_items(session, now, dt, scene, target, None);
-        let parts = build_prompt(world, lights, &doors, &toys, field_tools, target);
+        let parts = build_prompt(world, lights, &doors, &toys, &house_life, field_tools, target);
         let top_prompt = walker.pitch < -0.30;
         apply_prompt(page, (!menu_open).then_some(&parts), top_prompt);
-        set_note(page, "", "");
+        let seated_note = if house_life.is_seated() {
+            let seat = house_life.seat();
+            if seat == SeatId::BedroomBed {
+                "Lying on bedroom bed · Look up for glow-in-the-dark stars · Q / Space / Move to stand"
+                    .to_owned()
+            } else {
+                format!("Seated on {} · Q / Space / Move to stand", seat.label())
+            }
+        } else {
+            String::new()
+        };
+        set_note(page, if menu_open { "" } else { &seated_note }, "");
 
         let lamp_label = match (field_tools.headlamp_owned, field_tools.headlamp_mode) {
             (true, tools::HEADLAMP_RED) => "Headlamp (red)",
@@ -3602,6 +3975,9 @@ impl View for TelescopeView {
             ];
             if compass_owned {
                 hints.insert(3, ("K", compass_label));
+            }
+            if house_life.binoculars_state().is_carried() {
+                hints.insert(3, ("B", "10×50 Binoculars"));
             }
             if optics.goto_plugged {
                 hints.push(("G", "GoTo pad"));

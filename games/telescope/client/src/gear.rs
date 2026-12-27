@@ -38,6 +38,7 @@ pub struct Gear {
     eq_parts: Pack,
     accessories: Pack,
     fasteners: Pack,
+    workshop: Pack,
     body: Pack,
     body_rig: Option<Skeleton>,
     players: BTreeMap<Entity, Player>,
@@ -62,6 +63,7 @@ pub struct Gear {
     focus_mm: f32,
     focus_set: bool,
     rack_mm: [Option<f32>; 2],
+    smooth_eq: Option<(f32, f32)>,
 }
 
 const NEUTRAL_MM: f32 = 24.;
@@ -74,6 +76,7 @@ impl Default for Gear {
             eq_parts: Pack::default(),
             accessories: Pack::default(),
             fasteners: Pack::default(),
+            workshop: Pack::default(),
             body: Pack::default(),
             body_rig: None,
             players: BTreeMap::new(),
@@ -98,6 +101,7 @@ impl Default for Gear {
             focus_mm: NEUTRAL_MM,
             focus_set: false,
             rack_mm: [None; 2],
+            smooth_eq: None,
         }
     }
 }
@@ -953,6 +957,10 @@ impl Gear {
         self.compass_auto_raise = auto_raise;
     }
 
+    pub fn set_smooth_eq(&mut self, eq: Option<(f32, f32)>) {
+        self.smooth_eq = eq;
+    }
+
     pub fn load(&mut self, models: &mut Models) {
         self.parts = models.pack("gear");
         self.parts.ask_all();
@@ -962,6 +970,8 @@ impl Gear {
         self.accessories.ask_all();
         self.fasteners = models.pack("fasteners");
         self.fasteners.ask_all();
+        self.workshop = models.pack("workshop");
+        self.workshop.ask_all();
         self.body = models.pack("body");
         self.body.ask("body");
         self.arms = models.pack("arms");
@@ -982,6 +992,10 @@ impl Gear {
 
     pub fn fasteners_pack(&self) -> Pack {
         self.fasteners.clone()
+    }
+
+    pub fn workshop_pack(&self) -> Pack {
+        self.workshop.clone()
     }
 
     fn draw_players(
@@ -1172,6 +1186,10 @@ impl Gear {
             .map(|e| session.world.get_or_default::<FieldTools>(e))
             .unwrap_or_default();
         let mut live_eq = items::eq_setup(&session.world).unwrap_or_else(eq_sim::EqSetup::on_patio);
+        if let Some((smooth_az, smooth_lat)) = self.smooth_eq {
+            live_eq.polar_az_err_deg = smooth_az;
+            live_eq.polar_alt_err_deg = smooth_lat - eq_sim::SITE_LAT_DEG;
+        }
         if let Some((grab_e, _, grab_turn)) = grab_tube
             && gear
                 .iter()
@@ -1320,6 +1338,35 @@ impl Gear {
                             true,
                             Vec3::ZERO,
                         );
+                    }
+                    // Render 3 physical rear primary mirror collimation knobs (`workshop.pack::collim_knob`)
+                    // spaced at 0°, 120°, 240° flush on the rear mirror cell plate (collar at Z = 0, head +Z).
+                    if let Some(knob_mesh) = self.workshop.mesh("collim_knob", 0.) {
+                        let interactive = !is_mine && item.state == STATE_FITTED;
+                        for k in 0..telescope_shared::optics_sim::COLLIM_KNOB_COUNT {
+                            let kp = items::collim_knob_pose_on_tube(
+                                tube_j.at,
+                                tube_j.turn,
+                                k,
+                                optics.collim_knob_turns(k),
+                            );
+                            let knob_hl =
+                                if interactive && target.primary == Some(WorldTarget::CollimKnob(k as u8)) {
+                                    CYAN
+                                } else if !interactive {
+                                    highlight
+                                } else {
+                                    Vec3::ZERO
+                                };
+                            scene.bodies.push(Body {
+                                id: named("collim_knob", k as u64),
+                                mesh: knob_mesh,
+                                at: kp.head_at - eye.at,
+                                turn: kp.turn,
+                                highlight: knob_hl,
+                                ..Body::default()
+                            });
+                        }
                     }
                     if let Some(mesh) = self.parts.mesh("dob", 0.) {
                         scene.bodies.push(Body {

@@ -7,6 +7,7 @@
 
 use crate::Aim;
 use crate::guide::{self, TARGETS, TargetKind};
+use crate::house_life::HouseLife;
 use crate::house_state::{self, HouseDoors, HouseLights, Zone};
 use crate::items::{
     self, GearItem, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_TRIPOD, STATE_FITTED,
@@ -276,7 +277,9 @@ impl LessonProgress {
             world.only::<HouseDoors>().and_then(|e| world.get::<HouseDoors>(e).copied()).unwrap_or_default();
         let field_tools =
             world.only::<FieldTools>().and_then(|e| world.get::<FieldTools>(e).copied()).unwrap_or_default();
-        let stray_lamps = lights.stray_lamps(doors.shed_closed());
+        let house_life =
+            world.only::<HouseLife>().and_then(|e| world.get::<HouseLife>(e).copied()).unwrap_or_default();
+        let stray_lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life);
 
         // Dobsonian rig state.
         let dob_base = items::find_kind(world, PART_DOB_BASE);
@@ -390,7 +393,10 @@ impl LessonProgress {
             world.only::<HouseDoors>().and_then(|e| world.get::<HouseDoors>(e).copied()).unwrap_or_default();
         let field_tools =
             world.only::<FieldTools>().and_then(|e| world.get::<FieldTools>(e).copied()).unwrap_or_default();
-        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+        let house_life =
+            world.only::<HouseLife>().and_then(|e| world.get::<HouseLife>(e).copied()).unwrap_or_default();
+        let lamps =
+            lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + field_tools.headlamp_stray();
         let night_cfg = items::night_config(world).unwrap_or_default();
         let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
         Self::from_world(world, world.get::<Aim>(player).copied(), &sky)

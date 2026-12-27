@@ -5,7 +5,7 @@ mod yard;
 
 use das_entity::{Entity, World};
 use das_math::{Quat, Vec3};
-use das_movement::{Legs, Walker};
+use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
@@ -14,14 +14,16 @@ use telescope_shared::{
     AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_CROUCHED, AIM_LARKSPUR, AIM_RED_DOT, AIM_TRACKING, Aim, CLUTCH,
     CROUCH_EYES, CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
     IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope,
-    USE, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
-    WorldTarget,
+    USE, VIEW_BINOS, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB,
+    VIEW_PAD, WorldTarget,
     eq_sim::EqSetup,
     fasteners::{FastenerId, RigFasteners},
     goto_pad::{self, GotoPad, PadAction, PadKey, PadScreen},
     guide,
+    house_life::{BinocularsState, HouseLife, HouseLifeTickInput, SeatId},
     house_state::{
-        HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
+        HouseDoors, HouseLights, HouseToys, LIGHT_BED, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX,
+        SWITCHES, Zone, zone_at,
     },
     inspect_target,
     items::{self, GearItem, ItemAction},
@@ -167,6 +169,7 @@ fn trigger_goto_slew(
     world: &mut World,
     lights: &HouseLights,
     doors: &HouseDoors,
+    house_life: &HouseLife,
     field_tools: &FieldTools,
     night_cfg: NightConfig,
     obs: &Observing,
@@ -185,7 +188,7 @@ fn trigger_goto_slew(
         return;
     };
     let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-    let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+    let lamps = lights.stray_lamps_with_life(doors.shed_closed(), house_life) + field_tools.headlamp_stray();
     let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
     let action = pad.request_goto_guide_target(idx, cur_az, cur_alt, &eq, &sky);
     apply_pad_action(world, action, obs, optics, pad, track_anchor);
@@ -449,6 +452,7 @@ fn reset_session(world: &mut World) {
         world.insert(root, lights);
         world.insert(root, doors);
         world.insert(root, HouseToys::default());
+        world.insert(root, HouseLife::default());
         world.insert(root, FieldTools::default());
         world.insert(root, Observing::default());
         world.insert(root, RigOptics::default());
@@ -512,6 +516,7 @@ impl Rules for TelescopeRules {
         world.insert(root_e, RigFasteners::default());
         world.insert(root_e, GotoPad::default());
         world.insert(root_e, NightConfig::default());
+        world.insert(root_e, HouseLife::default());
         items::spawn_gear(world, place);
         world.refresh::<Space>();
     }
@@ -534,6 +539,7 @@ impl Rules for TelescopeRules {
         let mut lights = world.get_or_default::<HouseLights>(root);
         let mut doors = world.get_or_default::<HouseDoors>(root);
         let mut toys = world.get_or_default::<HouseToys>(root);
+        let mut house_life = world.get_or_default::<HouseLife>(root);
         let mut obs = world.get_or_default::<Observing>(root);
         let mut field_tools = world.get_or_default::<FieldTools>(root);
         let mut optics = world.get_or_default::<RigOptics>(root);
@@ -595,6 +601,7 @@ impl Rules for TelescopeRules {
                         world,
                         &lights,
                         &doors,
+                        &house_life,
                         &field_tools,
                         night_cfg,
                         &obs,
@@ -633,7 +640,8 @@ impl Rules for TelescopeRules {
                                 (az, alt)
                             });
                         let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-                        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                        let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
+                            + field_tools.headlamp_stray();
                         let sky =
                             SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
                         let action = pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky);
@@ -649,7 +657,8 @@ impl Rules for TelescopeRules {
                                 (az, alt)
                             });
                         let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-                        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                        let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
+                            + field_tools.headlamp_stray();
                         let sky =
                             SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
                         let action = pad.press_key(key, cur_az, cur_alt, &eq, &sky);
@@ -661,6 +670,41 @@ impl Rules for TelescopeRules {
                 }
                 GuideCommand::ToggleCompass => {
                     field_tools.toggle_compass_held();
+                }
+                GuideCommand::ToggleBinoculars => {
+                    if house_life.binoculars_state() == BinocularsState::RaisedToEyes
+                        || world.get::<Aim>(player).is_some_and(|a| a.view == VIEW_BINOS)
+                    {
+                        house_life.lower_binoculars();
+                        if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
+                            aim_mut.view = 0;
+                        }
+                    } else if house_life.binoculars_state() == BinocularsState::Pocketed
+                        && obs.player.is_none()
+                        && world.get::<Aim>(player).is_some_and(|a| a.view == 0)
+                    {
+                        let fwd = world
+                            .get::<Spot>(player)
+                            .zip(world.get::<Walker>(player))
+                            .zip(world.get::<Legs>(player))
+                            .map_or(-Vec3::Z, |((s, w), l)| eyes(s, w, l).turn.forward());
+                        let (az, alt) = sky::angles(fwd);
+                        house_life.raise_binoculars();
+                        if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
+                            aim_mut.az = az;
+                            aim_mut.alt = alt.clamp(-4.0 * DEG, 90.0 * DEG);
+                            aim_mut.view = VIEW_BINOS;
+                        }
+                    }
+                }
+                GuideCommand::StandUp => {
+                    if house_life.is_seated() {
+                        let was_reclined = house_life.current_seat_pose().reclined;
+                        house_life.stand_up();
+                        if was_reclined && let Some(mut walker) = world.get_mut::<Walker>(player) {
+                            walker.pitch = 0.0;
+                        }
+                    }
                 }
                 GuideCommand::SetMoonless(moonless) => {
                     set_tools_moonless(&mut field_tools, moonless);
@@ -778,7 +822,8 @@ impl Rules for TelescopeRules {
         // equatorial sidereal tracking remain strictly locked together (12x walking, 6x
         // observing/working at telescope, 1x real-time during any active ISS pass).
         let was_observing = !obs.player.is_none();
-        let tick_lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+        let tick_lamps =
+            lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + field_tools.headlamp_stray();
         let sky_rate = sky_clock_rate(lights.elapsed, was_observing, tick_lamps, lights.adapt, night_cfg);
         let has_player = !obs.player.is_none() || world.view::<&Aim>().next().is_some();
         let next_elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
@@ -931,7 +976,8 @@ impl Rules for TelescopeRules {
                         } else {
                             0.0
                         };
-                        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                        let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
+                            + field_tools.headlamp_stray();
                         let sky =
                             SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
                         let _ = field_tools.check_and_log(aim.tube().forward(), defocus, &sky);
@@ -1124,6 +1170,13 @@ impl Rules for TelescopeRules {
                 }
                 continue;
             }
+            if aim.view == VIEW_BINOS {
+                let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
+                    + field_tools.headlamp_stray();
+                let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
+                let _ = field_tools.check_and_log(aim.tube().forward(), 0.0, &sky);
+                continue;
+            }
             if aim.view != 0 {
                 continue;
             }
@@ -1141,7 +1194,11 @@ impl Rules for TelescopeRules {
                 }
             } else if aim.pressed & REMOVE != 0 {
                 let target = inspect_target(world, player);
-                if let Some(WorldTarget::Fastener(raw)) = target.primary
+                if let Some(WorldTarget::CollimKnob(idx)) = target.primary
+                    && let Some(mut o) = world.get_mut::<RigOptics>(root)
+                {
+                    o.turn_collim_knob(idx as usize, false);
+                } else if let Some(WorldTarget::Fastener(raw)) = target.primary
                     && let Some(id) = FastenerId::from_u8(raw)
                     && let Some(mut f) = world.get_mut::<RigFasteners>(root)
                 {
@@ -1152,6 +1209,42 @@ impl Rules for TelescopeRules {
             } else if aim.pressed & USE != 0 {
                 let target = inspect_target(world, player);
                 match target.primary {
+                    Some(WorldTarget::CollimKnob(idx)) => {
+                        if let Some(mut o) = world.get_mut::<RigOptics>(root) {
+                            o.turn_collim_knob(idx as usize, true);
+                        }
+                    }
+                    Some(WorldTarget::Curtain(idx)) => {
+                        house_life.toggle_curtain(idx);
+                    }
+                    Some(WorldTarget::Seat(raw)) => {
+                        let seat = SeatId::from_u8(raw);
+                        if seat.is_seated() {
+                            house_life.sit(seat);
+                            let pose = seat.pose();
+                            if let Some(mut spot) = world.get_mut::<Spot>(player) {
+                                spot.turn = Quat::around(Vec3::Y, -pose.facing_yaw_rad());
+                            }
+                            if let Some(mut walker) = world.get_mut::<Walker>(player) {
+                                walker.pitch = pose.default_pitch_rad;
+                                walker.velocity = Vec3::ZERO;
+                            }
+                        }
+                    }
+                    Some(WorldTarget::Fridge) => {
+                        if house_life.fridge_open_target {
+                            house_life.toggle_fridge();
+                            house_life.cycle_fridge_note();
+                        } else {
+                            house_life.toggle_fridge();
+                        }
+                    }
+                    Some(WorldTarget::RubberDuck) => {
+                        house_life.squeeze_duck();
+                    }
+                    Some(WorldTarget::Binoculars) => {
+                        house_life.interact_binoculars_table();
+                    }
                     Some(WorldTarget::Fastener(raw)) => {
                         if let Some(id) = FastenerId::from_u8(raw)
                             && let Some(mut f) = world.get_mut::<RigFasteners>(root)
@@ -1306,9 +1399,24 @@ impl Rules for TelescopeRules {
                     Some(WorldTarget::Item(action)) => {
                         items::apply_action(world, player, action);
                     }
-                    None => {}
+                    None => {
+                        if house_life.is_seated() {
+                            let was_reclined = house_life.current_seat_pose().reclined;
+                            house_life.stand_up();
+                            if was_reclined && let Some(mut walker) = world.get_mut::<Walker>(player) {
+                                walker.pitch = 0.0;
+                            }
+                        }
+                    }
                 }
             }
+        }
+
+        // Sync binoculars state if player exited VIEW_BINOS via Q in `Telescope::act`.
+        if house_life.binoculars_state() == BinocularsState::RaisedToEyes
+            && !world.view::<&Aim>().any(|(_, a)| a.view == VIEW_BINOS)
+        {
+            house_life.lower_binoculars();
         }
 
         // Re-read optics, pad & fasteners after player interactions and keep single-source-of-truth synced.
@@ -1357,22 +1465,42 @@ impl Rules for TelescopeRules {
 
         // Advance night clock only while a player is connected, capped before
         // sunrise so idle servers never drift into washed-out daytime.
-        let player_pos = if !obs.player.is_none() {
-            world.get::<Spot>(obs.player).map(|s| s.at.narrow())
+        let primary_player = if !obs.player.is_none() {
+            Some(obs.player)
         } else {
-            let mut first: Vec<(Entity, Vec3)> =
-                world.view::<(&Spot, &Aim)>().map(|(e, (s, _))| (e, s.at.narrow())).collect();
-            first.sort_unstable_by_key(|(e, _)| *e);
-            first.first().map(|(_, p)| *p)
+            let mut first: Vec<Entity> = world.view::<&Aim>().map(|(e, _)| e).collect();
+            first.sort_unstable();
+            first.first().copied()
         };
-        if let Some(pos) = player_pos {
-            lights.elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
-            lights.tick_adaptation_with_extra(
-                pos,
-                doors.shed_closed(),
-                field_tools.headlamp_white_exposure(),
+        if let Some(p_ent) = primary_player
+            && let Some(pos) = world.get::<Spot>(p_ent).map(|s| s.at.narrow())
+        {
+            let fwd = world
+                .get::<Spot>(p_ent)
+                .zip(world.get::<Walker>(p_ent))
+                .zip(world.get::<Legs>(p_ent))
+                .map_or(-Vec3::Z, |((s, w), l)| eyes(s, w, l).turn.forward());
+            let zone = zone_at(pos);
+            let player_indoors = matches!(
+                zone,
+                Zone::Living | Zone::Kitchen | Zone::Bed | Zone::Bath | Zone::Den | Zone::Shed
+            );
+            let _ = house_life.tick(
+                HouseLifeTickInput {
+                    player_pos: pos,
+                    player_forward: fwd,
+                    player_indoors,
+                    bedroom_light_on: lights.is_on(LIGHT_BED),
+                },
                 seconds,
             );
+            lights.elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
+            let mut extra_exposure = field_tools.headlamp_white_exposure();
+            if zone == Zone::Kitchen {
+                extra_exposure = extra_exposure.max(house_life.fridge_kitchen_exposure());
+            }
+            extra_exposure = extra_exposure.max(house_life.neighbor_white_exposure(player_indoors));
+            lights.tick_adaptation_with_extra(pos, doors.shed_closed(), extra_exposure, seconds);
             let (outdoors, cap_on) = active_tube_environment(world);
             optics.tick_environment(seconds, outdoors, cap_on);
         }
@@ -1387,6 +1515,7 @@ impl Rules for TelescopeRules {
         world.insert(root, lights);
         world.insert(root, doors);
         world.insert(root, toys);
+        world.insert(root, house_life);
         world.insert(root, obs);
         world.insert(root, field_tools);
         world.insert(root, optics);

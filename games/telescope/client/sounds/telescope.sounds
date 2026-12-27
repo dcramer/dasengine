@@ -130,3 +130,10 @@ recorded thud_soft loud 0.24 speed 0.78 low 650
 recorded metal_big loud 0.11 at 0.025 speed 0.86 low 1800
 tone at 0.09 for 0.065 loud 0.11 rise 0.004 fade 40 from 1320 shape triangle
 tone at 0.20 for 0.065 loud 0.11 rise 0.004 fade 40 from 988 shape triangle
+
+sound duck_squeak vary 0.04
+tone for 0.075 loud 0.22 rise 0.006 fade 14 from 1280 to 1960 shape sine
+tone at 0.068 for 0.095 loud 0.20 rise 0.005 fade 16 from 1880 to 1120 shape sine
+
+sound curtain_slide vary 0.03
+noise for 0.32 loud 0.08 rise 0.04 fade 6 low 1800 320

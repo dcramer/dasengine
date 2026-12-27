@@ -71,10 +71,10 @@ pub const ROUGH_POLAR_ALT_ERR_DEG: f32 = 31.0 - SITE_LAT_DEG;
 /// Mechanical latitude jack-screw stops (`15°..=68°` matching `eq_gear.pack`).
 pub const LAT_MIN_DEG: f32 = 15.0;
 pub const LAT_MAX_DEG: f32 = 68.0;
-/// Stage 1 Rough North acceptance threshold (`±5°` of True North).
-pub const ROUGH_NORTH_TOLERANCE_DEG: f32 = 5.0;
-/// Stage 2 Latitude Dial acceptance threshold (`±1.5°` of Boulder's `40.015°`).
-pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.5;
+/// Stage 1 Rough North acceptance threshold (`±2.0°` of True North — guarantees Polaris inside 6° polar scope).
+pub const ROUGH_NORTH_TOLERANCE_DEG: f32 = 2.0;
+/// Stage 2 Latitude Dial acceptance threshold (`±1.0°` of Boulder's `40.015°` — guarantees Polaris inside 6° polar scope).
+pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.0;
 /// Realistic fine azimuth tangent-bolt travel limit (`±14°`) inside Stage 3 Polar Scope.
 pub const POLAR_BOLT_AZ_LIMIT_DEG: f32 = 14.0;
 /// Polar alignment threshold (`< 0.15°` keeps targets dead-center for 10+ minutes).
@@ -395,12 +395,12 @@ impl EqSetup {
         (SITE_LAT_DEG + self.polar_alt_err_deg).clamp(LAT_MIN_DEG, LAT_MAX_DEG)
     }
 
-    /// True when Stage 1 Rough North is within `±5°` of True North.
+    /// True when Stage 1 Rough North is within `±2.0°` of True North.
     pub fn is_rough_north_set(&self) -> bool {
         self.polar_az_err_deg.abs() <= ROUGH_NORTH_TOLERANCE_DEG
     }
 
-    /// True when Stage 2 Side Latitude Dial is within `±1.5°` of Boulder's `40.015°` latitude.
+    /// True when Stage 2 Side Latitude Dial is within `±1.0°` of Boulder's `40.015°` latitude.
     pub fn is_latitude_set(&self) -> bool {
         (self.latitude_deg() - SITE_LAT_DEG).abs() <= LAT_STAGE_TOLERANCE_DEG
     }

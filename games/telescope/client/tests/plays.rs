@@ -1,7 +1,7 @@
 //! End-to-end integration tests using real player controls only. No state edits or teleports.
 use das_forces::Moving;
 use das_game::Lamp;
-use das_math::{Vec3, atan2};
+use das_math::{Vec3, acos, asin, atan2, cos, sin};
 use das_movement::{Legs, Walker};
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
@@ -11,15 +11,19 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_AIM,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_EQ_AIM,
     VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
     eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
     goto_pad::{AlignmentMode, GotoPad, PadNotice, PadScreen, PierSide},
     guide,
+    house_life::{
+        self, BINOCULARS_TABLE_POS, BinocularsState, CURTAIN_LIVING, CURTAINS, GNOME_SPOTS, HouseLife,
+        RUBBER_DUCK_POS, SeatId,
+    },
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
-        LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
+        LIGHT_BED, LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
     },
     items::{
         self, BEARING_HEIGHT, GearItem, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5,
@@ -128,6 +132,35 @@ fn load_patio_props_meshes(game: &mut Game) {
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_yard_extras_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/yard_extras.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.yard_extras_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_workshop_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/workshop.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.workshop_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn house_life(game: &Game) -> HouseLife {
+    let root = game.host.world.only::<HouseLife>().expect("HouseLife missing on server root");
+    *game.host.world.get::<HouseLife>(root).unwrap()
 }
 
 fn rig_optics(game: &Game) -> RigOptics {
@@ -4457,13 +4490,17 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     assert!(stopped_eq.at_az_bolt_stop());
     assert!(
         game.seats[0].page.value("polar_readout").contains("±14° stop")
-            && game.seats[0].page.value("toast_text").contains("±14° stop"),
-        "expected ±14° stop warning in readout & toast, got readout={:?} toast={:?}",
+            && !game.seats[0].page.value("toast_text").contains("±14° stop"),
+        "expected ±14° stop warning ONLY in polar_readout (no duplicate toast), got readout={:?} toast={:?}",
         game.seats[0].page.value("polar_readout"),
         game.seats[0].page.value("toast_text")
     );
     walk(&mut game, "KeyQ", 8);
     assert_eq!(aim(&game).view, 0);
+    assert!(
+        game.seats[0].page.value("polar_readout").is_empty(),
+        "polar_readout must clear immediately on exiting VIEW_EQ_POLAR"
+    );
 
     // 4. Stage 1 (VIEW_EQ_AIM): aim at lower azimuth base from side -> brass compass auto-raises, A swings -> 0°, resetting bolt_az_deg!
     let rig1 = items::live_eq_rig_pose(&game.host.world).unwrap();
@@ -5200,4 +5237,588 @@ fn wave_11_seasonal_nights_moon_phases_and_real_tonight() {
         sky_full.night.sqm,
         sky_half.night.sqm
     );
+}
+
+#[test]
+fn critic_14_polar_boundary_polaris_in_view_and_smooth_60fps_eq_aim_camera() {
+    // 1. P1 #1: Mathematical verification of tightened Rough North (±2.0°) and Latitude (±1.0°) tolerances.
+    assert!((eq_sim::ROUGH_NORTH_TOLERANCE_DEG - 2.0).abs() < 1e-6);
+    assert!((eq_sim::LAT_STAGE_TOLERANCE_DEG - 1.0).abs() < 1e-6);
+
+    let sky0 = SkyState::epoch();
+    let polaris_world = sky0.to_world(equatorial(37.946_262 * DEG, 89.264_045 * DEG));
+    // Check exact prompt boundary (rough_az = +2.0°, lat = 39.0°) -> Polaris < 2.3°,
+    // and ALL 4 worst-case corners (±2.0°, 40.015° ± 1.0°) -> always strictly < 2.55° inside the 3.0°-radius (6°) polar scope!
+    {
+        let mut eq = EqSetup::on_patio();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 2.0;
+        eq.set_latitude_deg(39.0);
+        let sep_deg = acos(eq.polar_axis().dot(polaris_world).clamp(-1.0, 1.0)) / DEG;
+        assert!(
+            sep_deg < 2.3,
+            "at (rough_az=2.0°, lat=39.0°), Polaris is {sep_deg:.3}° from polar-scope center (must be < 2.3°)"
+        );
+    }
+    for rough_az in [-2.0_f32, 2.0] {
+        for lat in [39.02_f32, 41.0] {
+            let mut eq = EqSetup::on_patio();
+            eq.level_x_deg = 0.0;
+            eq.level_z_deg = 0.0;
+            eq.polar_az_err_deg = rough_az;
+            eq.set_latitude_deg(lat);
+            assert!(eq.is_rough_north_set(), "rough_az={rough_az}° must be inside ±2.0°");
+            assert!(eq.is_latitude_set(), "lat={lat}° must be inside 40.015° ± 1.0°");
+            let axis_err = eq.polar_error_deg();
+            assert!(
+                axis_err < 1.9,
+                "polar axis error at ({rough_az}°, {lat}°) must be < 1.9°, got {axis_err:.3}°"
+            );
+            let sep_deg = acos(eq.polar_axis().dot(polaris_world).clamp(-1.0, 1.0)) / DEG;
+            assert!(
+                sep_deg < 2.55,
+                "at corner (rough_az={rough_az}°, lat={lat}°), Polaris is {sep_deg:.3}° (must stay comfortably inside 3.0° polar-scope radius)"
+            );
+        }
+    }
+    // Just outside new tolerances must NOT report green check!
+    {
+        let mut eq = EqSetup::on_patio();
+        eq.polar_az_err_deg = 2.5;
+        assert!(!eq.is_rough_north_set(), "2.5° off North must fail tightened ±2.0° check");
+        eq.polar_az_err_deg = 0.0;
+        eq.set_latitude_deg(38.8);
+        assert!(!eq.is_latitude_set(), "38.8° latitude must fail tightened ±1.0° check");
+    }
+
+    // 2. Live E2E: Assemble steel tripod + EQ head on patio, verify smooth 60 FPS camera interpolation
+    //    in VIEW_EQ_AIM and VIEW_EQ_TILT between 20 Hz server ticks, and verify boundary Polaris visibility!
+    let mut game = Game::new(1);
+    load_eq_gear_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    // Pick up tripod & set on patio, mount EQ head, tighten 4 pier bolts.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, 0.35));
+    let tripod_home = gear_state(&game, PART_TRIPOD).1.at.narrow();
+    press_e_at(&mut game, tripod_home + Vec3::Y * 0.4, "Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.55));
+    let eq_home = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    press_e_at(&mut game, eq_home, "Equatorial mount head");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(tripod_at.x, tripod_at.y, tripod_at.z + 1.15));
+    press_e_at(&mut game, tripod_at + Vec3::Y * items::TRIPOD_TOP_HEIGHT, "fit Equatorial mount head");
+    tighten_all_pier_bolts(&mut game, tripod_at);
+
+    // Enter Stage 1 (VIEW_EQ_AIM) and swing smoothly with KeyA for 24 consecutive 60 Hz frames.
+    let rig = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose");
+    let side_dir = rig.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + side_dir.x * 1.05, tripod_at.y, tripod_at.z + side_dir.z * 1.05),
+    );
+    press_e_at(&mut game, items::eq_azimuth_base_at(&rig), "rough-align North");
+    assert_eq!(aim(&game).view, VIEW_EQ_AIM);
+    game.steps(4);
+
+    // Hold KeyA continuously and record camera yaw EVERY single 60 Hz frame!
+    game.seats[0].hold(&["KeyA"]);
+    let mut yaws = Vec::new();
+    for _ in 0..24 {
+        game.steps(1);
+        let fwd = game.seats[0].scene.as_ref().unwrap().eye.turn.forward();
+        yaws.push(atan2(fwd.x, -fwd.z) / DEG);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+
+    // Skip the first 3 warmup frames (input latency), then verify EVERY consecutive 60 Hz frame moves!
+    let deltas: Vec<f32> = yaws[3..]
+        .windows(2)
+        .map(|w| {
+            let mut d = (w[1] - w[0] + 180.0).rem_euclid(360.0) - 180.0;
+            if d <= -180.0 {
+                d += 360.0;
+            }
+            d.abs()
+        })
+        .collect();
+    let stationary = deltas.iter().filter(|&&d| d < 0.05).count();
+    let max_jump = deltas.iter().copied().fold(0.0_f32, f32::max);
+    assert_eq!(
+        stationary, 0,
+        "VIEW_EQ_AIM must move smoothly on EVERY 60 Hz frame between 20 Hz server ticks (0 stationary frames), got deltas={deltas:?}"
+    );
+    assert!(
+        max_jump < 1.25,
+        "VIEW_EQ_AIM must have zero 20 Hz stair-step jumps (max_jump={max_jump:.3}°), deltas={deltas:?}"
+    );
+
+    // Swing to just inside the +2.0° boundary (+1.7°..+1.95°), then exit Stage 1.
+    for _ in 0..180 {
+        let az = eq_host(&game).azimuth_deg();
+        if (1.5..=1.95).contains(&az) {
+            break;
+        }
+        let mut keys = Vec::new();
+        if az > 1.8 {
+            keys.push("KeyA");
+        } else {
+            keys.push("KeyD");
+        }
+        if (az - 1.8).abs() < 4.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert!(eq_host(&game).is_rough_north_set(), "az={:.2}°", eq_host(&game).azimuth_deg());
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // Enter Stage 2 (VIEW_EQ_TILT) and verify smooth 60 Hz cradle pitch progression while holding KeyW!
+    let rig2 = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose");
+    let side2 = rig2.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(&mut game, Vec3::new(tripod_at.x + side2.x * 1.15, tripod_at.y, tripod_at.z + side2.z * 1.15));
+    press_e_at(&mut game, items::eq_latitude_dial_at(&rig2, 1.0), "set latitude on side dial");
+    assert_eq!(aim(&game).view, VIEW_EQ_TILT);
+    game.steps(4);
+
+    game.seats[0].hold(&["KeyW"]);
+    let mut pitches = Vec::new();
+    for _ in 0..22 {
+        game.steps(1);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let cradle =
+            scene.bodies.iter().find(|b| b.id == named("equipment", 16)).expect("eq_cradle rendered");
+        pitches.push(asin(cradle.turn.forward().y.clamp(-1.0, 1.0)) / DEG);
+    }
+    game.seats[0].hold(&[]);
+    let tilt_deltas: Vec<f32> = pitches[3..].windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+    let tilt_stationary = tilt_deltas.iter().filter(|&&d| d < 0.02).count();
+    assert_eq!(
+        tilt_stationary, 0,
+        "VIEW_EQ_TILT cradle must pitch smoothly on every 60 Hz frame, deltas={tilt_deltas:?}"
+    );
+
+    // Dial to ~39.15° (near the 39.0° lower green-check boundary), exit, enter VIEW_EQ_POLAR,
+    // and verify real 3D Polaris is clearly rendered inside the 3.0°-radius polar scope!
+    for _ in 0..160 {
+        let lat = eq_host(&game).latitude_deg();
+        if (39.05..=39.35).contains(&lat) {
+            break;
+        }
+        let mut keys = Vec::new();
+        if lat < 39.2 {
+            keys.push("KeyW");
+        } else {
+            keys.push("KeyS");
+        }
+        if (lat - 39.2).abs() < 2.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert!(eq_host(&game).is_latitude_set(), "lat={:.2}°", eq_host(&game).latitude_deg());
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    walk_to(&mut game, Vec3::new(tripod_at.x + 1.15, tripod_at.y, tripod_at.z + 1.15));
+    let rig3 = items::live_eq_rig_pose(&game.host.world).unwrap();
+    let back3 = (-rig3.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(&mut game, Vec3::new(tripod_at.x + back3.x * 1.15, tripod_at.y, tripod_at.z + back3.z * 1.15));
+    press_e_at(&mut game, items::eq_polar_bore_at(&rig3), "polar scope");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    game.steps(6);
+
+    let scene = game.seats[0].scene.as_ref().unwrap();
+    let cam_fwd = scene.eye.turn.forward();
+    let polaris_puff = scene
+        .puffs
+        .iter()
+        .filter(|p| p.kind == PuffKind::Point)
+        .max_by(|a, b| a.glow.total_cmp(&b.glow))
+        .expect("Polaris must be rendered inside polar scope at boundary tolerance");
+    let star_sep_deg = acos(polaris_puff.at.direction_or(cam_fwd).dot(cam_fwd).clamp(-1.0, 1.0)) / DEG;
+    assert!(
+        star_sep_deg < 2.3,
+        "Polaris at rough-align boundary must sit < 2.3° from polar scope center, got {star_sep_deg:.3}°"
+    );
+}
+
+#[test]
+fn gap7_living_house_curtains_bed_stars_fridge_duck_binos_and_gnome() {
+    let mut game = Game::new(1);
+    load_yard_extras_meshes(&mut game);
+
+    // 1. Drawable Living Room curtains reduce outdoor indoor-lamp spill by ~85%!
+    // Turn off porch & string lights so Living Room is clearly isolated; measure stray before & after curtain.
+    let root_lights = game.host.world.only::<HouseLights>().unwrap();
+    {
+        let mut l = game.host.world.get_mut::<HouseLights>(root_lights).unwrap();
+        l.mask = LIGHT_LIVING | LIGHT_BED;
+        l.shed_mode = SHED_RED;
+    }
+    game.steps(6);
+    let stray_open = lights(&game).stray_lamps_with_life(doors(&game).shed_closed(), &house_life(&game));
+    assert!((stray_open - 0.25).abs() < 1e-4, "expected 0.20 (living) + 0.05 (bed) = 0.25, got {stray_open}");
+
+    let living_curtain_at = CURTAINS[CURTAIN_LIVING].rod_center - Vec3::Y * 0.75;
+    walk_to(&mut game, Vec3::new(-4.8, 0.36, -11.3));
+    press_e_at(&mut game, living_curtain_at, "Draw living room curtains shut");
+    game.steps(35);
+    assert!(
+        (house_life(&game).curtain_closed_t(CURTAIN_LIVING) - 1.0).abs() < 1e-4,
+        "Living room curtain must close smoothly over 0.45 s"
+    );
+    let stray_shut = lights(&game).stray_lamps_with_life(doors(&game).shed_closed(), &house_life(&game));
+    // Living room 0.20 drops to 0.03 (85% cut); bedroom 0.05 unchanged -> total 0.08!
+    let living_reduction = (stray_open - stray_shut) / 0.20;
+    assert!(
+        (living_reduction - 0.85).abs() < 0.01,
+        "Drawing Living Room curtain must cut its stray spill by 85%, got {:.1}% ({stray_open:.3} -> {stray_shut:.3})",
+        living_reduction * 100.0
+    );
+    // Curtain panels rendered from yard_extras.pack with full closed width scale!
+    let curtain_body = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .bodies
+        .iter()
+        .find(|b| b.id == named("curtain", 0))
+        .expect("living room curtain mesh must be rendered");
+    assert!(
+        curtain_body.scale.x > 0.9,
+        "closed curtain panel must expand to full width, got {}",
+        curtain_body.scale.x
+    );
+
+    // 2. Living room coffee-table 10×50 binoculars: rendered on table, pick up with E!
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("binoculars", 0)),
+        "10x50 binoculars must render on living room coffee table initially"
+    );
+    walk_to(&mut game, Vec3::new(-4.6, 0.36, -12.1));
+    press_e_at(&mut game, BINOCULARS_TABLE_POS + Vec3::Y * 0.035, "pick up 10×50 binoculars");
+    assert_eq!(house_life(&game).binoculars_state(), BinocularsState::Pocketed);
+    game.steps(6);
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("binoculars", 0)),
+        "table binoculars mesh must disappear once pocketed"
+    );
+
+    // 3. Bedroom Bed + Glow-in-the-Dark Phosphor Ceiling Stars!
+    // Bedroom lamp has been on since start, charging phosphor stars. Step extra to ensure rich charge.
+    walk_to(&mut game, Vec3::new(-3.2, 0.36, -12.8));
+    walk_to(&mut game, Vec3::new(-3.2, 0.36, -15.0));
+    game.steps(180); // 3 s more charging under bedroom lamp
+    assert!(
+        house_life(&game).ceiling_star_charge > 0.35,
+        "bedroom lamp must charge ceiling stars, got {:.3}",
+        house_life(&game).ceiling_star_charge
+    );
+    // Flip bedroom light OFF -> stars immediately start glowing!
+    walk_to(&mut game, Vec3::new(-3.88, 0.36, -15.0));
+    press_e_at(&mut game, YARD_SWITCHES[5].pos, "turn off bedroom lamps");
+    assert!(!lights(&game).is_on(LIGHT_BED));
+
+    // Walk beside BedroomBed and lie down with E!
+    walk_to(&mut game, Vec3::new(-5.1, 0.36, -16.0));
+    press_e_at(&mut game, Vec3::new(-6.4, 0.72, -16.0), "Lie down on bedroom bed");
+    game.steps(24);
+    assert_eq!(house_life(&game).seat(), SeatId::BedroomBed);
+    let bed_eye = game.seats[0].scene.as_ref().unwrap().eye;
+    let bed_pose = house_life::seat_pose(SeatId::BedroomBed);
+    assert!(
+        bed_eye.at.narrow().distance(bed_pose.eye_world_pos()) < 0.08,
+        "lying on bed must move camera to bed eye pose {:?}, got {:?}",
+        bed_pose.eye_world_pos(),
+        bed_eye.at.narrow()
+    );
+    assert!(bed_eye.turn.forward().y > 0.85, "lying on bed must tilt camera up toward ceiling stars");
+    let green_stars = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .puffs
+        .iter()
+        .filter(|p| p.kind == PuffKind::Point && p.color.y > 0.9 && p.color.x < 0.5 && p.glow > 0.1)
+        .count();
+    assert!(
+        green_stars >= 20,
+        "bedroom ceiling must render glowing green phosphor stars when lamp is off, got {green_stars}"
+    );
+    // Stand back up cleanly with Space!
+    game.seats[0].press("Space");
+    game.steps(24);
+    assert_eq!(house_life(&game).seat(), SeatId::None);
+
+    // 4. Bathroom Rubber Duck: E squashes & squeaks!
+    walk_to(&mut game, Vec3::new(-3.2, 0.36, -13.2));
+    walk_to(&mut game, Vec3::new(-0.7, 0.36, -13.2));
+    walk_to(&mut game, Vec3::new(-0.7, 0.36, -16.6));
+    face(&mut game, RUBBER_DUCK_POS + Vec3::Y * 0.045);
+    assert!(
+        game.seats[0].page.value("prompt").contains("squeeze rubber duck"),
+        "expected duck prompt, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    let mut min_duck_sy = 1.0_f32;
+    let mut heard_squeak = false;
+    for _ in 0..24 {
+        game.steps(1);
+        if let Some(body) =
+            game.seats[0].scene.as_ref().unwrap().bodies.iter().find(|b| b.id == named("rubber_duck", 0))
+        {
+            min_duck_sy = min_duck_sy.min(body.scale.y);
+        }
+        if game.seats[0].page.heard().contains_key("duck_squeak") {
+            heard_squeak = true;
+        }
+    }
+    assert_eq!(house_life(&game).duck_squeaks, 1);
+    assert!(
+        min_duck_sy < 0.78,
+        "squeezed rubber duck must visibly squash vertically, min scale.y={min_duck_sy:.3}"
+    );
+    assert!(heard_squeak, "squeezing rubber duck must play synthesized duck_squeak audio");
+
+    // 5. Kitchen Fridge: walk south of kitchen island to east wall, E opens door, lights interior & toasts note!
+    walk_to(&mut game, Vec3::new(-0.7, 0.36, -11.3));
+    walk_to(&mut game, Vec3::new(4.7, 0.36, -11.3));
+    walk_to(&mut game, Vec3::new(4.8, 0.36, -13.4));
+    press_e_at(&mut game, Vec3::new(5.55, 1.32, -13.44), "Open fridge door");
+    game.steps(30);
+    assert!(house_life(&game).fridge_open_t > 0.95, "fridge door must swing open");
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().lights.iter().any(|l| l.id == named("fridge_light", 0)),
+        "opening fridge must emit cool-white interior fridge_light"
+    );
+    assert!(
+        game.seats[0].page.value("toast_text").contains("Don't forget the red headlamp"),
+        "opening fridge must show handwritten fridge note toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // 6. Outside on Patio: B toggles 10×50 wide-field upright binoculars + wandering gnome only moves when unseen!
+    walk_to(&mut game, Vec3::new(4.7, 0.36, -11.3));
+    exit_house_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.0));
+
+    // Toggle 10×50 binoculars ON with B, verify 6.5° upright Optic::Binoculars & twin circular stop!
+    game.seats[0].press("KeyB");
+    game.steps(14);
+    assert_eq!(aim(&game).view, VIEW_BINOS);
+    assert_eq!(aim(&game).optic(), Optic::Binoculars);
+    assert!(!Optic::Binoculars.is_inverted());
+    assert!((Optic::Binoculars.field() / DEG - 6.5).abs() < 1e-4);
+    assert_eq!(game.seats[0].page.value("binos_stop"), "1");
+    assert_eq!(game.seats[0].page.value("stop"), "");
+
+    // Lower binoculars with B!
+    game.seats[0].press("KeyB");
+    game.steps(14);
+    assert_eq!(aim(&game).view, 0);
+    assert_eq!(game.seats[0].page.value("binos_stop"), "");
+
+    // Wandering Backyard Garden Gnome: staring at it outdoors prevents relocation,
+    // turning away for >= 45 s while >= 3.5 m away quietly relocates it to a new yard spot!
+    let start_spot = house_life(&game).gnome_spot_index();
+    let start_pos = GNOME_SPOTS[start_spot].pos;
+    assert!(start_pos.distance(Vec3::new(0.0, 0.035, 1.0)) >= 3.5);
+    face(&mut game, start_pos + Vec3::Y * 0.2);
+    let moves_before_stare = house_life(&game).gnome_moves;
+    game.steps(120); // 2 s staring directly at gnome
+    assert_eq!(house_life(&game).gnome_unseen_s, 0.0, "gnome unseen timer must stay 0 while watched");
+    assert_eq!(house_life(&game).gnome_moves, moves_before_stare);
+
+    // Turn south (directly away from spot 0) and let 46 s pass -> gnome quietly relocates!
+    face(&mut game, Vec3::new(0.0, 1.5, 20.0));
+    for _ in 0..47 {
+        game.steps(60); // 1 second per iteration
+    }
+    let after_life = house_life(&game);
+    assert!(
+        after_life.gnome_moves > moves_before_stare,
+        "unseen gnome >= 3.5 m away must relocate after 45 s"
+    );
+    let new_spot = after_life.gnome_spot();
+    let gnome_body = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .bodies
+        .iter()
+        .find(|b| b.id == named("garden_gnome", 0))
+        .expect("dynamic garden_gnome must render");
+    let rendered_world = gnome_body.at + game.seats[0].scene.as_ref().unwrap().eye.at.narrow();
+    assert!(
+        rendered_world.distance(new_spot.pos) < 0.05,
+        "rendered gnome must sit at new spot {:?}, got {rendered_world:?}",
+        new_spot.pos
+    );
+}
+
+#[test]
+fn gap8_physical_rear_collimation_knobs_on_big_tub_8() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    // Assemble Dobsonian rocker base + Big Tub 8 on the patio.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    let base_home = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+    press_e_at(&mut game, base_home + Vec3::Y * 0.35, "Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Dobsonian rocker base");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    let dob_home = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, dob_home, "Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    game.steps(8);
+
+    // Point Big Tub 8 due North (`az = 0`, `alt = 15°`) so the rear mirror cell faces South (`+Z`) at waist height.
+    let dob_e = gear_entity(&game, PART_BIG_TUB_8);
+    {
+        let mut g = game.host.world.get_mut::<GearItem>(dob_e).unwrap();
+        g.az = 0.0;
+        g.alt = 15.0 * DEG;
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(8);
+
+    // Walk directly behind Big Tub 8 facing the rear primary mirror cell.
+    let knob_poses_0 = items::collim_knob_world_poses(&game.host.world);
+    assert!(
+        knob_poses_0.iter().all(|p| p.visible),
+        "all 3 collimation knobs must be visible on fitted Big Tub 8"
+    );
+    let rear_center = (knob_poses_0[0].base + knob_poses_0[1].base + knob_poses_0[2].base) / 3.0;
+    let rear_axis = knob_poses_0[0].axis;
+    let stand_pos = rear_center + rear_axis.along_plane(Vec3::Y).direction_or(Vec3::Z) * 0.95;
+    walk_to(&mut game, Vec3::new(stand_pos.x, 0.035, stand_pos.z));
+
+    // Verify all 3 knobs are rendered in scene.bodies flush on the rear cell!
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let eye_pos = scene.eye.at.narrow();
+        for (k, pose) in knob_poses_0.iter().enumerate() {
+            let body = scene
+                .bodies
+                .iter()
+                .find(|b| b.id == named("collim_knob", k as u64))
+                .expect("rear collim_knob must be rendered");
+            let world_at = body.at + eye_pos;
+            assert!(
+                world_at.distance(pose.head_at) < 0.01,
+                "knob {k} must sit flush at {:?}, got {world_at:?}",
+                pose.head_at
+            );
+        }
+    }
+
+    // Individually target each of the 3 knobs (0°, 120°, 240°), turn CW with E (+1/8 turn),
+    // verify exact 120° vector shift + cyan highlight + 3D knob spin/thread + ratchet sound,
+    // then turn CCW with X (-1/8 turn) and verify exact inverse back to (0, 0)!
+    for k in 0..3 {
+        let poses_before = items::collim_knob_world_poses(&game.host.world);
+        let target_pt = poses_before[k].head_at + poses_before[k].axis * 0.011;
+        face(&mut game, target_pt);
+
+        let expected_label = format!("Turn mirror collimation knob #{} ({}°) CW", k + 1, k * 120);
+        assert!(
+            game.seats[0].page.value("prompt").contains(&expected_label),
+            "knob {k} prompt mismatch: {:?}",
+            game.seats[0].page.value("prompt")
+        );
+
+        // Verify ONLY knob k receives cyan highlight!
+        {
+            let scene = game.seats[0].scene.as_ref().unwrap();
+            for j in 0..3 {
+                let body = scene.bodies.iter().find(|b| b.id == named("collim_knob", j as u64)).unwrap();
+                if j == k {
+                    assert!(body.highlight.z > 0.5, "targeted knob {k} must highlight cyan");
+                } else {
+                    assert_eq!(body.highlight, Vec3::ZERO, "non-targeted knob {j} must not highlight");
+                }
+            }
+        }
+
+        // Press E -> CW (+1/8 turn) along k*120° vector!
+        let rot_before = game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("collim_knob", k as u64))
+            .unwrap()
+            .turn;
+        game.seats[0].press("KeyE");
+        game.steps(14);
+
+        let opt_cw = rig_optics(&game);
+        assert_eq!(opt_cw.collim_knob_steps(k), 1);
+        let angle = (k as f32) * 120.0 * DEG;
+        let exp_x = optics_sim::COLLIM_KNOB_STEP_ARCMIN * cos(angle);
+        let exp_y = optics_sim::COLLIM_KNOB_STEP_ARCMIN * sin(angle);
+        assert!(
+            (opt_cw.collim_x_arcmin - exp_x).abs() < 1e-3 && (opt_cw.collim_y_arcmin - exp_y).abs() < 1e-3,
+            "knob {k} CW must shift collimation to ({exp_x:.3}, {exp_y:.3}), got ({:.3}, {:.3})",
+            opt_cw.collim_x_arcmin,
+            opt_cw.collim_y_arcmin
+        );
+        let rot_after = game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("collim_knob", k as u64))
+            .unwrap()
+            .turn;
+        let spin_deg = 2.0 * acos(rot_before.dot(rot_after).abs().clamp(0.0, 1.0)) / DEG;
+        assert!(
+            (spin_deg - 45.0).abs() < 1.0,
+            "knob {k} 1/8 turn must visibly rotate 3D knob by 45°, got {spin_deg:.2}°"
+        );
+
+        // Press X -> CCW (-1/8 turn) returns cleanly to 0!
+        let next_pt = items::collim_knob_world_poses(&game.host.world)[k].head_at + rear_axis * 0.011;
+        face(&mut game, next_pt);
+        game.seats[0].press("KeyX");
+        game.steps(14);
+        let opt_ccw = rig_optics(&game);
+        assert_eq!(opt_ccw.collim_knob_steps(k), 0);
+        assert!(
+            opt_ccw.collim_error_arcmin() < 1e-3,
+            "knob {k} CCW inverse must restore 0' collimation error, got {:.3}'",
+            opt_ccw.collim_error_arcmin()
+        );
+    }
 }

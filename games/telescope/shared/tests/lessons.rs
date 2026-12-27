@@ -1,7 +1,7 @@
 //! Standalone deterministic verification suite for the live guided lesson checklists
 //! (`games/telescope/shared/src/lessons.rs`).
 
-use telescope_shared::{Aim, guide, house_state, items, sky, tools};
+use telescope_shared::{Aim, guide, house_life, house_state, items, sky, tools};
 
 #[path = "../src/lessons.rs"]
 mod lessons;

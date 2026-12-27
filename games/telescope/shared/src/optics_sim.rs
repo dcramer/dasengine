@@ -41,6 +41,13 @@ pub const COLLIM_TOLERANCE_ARCMIN: f32 = 0.8;
 pub const COLLIM_MAX_ARCMIN: f32 = 25.0;
 pub const COLLIM_COARSE_STEP_ARCMIN: f32 = 1.5;
 pub const COLLIM_FINE_STEP_ARCMIN: f32 = 0.2;
+pub const COLLIM_KNOB_COUNT: usize = 3;
+/// Primary mirror tilt step in arcminutes per 1/8 turn (`E` CW / `X` CCW) of one rear collimation knob.
+pub const COLLIM_KNOB_STEP_ARCMIN: f32 = 0.9;
+/// Neutral offset encoding 0 turns inside `u8` (`128` = 0 steps, `104..=152` = `±24` eighth-turns).
+pub const COLLIM_KNOB_ZERO: u8 = 128;
+/// Maximum ±3 full turns (`±24` eighth-turn clicks) of physical rear knob thread travel.
+pub const COLLIM_KNOB_MAX_STEPS: i32 = 24;
 const COLLIM_COMA_ARCSEC_PER_ARCMIN: f32 = 0.65;
 const COLLIM_DEFOCUS_QUAD_ARCSEC: f32 = 0.04;
 
@@ -117,8 +124,9 @@ component! {
         cap_on: bool = true,
         indoors: bool = true,
         spare: u8 = 0,
-        spare_a: u8 = 0,
-        spare_b: u16 = 0,
+        collim_knob_0: u8 = COLLIM_KNOB_ZERO,
+        collim_knob_1: u8 = COLLIM_KNOB_ZERO,
+        collim_knob_2: u8 = COLLIM_KNOB_ZERO,
     }
 }
 
@@ -391,6 +399,52 @@ impl RigOptics {
         self.collim_x_arcmin += dx * step;
         self.collim_y_arcmin += dy * step;
         clamp_disc(&mut self.collim_x_arcmin, &mut self.collim_y_arcmin, COLLIM_MAX_ARCMIN);
+    }
+
+    /// Physical 1/8-turn step count for rear `Big Tub 8` collimation knob `index` (`0..3`, spaced `120°`).
+    pub fn collim_knob_steps(&self, index: usize) -> i32 {
+        let raw = match index {
+            0 => self.collim_knob_0,
+            1 => self.collim_knob_1,
+            2 => self.collim_knob_2,
+            _ => COLLIM_KNOB_ZERO,
+        };
+        i32::from(raw) - i32::from(COLLIM_KNOB_ZERO)
+    }
+
+    /// All 3 rear collimation knob 1/8-turn step counts as an array.
+    pub fn collim_knob_steps_array(&self) -> [i32; COLLIM_KNOB_COUNT] {
+        [self.collim_knob_steps(0), self.collim_knob_steps(1), self.collim_knob_steps(2)]
+    }
+
+    /// Cumulative turns (`steps * 0.125`) of rear collimation knob `index` (`0..3`).
+    pub fn collim_knob_turns(&self, index: usize) -> f32 {
+        (self.collim_knob_steps(index) as f32) * 0.125
+    }
+
+    /// Turn one of the 3 rear `Big Tub 8` primary mirror collimation knobs (`0°`, `120°`, `240°`)
+    /// by `+1/8` turn CW (`cw = true`, `E`) or `-1/8` turn CCW (`cw = false`, `X`), updating
+    /// `(collim_x_arcmin, collim_y_arcmin)` along its exact 120° unit vector.
+    pub fn turn_collim_knob(&mut self, index: usize, cw: bool) -> bool {
+        let cur = self.collim_knob_steps(index);
+        let next = (cur + if cw { 1 } else { -1 }).clamp(-COLLIM_KNOB_MAX_STEPS, COLLIM_KNOB_MAX_STEPS);
+        if next == cur {
+            return false;
+        }
+        let encoded = (next + i32::from(COLLIM_KNOB_ZERO)) as u8;
+        match index {
+            0 => self.collim_knob_0 = encoded,
+            1 => self.collim_knob_1 = encoded,
+            2 => self.collim_knob_2 = encoded,
+            _ => return false,
+        }
+        let angle = (index as f32) * (120.0 * DEG);
+        let (s, c) = sin_cos(angle);
+        let sign = if cw { 1.0 } else { -1.0 };
+        self.collim_x_arcmin += sign * COLLIM_KNOB_STEP_ARCMIN * c;
+        self.collim_y_arcmin += sign * COLLIM_KNOB_STEP_ARCMIN * s;
+        clamp_disc(&mut self.collim_x_arcmin, &mut self.collim_y_arcmin, COLLIM_MAX_ARCMIN);
+        true
     }
 
     pub fn collim_error_arcmin(&self) -> f32 {

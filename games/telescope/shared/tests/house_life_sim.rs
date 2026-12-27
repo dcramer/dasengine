@@ -1,12 +1,9 @@
 //! Standalone deterministic verification suite for Gap #7 (`house_life.rs`).
 
-#[path = "../src/house_life.rs"]
-mod house_life;
-
 use das_entity::{Audience, Component, World, read_component, write_component};
 use das_math::{Vec3, exp};
-use house_life::{
-    BINOCULARS_10X50, BINOCULARS_SHOWCASE_TARGETS, BINOCULARS_TABLE_POS, BINOCULARS_TABLE_YAW,
+use telescope_shared::house_life::{
+    self, BINOCULARS_10X50, BINOCULARS_SHOWCASE_TARGETS, BINOCULARS_TABLE_POS, BINOCULARS_TABLE_YAW,
     BinocularsState, CEILING_STAR_DECAY_TAU_S, CURTAIN_BEDROOM, CURTAIN_CLOSED_WIDTH_SCALE, CURTAIN_COUNT,
     CURTAIN_DEN, CURTAIN_LIGHT_BLOCK_FRACTION, CURTAIN_LIVING, CURTAIN_OPEN_WIDTH_SCALE,
     CURTAIN_SLIDE_DURATION_S, CURTAINS, DUCK_ANIM_DURATION_S, DUCK_MIN_SQUASH, DUCK_PRESS_DURATION_S,

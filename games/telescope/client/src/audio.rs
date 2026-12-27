@@ -260,6 +260,16 @@ impl Soundscape {
         page.play("goto_clash", Heard::default());
     }
 
+    /// Cheerful rubber duck bath-toy squeak.
+    pub fn on_duck_squeak(&self, page: &mut Page) {
+        page.play("duck_squeak", Heard::default());
+    }
+
+    /// Soft linen curtain fabric slide across the brass rod.
+    pub fn on_curtain(&self, page: &mut Page) {
+        page.play("curtain_slide", Heard::default());
+    }
+
     pub fn on_toy(&self, page: &mut Page, index: usize) {
         let clip = match index {
             0 | 4 => "knob",
@@ -386,5 +396,11 @@ mod tests {
 
         sound.on_goto_obstructed(&mut page);
         assert!(page.heard().contains_key("goto_clash"));
+
+        sound.on_duck_squeak(&mut page);
+        assert!(page.heard().contains_key("duck_squeak"));
+
+        sound.on_curtain(&mut page);
+        assert!(page.heard().contains_key("curtain_slide"));
     }
 }

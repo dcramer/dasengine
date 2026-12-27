@@ -1,11 +1,16 @@
 //! Scanned architecture, garden fittings and the distant skyline.
 use das_client::Models;
 use das_math::{Quat, Vec3, sin};
-use das_render::{Body, Item, Pack, Puff, PuffKind, Scene, named};
+use das_render::{Body, Item, Light, Pack, Puff, PuffKind, Scene, named};
 use std::f32::consts::{PI, TAU};
 use telescope_shared::{
     gear::IMPORT,
-    house_state::LIGHT_PORCH,
+    house_life::{
+        self, BINOCULARS_TABLE_POS, BINOCULARS_TABLE_YAW, BinocularsState, CURTAINS, FRIDGE_DOOR_HINGE,
+        FRIDGE_LIGHT_POS, HouseLife, NEIGHBOR_FLOODLIGHT_POS, RUBBER_DUCK_POS,
+    },
+    house_state::{LIGHT_BED, LIGHT_PORCH},
+    sky::DEG,
     yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, SHED_SWITCH, SWITCHES, TASK, TOYS},
 };
 
@@ -79,8 +84,49 @@ fn pilot(scene: &mut Scene, at: Vec3, color: Vec3, glow: f32) {
     });
 }
 
+/// Deterministic glow-in-the-dark phosphor star stickers across the bedroom ceiling (`y = 3.065 m`),
+/// including a recognizable Big Dipper & Cassiopeia directly above the platform bed (`-7.05, -16.0`).
+const CEILING_STARS: [(f32, f32, f32); 32] = [
+    // Big Dipper asterism right above the bed
+    (-6.65, -16.35, 1.00),
+    (-6.20, -16.28, 0.92),
+    (-5.80, -16.05, 0.95),
+    (-5.45, -15.80, 0.85),
+    (-5.30, -15.32, 0.90),
+    (-4.72, -15.42, 0.96),
+    (-4.82, -15.92, 1.05),
+    // Cassiopeia W-shape to the north-west
+    (-7.15, -16.90, 0.90),
+    (-6.70, -17.12, 0.85),
+    (-6.25, -16.95, 0.95),
+    (-5.85, -17.18, 0.88),
+    (-5.40, -16.88, 0.92),
+    // Surrounding glowing constellation field across the bedroom ceiling
+    (-7.25, -15.55, 0.72),
+    (-7.10, -14.85, 0.80),
+    (-6.50, -14.68, 0.68),
+    (-6.05, -15.10, 0.76),
+    (-5.70, -14.65, 0.70),
+    (-5.10, -14.75, 0.84),
+    (-4.45, -14.85, 0.74),
+    (-4.15, -15.45, 0.82),
+    (-4.20, -16.25, 0.78),
+    (-4.55, -16.75, 0.72),
+    (-4.95, -17.25, 0.68),
+    (-3.85, -16.85, 0.75),
+    (-3.45, -16.20, 0.88),
+    (-3.30, -15.35, 0.70),
+    (-3.65, -14.75, 0.78),
+    (-6.90, -15.98, 0.66),
+    (-6.40, -15.62, 0.64),
+    (-5.95, -16.58, 0.68),
+    (-5.15, -16.45, 0.72),
+    (-3.95, -15.95, 0.65),
+];
+
 pub struct Yard {
     pack: Pack,
+    extras: Pack,
     mode: u32,
     minutes: u32,
     headlamp_on_hook: bool,
@@ -92,6 +138,11 @@ pub struct Yard {
     highlight_door: Option<usize>,
     toys: [f32; 7],
     highlight_toy: Option<usize>,
+    house_life: HouseLife,
+    highlight_curtain: Option<usize>,
+    highlight_fridge: bool,
+    highlight_duck: bool,
+    highlight_binos: bool,
 }
 
 impl Default for Yard {
@@ -100,6 +151,7 @@ impl Default for Yard {
         // on the way up at 11:48:49 UTC. Round up to the next minute.
         Self {
             pack: Pack::default(),
+            extras: Pack::default(),
             mode: 2,
             minutes: 9 * 60 + 34,
             headlamp_on_hook: true,
@@ -111,6 +163,11 @@ impl Default for Yard {
             highlight_door: None,
             toys: [0.; 7],
             highlight_toy: None,
+            house_life: HouseLife::default(),
+            highlight_curtain: None,
+            highlight_fridge: false,
+            highlight_duck: false,
+            highlight_binos: false,
         }
     }
 }
@@ -119,6 +176,27 @@ impl Yard {
     pub fn load(&mut self, models: &mut Models) {
         self.pack = models.pack("yard");
         self.pack.ask_all();
+        self.extras = models.pack("yard_extras");
+        self.extras.ask_all();
+    }
+
+    pub fn extras_pack(&self) -> Pack {
+        self.extras.clone()
+    }
+
+    pub fn set_house_life(
+        &mut self,
+        life: HouseLife,
+        highlight_curtain: Option<usize>,
+        highlight_fridge: bool,
+        highlight_duck: bool,
+        highlight_binos: bool,
+    ) {
+        self.house_life = life;
+        self.highlight_curtain = highlight_curtain;
+        self.highlight_fridge = highlight_fridge;
+        self.highlight_duck = highlight_duck;
+        self.highlight_binos = highlight_binos;
     }
 
     /// Mirror the server switch. 0 is off, 1 red, 2 white.
@@ -184,8 +262,12 @@ impl Yard {
                 lamp.size = 0.44;
             }
         }
+        let dynamic_gnome_mesh = self.extras.mesh("garden_gnome", 0.);
         for (i, name) in BATCHES.into_iter().enumerate() {
             if name == "headlamp" && !self.headlamp_on_hook {
+                continue;
+            }
+            if name == "gnome" && dynamic_gnome_mesh.is_some() {
                 continue;
             }
             // These meshes span the yard. Use the best available level even
@@ -363,6 +445,164 @@ impl Yard {
                     ..Body::default()
                 });
             }
+        }
+
+        // Gap #7 Living House & Backyard Immersion (`yard_extras.pack` + dynamic house life):
+        // 1. Three pairs of drawable linen window curtains (`curtain_panel`).
+        if let Some(mesh) = self.extras.mesh("curtain_panel", 0.) {
+            for spec in &CURTAINS {
+                let closed_t = self.house_life.curtain_closed_t(spec.index);
+                let half_w = spec.window_width_m * 0.5 + 0.04;
+                let width_scale = house_life::curtain_panel_width_scale(closed_t);
+                let sx = half_w * width_scale;
+                let sy = spec.drop_height_m / 1.50;
+                let room_inward = -spec.outward_normal;
+                let turn = if spec.outward_normal.z > 0.0 { IMPORT } else { Quat::NONE };
+                let hl = rim(self.highlight_curtain == Some(spec.index));
+                for (side_idx, sign) in [-1.0_f32, 1.0_f32].into_iter().enumerate() {
+                    let x_off = sign * (half_w - 0.5 * sx);
+                    let at = spec.rod_center + Vec3::X * x_off + room_inward * 0.025 - eye;
+                    scene.bodies.push(Body {
+                        id: named("curtain", (spec.index * 2 + side_idx) as u64),
+                        mesh,
+                        at,
+                        turn,
+                        scale: Vec3::new(sx, sy, 1.0),
+                        highlight: hl,
+                        ..Body::default()
+                    });
+                }
+            }
+        }
+
+        // 2. Wandering backyard garden gnome (`garden_gnome`) at `GNOME_SPOTS[house_life.gnome_spot]`.
+        if let Some(mesh) = dynamic_gnome_mesh {
+            let spot = self.house_life.gnome_spot();
+            scene.bodies.push(Body {
+                id: named("garden_gnome", 0),
+                mesh,
+                at: spot.pos - eye,
+                turn: Quat::around(Vec3::Y, spot.yaw_rad) * IMPORT,
+                ..Body::default()
+            });
+        }
+
+        // 3. Bathroom squeaky rubber duck (`rubber_duck`) with spring-damped squash & stretch.
+        if let Some(mesh) = self.extras.mesh("rubber_duck", 0.) {
+            scene.bodies.push(Body {
+                id: named("rubber_duck", 0),
+                mesh,
+                at: RUBBER_DUCK_POS - eye,
+                turn: Quat::around(Vec3::Y, -2.2) * IMPORT,
+                scale: self.house_life.duck_squash_vec3(),
+                highlight: if self.highlight_duck { TOY_RIM } else { Vec3::ZERO },
+                ..Body::default()
+            });
+        }
+
+        // 4. Living room coffee-table 10×50 binoculars (`binoculars`, hidden once carried).
+        if self.house_life.binoculars_state() == BinocularsState::OnCoffeeTable
+            && let Some(mesh) = self.extras.mesh("binoculars", 0.)
+        {
+            scene.bodies.push(Body {
+                id: named("binoculars", 0),
+                mesh,
+                at: BINOCULARS_TABLE_POS + Vec3::Y * 0.002 - eye,
+                turn: Quat::around(Vec3::Y, BINOCULARS_TABLE_YAW) * IMPORT,
+                highlight: if self.highlight_binos { SWITCH_RIM } else { Vec3::ZERO },
+                ..Body::default()
+            });
+        }
+
+        // 5. Kitchen refrigerator door swing + cool-white interior point light when open.
+        let fridge_light = self.house_life.fridge_light_intensity();
+        if self.house_life.fridge_open_t > 0.005 || self.highlight_fridge {
+            let swing = Quat::around(Vec3::Y, -self.house_life.fridge_angle_rad());
+            let leaf_center = FRIDGE_DOOR_HINGE + swing.turn(Vec3::new(-0.025, 0.0, 0.42));
+            scene.items.push(Item {
+                id: named("fridge_door", 0),
+                at: leaf_center - eye,
+                turn: swing,
+                size: Vec3::new(0.05, 1.58, 0.84),
+                rounding: 0.012,
+                color: Vec3::new(0.76, 0.80, 0.84),
+                metal: 0.72,
+                roughness: 0.28,
+                highlight: rim(self.highlight_fridge),
+                ..Item::default()
+            });
+        }
+        if fridge_light > 0.01 {
+            scene.lights.push(Light {
+                id: named("fridge_light", 0),
+                at: FRIDGE_LIGHT_POS - eye,
+                color: Vec3::new(0.84, 0.94, 1.0),
+                strength: 2.2 * fridge_light,
+                reach: 4.2,
+                size: 0.22,
+                even: 0.65,
+                ..Light::default()
+            });
+            scene.puffs.push(Puff {
+                kind: PuffKind::Point,
+                at: FRIDGE_LIGHT_POS - Vec3::X * 0.16 - eye,
+                size: 0.24,
+                color: Vec3::new(0.86, 0.95, 1.0),
+                alpha: 0.35 * fridge_light,
+                glow: 1.35 * fridge_light,
+                soft: 0.06,
+                ..Puff::default()
+            });
+        }
+
+        // 6. Bedroom glow-in-the-dark phosphor ceiling stars (glow soft green when bedroom light is off).
+        let star_glow = house_life::ceiling_star_visibility(
+            self.house_life.ceiling_star_charge,
+            self.lights & LIGHT_BED != 0,
+        );
+        if star_glow > 0.005 {
+            for (x, z, weight) in CEILING_STARS {
+                scene.puffs.push(Puff {
+                    kind: PuffKind::Point,
+                    at: Vec3::new(x, 3.065, z) - eye,
+                    size: 0.018 + 0.014 * weight,
+                    color: Vec3::new(0.42, 1.0, 0.56),
+                    alpha: (0.28 + 0.72 * star_glow).clamp(0.0, 1.0),
+                    glow: (1.9 * star_glow * weight).max(0.02),
+                    soft: 0.008,
+                    ..Puff::default()
+                });
+            }
+        }
+
+        // 7. Neighbor 7 s motion-sensor security floodlight glare.
+        let flood = self.house_life.floodlight_intensity.clamp(0.0, 1.0);
+        if flood > 0.005 {
+            let flood_dir = (Vec3::new(0.0, 0.5, -1.0) - NEIGHBOR_FLOODLIGHT_POS).direction_or(-Vec3::X);
+            scene.lights.push(Light {
+                id: named("neighbor_floodlight", 0),
+                at: NEIGHBOR_FLOODLIGHT_POS - eye,
+                color: Vec3::new(1.0, 0.94, 0.80),
+                strength: 28.0 * flood,
+                reach: 30.0,
+                way: flood_dir,
+                cone: 68.0 * DEG,
+                shadows: false,
+                air: 0.0,
+                lens: 0.45,
+                size: 0.25,
+                even: 0.4,
+            });
+            scene.puffs.push(Puff {
+                kind: PuffKind::Point,
+                at: NEIGHBOR_FLOODLIGHT_POS - eye,
+                size: 0.28,
+                color: Vec3::new(1.0, 0.95, 0.82),
+                alpha: 0.85 * flood,
+                glow: 4.5 * flood,
+                soft: 0.08,
+                ..Puff::default()
+            });
         }
     }
 }

@@ -897,6 +897,92 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
     poses
 }
 
+/// Radius of the 3-knob primary mirror collimation bolt circle on the rear cell of `Big Tub 8`.
+pub const COLLIM_KNOB_RADIUS_M: f32 = 0.085;
+/// Rear primary mirror cell face axial Z coordinate in `Big Tub 8`'s optical centerline frame.
+pub const COLLIM_KNOB_REAR_Z_M: f32 = 0.5893;
+/// Maximum interactive raycast reach for the 3 rear `Big Tub 8` collimation knobs.
+pub const COLLIM_KNOB_REACH_M: f32 = 1.95;
+/// Axial thread travel in metres per full knob revolution (`+turns` CW threads inward `-Z`).
+pub const COLLIM_KNOB_THREAD_M_PER_TURN: f32 = 0.002;
+
+/// World-space placement and orientation of one rear `Big Tub 8` primary mirror collimation knob.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CollimKnobPose {
+    pub index: u8,
+    pub base: Vec3,
+    pub head_at: Vec3,
+    pub axis: Vec3,
+    pub turn: Quat,
+    pub visible: bool,
+}
+
+/// Local `(x, y, z)` collar position of collimation knob `index` (`0..3`, spaced `0°, 120°, 240°`)
+/// in `Big Tub 8`'s optical centerline frame (`-Z` front aperture, `+Z` rear primary mirror cell).
+pub fn collim_knob_local_pos(index: usize, turns: f32) -> Vec3 {
+    let angle = (index as f32) * (120.0 * DEG);
+    let (s, c) = sin_cos(angle);
+    let thread_out = (-turns * COLLIM_KNOB_THREAD_M_PER_TURN).clamp(-0.004, 0.006);
+    Vec3::new(COLLIM_KNOB_RADIUS_M * c, COLLIM_KNOB_RADIUS_M * s, COLLIM_KNOB_REAR_Z_M + thread_out)
+}
+
+/// Compute world-space `CollimKnobPose` for knob `index` (`0..3`) on a `Big Tub 8` at `(tube_at, tube_turn)`.
+pub fn collim_knob_pose_on_tube(tube_at: Vec3, tube_turn: Quat, index: usize, turns: f32) -> CollimKnobPose {
+    let base = tube_at + tube_turn.turn(collim_knob_local_pos(index, 0.0));
+    let head_at = tube_at + tube_turn.turn(collim_knob_local_pos(index, turns));
+    let axis = tube_turn.turn(Vec3::Z).direction_or(Vec3::Z);
+    let turn = (tube_turn * Quat::around(Vec3::Z, turns * TAU)).normalized();
+    CollimKnobPose { index: index as u8, base, head_at, axis, turn, visible: true }
+}
+
+/// World poses of all 3 rear `Big Tub 8` primary mirror collimation knobs (`visible` only when fitted).
+pub fn collim_knob_world_poses(world: &World) -> [CollimKnobPose; optics_sim::COLLIM_KNOB_COUNT] {
+    let mut poses = [CollimKnobPose::default(); optics_sim::COLLIM_KNOB_COUNT];
+    for (i, pose) in poses.iter_mut().enumerate() {
+        pose.index = i as u8;
+    }
+    let Some(dob_e) = find_kind(world, PART_BIG_TUB_8) else { return poses };
+    let Some(dob_item) = world.get::<GearItem>(dob_e) else { return poses };
+    if dob_item.state != STATE_FITTED {
+        return poses;
+    }
+    let Some(dob_spot) = world.get::<Spot>(dob_e) else { return poses };
+    let tube_at = dob_spot.at.narrow();
+    let tube_turn = dob_spot.turn;
+    let optics = rig_optics(world).unwrap_or_default();
+    for (i, pose) in poses.iter_mut().enumerate() {
+        *pose = collim_knob_pose_on_tube(tube_at, tube_turn, i, optics.collim_knob_turns(i));
+    }
+    poses
+}
+
+/// Raycast the 3 rear `Big Tub 8` collimation knobs individually, returning `(knob_index, distance)`.
+pub fn raycast_collim_knobs(
+    origin: Vec3,
+    dir: Vec3,
+    max_dist: f32,
+    poses: &[CollimKnobPose; optics_sim::COLLIM_KNOB_COUNT],
+) -> Option<(u8, f32)> {
+    let mut best: Option<(u8, f32)> = None;
+    for pose in poses {
+        if !pose.visible {
+            continue;
+        }
+        // Only selectable from behind the primary mirror cell (not through the solid front tube).
+        if (origin - pose.base).dot(pose.axis) < -0.04 {
+            continue;
+        }
+        let center = pose.head_at + pose.axis * 0.011;
+        if let Some(dist) =
+            ray_obb(origin, dir, center, pose.turn, Vec3::new(0.030, 0.030, 0.034), 0.014, max_dist)
+            && best.is_none_or(|(_, bd)| dist < bd)
+        {
+            best = Some((pose.index, dist));
+        }
+    }
+    best
+}
+
 /// Total optical tube assembly mass in kg (bare tube + any fitted eyepieces, Barlow, finder, mask).
 pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
     let base = world.get::<GearItem>(tube).map_or(eq_sim::LARKSPUR_MASS_KG, |g| spec(g.kind).mass_kg);

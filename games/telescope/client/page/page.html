@@ -38,6 +38,11 @@
 
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
   .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh #000c }
+  /* Twin overlapping circular Porro-prism 10x50 binocular field stop */
+  #binos-stop {
+    position:fixed; inset:0; pointer-events:none; z-index:8; overflow:hidden
+  }
+  #binos-stop svg { width:100vw; height:100vh; display:block }
   /* Calibrated 8x50 finder reticle with Telrad concentric rings and open 0.5° centre. */
   .reticle {
     position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -795,6 +800,21 @@
     </svg>
     <div class="eq-badge" data-text="polar_readout"></div>
   </div>
+</div>
+
+<div id="binos-stop" data-show="binos_stop" aria-hidden="true">
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <mask id="binos-mask">
+        <rect x="0" y="0" width="1600" height="900" fill="white"/>
+        <circle cx="595" cy="450" r="368" fill="black"/>
+        <circle cx="1005" cy="450" r="368" fill="black"/>
+      </mask>
+    </defs>
+    <rect x="0" y="0" width="1600" height="900" fill="#030304" mask="url(#binos-mask)"/>
+    <circle cx="595" cy="450" r="368" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="10"/>
+    <circle cx="1005" cy="450" r="368" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="10"/>
+  </svg>
 </div>
 
 <div id="red-dot-sight" data-show="red_dot" data-style="--rd-alpha:red_dot_alpha;--rd-glow:red_dot_glow">
