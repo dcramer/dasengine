@@ -56,6 +56,18 @@ Every wave is built by parallel Astra (`gpt-6.3-astra`) subthreads, independentl
 - [x] **7D — Bespoke Machined Field Accessories (`accessories.pack`, 0 overlaps)**: Red-Dot finder, Moon ND25 filter, UHC Nebula filter, GoTo hand controller, and handheld Red LED flashlight (`F`)
 - [x] **7E & 7F — Mirror Character Polish, Raised 3D Watch Arm (`V`) & Critic #7 Fixes**: crisp mirror hands & synced carry pose, firm Tripod/EQ carry grips, `Gear::set_watch_raised` lifting the left wristwatch arm on `V`, `Restart World` packed wire fix, non-overlapping `#top-hud` vertical stack, high-contrast red notebook, sticky `Keys` footer
 
-## Wave 8 — Future Expansion (Full 33-Model Catalogue, Infrared/Astrophotography, Quests & Observatory Access)
+## Wave 8 — Deep Realism, Human Scale, Articulated EQ & Physical Gear (Done on `main` @ `129beb9d1`)
+- [x] **Optical signatures** (`catalogue.rs`): 4-vane Newtonian spider diffraction spikes (Big Tub 8 only), f/7.5 achromat violet secondary fringe (Larkspur 80 only), low-altitude atmospheric dispersion, M45 Pleiades dark-sky Merope/Maia sapphire reflection nebulosity & striated dust lanes, open-center Telrad `0.5°/2°/4°` finder reticle
+- [x] **Bespoke patio observing kit** (`patio_props.pack`, Blender 5.2.6, 0 overlaps): Denver wooden observing chair, folding camp chart table (open Pocket Sky Atlas, stainless thermos & lid, glowing red chart lamp, aluminum eyepiece case), cedar deck planters, `6°C / 68% RH` weather post, porch moths & dusk fireflies
+- [x] **Door-coupled spatial acoustics & rich observing logbook** (`audio.rs`, `logbook.rs`): back/shed door ambience muffling, spatialized GoTo stepper-motor hum, screw/bolt/filter/watch/clash micro-sounds, structured per-target `ObservingLog`, physical `28 mm` focuser drawtube travel, auto-fading micro-vernier focus strip, dark-room switch pilots
+- [x] **Human scale (`1.54 m` eyes / `66°` FOV), 100% physical shed accessories (read-only Field Guide), articulated 3-part EQ mount sag (`eq_head` + `eq_ra` + `eq_saddle`) & 6× Earth rotation / rock-steady EQ tracking**
+
+## Wave 9 — Vivid Magnified Sky & Mechanic-Simulator Individual Fasteners (In Progress)
+- [x] **9A — Vivid logarithmic star size hierarchy, genuinely resolved calm-seeing Airy rings, M42 Trapezium quartet, Saturn's 4 moons (`Titan`, `Rhea`, `Dione`, `Tethys`), Galilean spectral colors & M57 central star** (`catalogue.rs`)
+- [x] **9B & 9C — Individual machined 3D fasteners (`fasteners.pack`) & targeting/spin physics (`fasteners.rs`)**: 4 EQ pier bolts, 2 gold Vixen saddle knobs, RA/DEC clutch levers, CW shaft lock knob, brass focuser screws
+- [ ] **9D — Live fastener integration, glass-smooth sub-frame sky/tracking interpolation & universal Right-Click inspect zoom (`22°`)**
+
+## Wave 10+ — Future Expansion (Workbench Repair & Collimation, 33-Model Catalogue, Astrophotography, Quests & Observatory)
+- [ ] **Workbench Telescope Repair, Disassembly & Laser Collimation**: place tubes/mounts on the shed workbench, unscrew primary/secondary mirror cells bolt-by-bolt, clean/replace optics, insert a physical **1.25″ Laser Collimator** into the focuser and align primary & secondary mirrors live on the bench, service focusers & EQ worm gears
 - [ ] Remaining telescopes/mounts from the 33-model library, **infrared / narrowband / cooled CMOS astrophotography cameras**, adaptive-optics/futuristic rigs
 - [ ] Starter scope → astronomy club quests → daytime jobs / gear shop economy → dark-sky sites & **domed observatory access**
