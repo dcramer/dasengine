@@ -1,6 +1,6 @@
 //! J2000 catalogue. Only the camera and the visible stars move each frame.
 use das_client::Models;
-use das_math::{Quat, Vec3, acos, cos, exp, ln, powf, sin, sin_cos, tan};
+use das_math::{Quat, Vec3, acos, cos, exp, powf, sin, sin_cos, tan};
 use das_render::{Body, Eye, Item, Pack, Puff, PuffKind, Scene, named};
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
@@ -71,6 +71,7 @@ struct Star {
     eq: Vec3,
     magnitude: f32,
     bv: f32,
+    tight: bool, // Component of a pair closer than 6″.
 }
 
 #[derive(Default)]
@@ -120,7 +121,7 @@ impl Cell {
             p[j] = coordinate(j, bits);
             p[k] = sign * (1. - p[i] * p[i] - p[j] * p[j]).sqrt();
             let bv = ((bits >> 24) & 7) as f32 * (3. / 7.) - 0.5;
-            Some(Star { eq: Vec3::new(p[0], p[1], p[2]), magnitude, bv })
+            Some(Star { eq: Vec3::new(p[0], p[1], p[2]), magnitude, bv, tight: false })
         })
     }
 }
@@ -167,31 +168,31 @@ impl GaiaField {
             let y = f32::from(i16::from_le_bytes([c, d])) * 1e-6;
             let eq = self.centre * (1. - x * x - y * y).sqrt() + self.east * x + self.north * y;
             let bv = (f32::from(photometry & 127) * 8. + 3.5) / 300. - 0.5;
-            Some(Star { eq, magnitude, bv })
+            Some(Star { eq, magnitude, bv, tight: false })
         })
     }
 }
 
-// The bright catalogue blends the Trapezium into two stars. The reference
-// pairs.ts gives separations in arcseconds and position angles east of north.
+// Replace the two blended entries around θ¹ Ori with A–F. Offset
+// from C in the tangent plane, with position angles east of north.
 fn trapezium() -> [Star; 6] {
-    let a = equatorial(83.815_92 * DEG, -5.387_306 * DEG);
-    let east = Vec3::Z.cross(a).direction().unwrap();
-    let north = a.cross(east);
+    let c = equatorial(83.8186 * DEG, -5.3897 * DEG);
+    let east = Vec3::Z.cross(c).direction().unwrap();
+    let north = c.cross(east);
     let offset = |seconds: f32, angle: f32| {
-        let (s, c) = das_math::sin_cos(angle * DEG);
-        (east * s + north * c) * (seconds * DEG / 3600.)
+        let (s, c) = sin_cos(angle * DEG);
+        (east * s + north * c) * (seconds * ARCSEC)
     };
-    let c = a + offset(12.8, 132.);
+    let a = c + offset(13., 312.);
     [
-        (a, 6.55, 0.),
-        (a + offset(8.8, 32.), 7.49, 0.04),
-        (c, 5.06, -0.1),
-        (a + offset(21.4, 97.), 6.38, 0.),
+        (a, 6.73, -0.25),
+        (c + offset(16.8, 343.), 7.96, -0.25),
+        (c, 5.13, -0.28),
+        (c + offset(13.4, 60.), 6.71, -0.25),
         (a + offset(4.5, 350.), 11.1, 0.9),
         (c + offset(4.6, 121.), 11.5, 0.1),
     ]
-    .map(|(eq, magnitude, bv)| Star { eq, magnitude, bv })
+    .map(|(eq, magnitude, bv)| Star { eq, magnitude, bv, tight: false })
 }
 
 // WDS position angles run east from north. For this single observing night
@@ -202,10 +203,10 @@ fn double_stars() -> Vec<Star> {
     let mut stars = Vec::new();
     for (ra, dec, (ma, ca), (mb, cb), sep, pa) in [
         (292.6803, 27.9597, (3.08, 1.13), (5.11, -0.10), 34.3, 54.), // Albireo
-        (281.0848, 39.6701, (5., 0.16), (6.1, 0.18), 2.3, 345.),     // ε¹ Lyr
+        (281.0848, 39.6701, (5., 0.16), (6.1, 0.18), 2.29, 345.),    // ε¹ Lyr
         (281.0951, 39.6129, (5.2, 0.17), (5.4, 0.20), 2.4, 75.4),    // ε² Lyr
         (200.9814, 54.9254, (2.2, 0.06), (3.9, 0.12), 14.4, 153.),   // Mizar
-        (113.649_414, 31.888_279, (1.93, 0.03), (2.97, 0.10), 5.4, 51.56), // Castor
+        (113.649_414, 31.888_279, (1.93, 0.03), (2.97, 0.10), 5.1, 51.56), // Castor
         (316.724_8, 38.749_416, (5.35, 1.07), (6.10, 1.31), 31.8, 153.41), // 61 Cyg
         (30.9748, 42.3297, (2.2, 1.5), (4.9, -0.10), 9.6, 62.9),     // Almach
         (12.276_208, 57.815_193, (3.52, 0.58), (7.36, 1.39), 13.4, 326.66), // Achird
@@ -214,8 +215,8 @@ fn double_stars() -> Vec<Star> {
         let east = Vec3::Z.cross(a).direction().unwrap();
         let (s, c) = sin_cos(pa * DEG);
         let b = (a + (east * s + a.cross(east) * c) * (sep * ARCSEC)).direction_or(a);
-        stars.push(Star { eq: a, magnitude: ma, bv: ca });
-        stars.push(Star { eq: b, magnitude: mb, bv: cb });
+        stars.push(Star { eq: a, magnitude: ma, bv: ca, tight: sep < 6. });
+        stars.push(Star { eq: b, magnitude: mb, bv: cb, tight: sep < 6. });
     }
     // Alcor is already an independent mag 4.0 entry 709″ from Mizar.
     stars
@@ -281,12 +282,12 @@ impl Deep {
 
 fn color(index: f32) -> Vec3 {
     let table = [
-        (-0.4, Vec3::new(0.58, 0.7, 1.0)),
-        (0.0, Vec3::new(0.75, 0.84, 1.0)),
+        (-0.4, Vec3::new(0.42, 0.64, 1.0)),
+        (0.0, Vec3::new(0.86, 0.92, 1.0)),
         (0.4, Vec3::new(0.96, 0.96, 1.0)),
         (0.65, Vec3::new(1.0, 0.95, 0.86)),
         (1.0, Vec3::new(1.0, 0.84, 0.64)),
-        (1.5, Vec3::new(1.0, 0.7, 0.42)),
+        (1.5, Vec3::new(1.0, 0.64, 0.32)),
         (2.2, Vec3::new(1.0, 0.52, 0.26)),
         (3.0, Vec3::new(1.0, 0.4, 0.18)),
     ];
@@ -378,45 +379,52 @@ impl Field {
         }
     }
 
-    fn point(&self, at: Vec3, bv: f32, stops: f32) -> Puff {
-        let flux = powf(10., 0.4 * stops);
-        let fade = ((flux - 0.5) / 1.7).clamp(0., 1.);
-        let visible = fade * fade * (3. - 2. * fade);
-        // Point's half-maximum width is only 0.316 of the sprite diameter.
-        // Roll off the core gradually so Vega still outranks Polaris.
-        let (mut diameter, mut peak) = if self.optic == Optic::Eye {
-            let intensity = 0.33 * powf(flux, 0.89);
-            (2.65 + 0.39 * stops.clamp(0., 6.), intensity / (1. + intensity / 38.))
+    fn point(&self, at: Vec3, bv: f32, magnitude: f32, stops: f32) -> Puff {
+        // Use the local limiting magnitude for threshold dust. Above threshold
+        // grow in magnitudes (log flux), tying the bright end to the star
+        // itself so extra aperture doesn't turn the entire field into jewels.
+        let visible = smooth((stops + 0.75) / 0.75);
+        let dust = (stops / 2.2).clamp(0., 1.);
+        let above = (stops - 2.2).max(0.);
+        let high = self.optic.power() >= 100.;
+        let mut diameter = if self.optic == Optic::Eye {
+            1.5 + 0.55 * dust + 1.45 * above.min(1.8) + 0.42 * (above - 1.8).clamp(0., 4.)
+        } else if high {
+            1.35 + 0.20 * stops.clamp(0., 3.)
+                + 0.175 * (stops - 3.).clamp(0., 6.)
+                + 0.64 * (5. - magnitude).clamp(0., 5.) * smooth((stops - 3.) / 3.)
         } else {
-            // Compress, without clipping all the brighter components to
-            // the same peak. A high-power core must still split ε Lyrae.
-            let high = self.optic.power() >= 100.;
-            let diameter = if high {
-                2.5 + 0.075 * stops.clamp(0., 6.)
-            } else {
-                let strength = stops.clamp(0., 10.);
-                2.5 + 0.0275 * strength * strength
-            };
-            let mut peak = 2. * ln(1. + 0.125 * powf(flux, 0.66));
-            let mut spread = diameter;
-            if high {
-                // Airy FWHM at 550 nm (1.03 λ/D), convolved with seeing
-                // and the subpixel sampling kernel. Preserve integrated light.
-                let airy = 116.8 / self.optic.aperture_mm();
-                let fwhm = airy.hypot(self.params.seeing_arcsec.max(0.)) * ARCSEC;
-                spread = diameter.hypot(fwhm * HEIGHT / (2. * self.slope * 0.316)).min(56.);
-                peak *= (diameter / spread) * (diameter / spread);
-            } else {
-                peak *= 1. + 0.16 * (stops - 3.).max(0.);
-            }
-            (spread, peak)
+            // Six continuous bands: threshold, field, cluster, landmark,
+            // jewel and first magnitude. No jumps as extinction changes.
+            1.4 + 0.65 * dust
+                + 0.19 * above.min(4.)
+                + smooth(above / 3.)
+                    * (0.64 * (8.5 - magnitude).clamp(0., 5.)
+                        + 1.1 * (3.5 - magnitude).clamp(0., 2.5)
+                        + 1.74 * (1. - magnitude).clamp(0., 1.))
         };
+        let mut peak = if stops < 2.2 {
+            0.10 * powf(6.5, dust)
+        } else {
+            let gain = if self.optic == Optic::Eye { 0.42 } else { 0.11 };
+            0.65 + above * (0.55 + gain * above)
+        };
+        if high && stops > 3. {
+            // Convolve the visible disc with the central seeing lobe.
+            // Keep threshold stars unresolved and conserve the spread light.
+            let seeing = self.params.seeing_arcsec.max(0.) * ARCSEC * HEIGHT / (2. * self.slope);
+            let spread = diameter.hypot(seeing * 1.5 * smooth((stops - 3.) / 3.)).min(56.);
+            peak *= (diameter / spread) * (diameter / spread);
+            diameter = spread;
+        }
         let blur_px = self.defocus_pixels();
         if blur_px > 0. {
             // Measure the spread in units of the sharp disc. Keep the
             // peak visible even once the sprite reaches its size cap.
             let blur = (blur_px / diameter).min(8.);
-            diameter = diameter.hypot(blur_px).min(56.);
+            // Only the largest cores need more than the usual 56 px.
+            let cap = (11. * diameter).clamp(56., 112.);
+            diameter = diameter.hypot(blur_px).min(cap);
             peak /= 1. + 0.35 * powf(blur, 1.5);
         }
         let tint = color(bv);
@@ -437,46 +445,82 @@ impl Field {
         }
     }
 
-    // Wide-angle scatter is independent of the diffraction and coma model.
-    // Limit its growth with apparent magnitude as well as contrast: a deeper
-    // limiting magnitude shouldn't give every field star a bright aureole.
+    // Cross-fade the resolved pattern into the seeing disc, including
+    // when racking through focus. A close companion takes precedence.
+    fn ring_strength(&self, star: Star) -> f32 {
+        if star.tight || self.optic.power() < 100. || !self.params.simulate_optics() {
+            return 0.;
+        }
+        smooth((2.8 - star.magnitude) / 0.3)
+            * smooth((2.5 - self.params.defocus_arcsec) / 0.5)
+            * smooth(2.5 - self.params.seeing_arcsec)
+    }
+
     fn scatter(&self, scene: &mut Scene, star: Star, dir: Vec3, stops: f32) {
-        if self.optic == Optic::Eye || stops <= 2.8 {
+        let eye = self.optic == Optic::Eye;
+        if stops <= 2.8 || (eye && star.magnitude >= 2.) {
             return;
         }
-        let contrast = ((stops - 2.8) / 6.).min(1.);
-        let bright = ((9. - star.magnitude) / 8.).clamp(0., 1.);
         let high = self.optic.power() >= 100.;
-        let diameter = if high { 12. + 8. * contrast * bright } else { 11. + 19. * contrast * bright };
-        let spread = diameter.hypot(self.defocus_pixels()).min(56.);
-        let scale = contrast * diameter / spread;
-        let peak = scale * scale * (0.02 + 0.68 * bright * bright);
-        // Keep the spectral colour in the unsaturated wings, with a white
-        // transition at A0 and steeper blue and amber shoulders.
-        let white = Vec3::new(1., 1., 1.);
+        let bright = ((8.5 - star.magnitude) / 8.5).clamp(0., 1.);
         let tint = if star.bv < 0. {
-            white.blend(BLUE, (-star.bv / 0.16).min(1.))
+            Vec3::new(1., 1., 1.).blend(BLUE, (-star.bv / 0.16).min(1.))
         } else {
             let rgb = color(star.bv);
-            white.blend(rgb.each_times(rgb), (star.bv / 0.65).min(1.))
+            Vec3::new(1., 1., 1.).blend(rgb.each_times(rgb), (star.bv / 0.65).min(1.))
         };
         let at = dir * STAR_DISTANCE;
-        scene.puffs.push(Puff {
-            kind: PuffKind::Point,
-            at,
-            size: spread * at.dot(self.forward) * self.slope / HEIGHT,
-            color: tint,
-            glow: peak * self.params.transmission() * self.params.contrast() * if high { 0.22 } else { 1. },
-            ..Puff::default()
-        });
+        let gain = smooth((stops - 2.8) / 2.) * self.params.transmission() * self.params.contrast();
+        let mut halo = |diameter: f32, peak: f32| {
+            let spread = diameter.hypot(self.defocus_pixels()).min(112.);
+            let scale = diameter / spread;
+            scene.puffs.push(Puff {
+                kind: PuffKind::Point,
+                at,
+                size: spread * at.dot(self.forward) * self.slope / HEIGHT,
+                color: tint,
+                glow: gain * peak * scale * scale,
+                ..Puff::default()
+            });
+        };
+        if eye {
+            let jewel = ((2. - star.magnitude) / 3.5).min(1.);
+            halo(8. + 12. * jewel, 0.48 * jewel);
+            return;
+        }
+        let tight = high && star.tight;
+        let strength = bright * bright;
+        let threshold = if high { 5. } else { 4.5 };
+        let jewel = threshold - star.magnitude;
+        let tier = (jewel / threshold).clamp(0., 1.);
+        let ring = self.ring_strength(star);
+        if !tight && jewel > 0. {
+            let width = if high { 22. + 20. * tier } else { 24. + 22. * tier };
+            halo(width, 0.12 * strength * smooth(jewel) * (1. - 0.72 * ring));
+        }
+        let width = if high { 9. + 11. * tier } else { 12. + 12. * tier };
+        let peak = if tight {
+            0.009
+        } else if high {
+            0.43
+        } else {
+            0.78
+        };
+        halo(width, peak * (0.01 + strength) * (1. - 0.98 * ring));
     }
 
     fn star(&self, scene: &mut Scene, star: Star, dir: Vec3, stops: f32, elapsed: f64) {
         let at = dir * STAR_DISTANCE;
-        let mut core = self.point(at, star.bv, stops);
-        if self.optic == Optic::Eye {
-            let taper = ((star.magnitude - 2.).min(5.5 - star.magnitude) * 2.).clamp(0., 1.);
-            core.glow *= 1. + 0.22 * taper;
+        let mut core = self.point(at, star.bv, star.magnitude, stops);
+        if self.optic.power() >= 100. {
+            let unit = at.dot(self.forward) * self.slope / HEIGHT;
+            if star.tight {
+                // At 133× ε¹ Lyr spans just 1.29 pixels. Keep the cores
+                // compact enough for a saddle even on the shorter tube.
+                core.size = core.size.min(unit * 2.15_f32.hypot(self.defocus_pixels()));
+            }
+            let ring = self.ring_strength(star);
+            core.size += ring * (core.size.min(3.3 * unit) - core.size);
         }
         if self.optic.power() >= 100. && self.params.seeing_arcsec > 0. {
             let phase = star.eq.dot(Vec3::new(917., 331., 127.));
@@ -503,8 +547,12 @@ impl Field {
         if star.magnitude < 2.5 {
             self.fringes(scene, dir, core, star.magnitude, star.bv);
         }
-        if self.optic.power() >= 100. && star.magnitude < 2.8 && self.params.defocus_arcsec < 2.5 {
-            self.airy_ring(scene, core, star.eq, elapsed);
+        if !star.tight
+            && self.optic.power() >= 100.
+            && star.magnitude < 2.8
+            && self.params.defocus_arcsec < 2.5
+        {
+            self.airy_ring(scene, core, star, elapsed);
         }
     }
 
@@ -615,23 +663,27 @@ impl Field {
         }
     }
 
-    fn airy_ring(&self, scene: &mut Scene, core: Puff, eq: Vec3, elapsed: f64) {
-        let radius = 185. * ARCSEC * STAR_DISTANCE / self.optic.aperture_mm();
+    fn airy_ring(&self, scene: &mut Scene, core: Puff, star: Star, elapsed: f64) {
+        // Combine the 550 nm first maximum with a 3.5 px sampling floor.
+        // Twenty overlapping lobes trace the annulus without filling its centre.
+        let pixel = 2. * core.at.dot(self.forward) * self.slope / HEIGHT;
+        let physical = 185. * ARCSEC * STAR_DISTANCE / self.optic.aperture_mm();
+        let radius = physical.hypot(3.5 * pixel);
+        let resolved = self.ring_strength(star);
         let turbulence = ((self.params.seeing_arcsec - 1.4) / 1.1).clamp(0., 1.);
-        let phase = eq.dot(Vec3::new(917., 331., 127.));
+        let phase = star.eq.dot(Vec3::new(917., 331., 127.));
         let time = elapsed as f32;
-        // At 12 samples the 0.59r FWHM overlaps the 0.52r chord.
         // Two travelling waves break the ring into arcs without moving its centre.
-        for i in 0..12 {
-            let angle = TAU * i as f32 / 12.;
+        for i in 0..20 {
+            let angle = TAU * i as f32 / 20.;
             let (s, c) = sin_cos(angle);
             let wave =
                 0.6 * cos(3. * angle + phase + 8.3 * time) + 0.4 * cos(2. * angle - phase - 13.1 * time);
             let shimmer = 1. + (0.06 + 0.92 * turbulence) * wave;
             scene.puffs.push(Puff {
                 at: core.at + (self.right * c + self.up * s) * radius,
-                size: 0.86 * radius,
-                glow: core.glow * 0.036 * shimmer,
+                size: (0.54 + 0.6 * turbulence) * radius,
+                glow: core.glow * (0.0001 + 0.0359 * resolved) * shimmer,
                 ..core
             });
         }
@@ -674,6 +726,11 @@ impl Field {
     }
 }
 
+fn smooth(value: f32) -> f32 {
+    let t = value.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
 fn extinction(height: f32) -> f32 {
     let air = 1. / (height + 0.05 * exp(-11. * height));
     0.17 * (air.min(20.) - 1.)
@@ -691,10 +748,6 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
     }
     // SQM alone cannot distinguish lunar skyglow from nearby white lights.
     // A half Moon at 30° gives moonlight ≈ 0.06 in the shared night model.
-    let smooth = |v: f32| {
-        let t = v.clamp(0., 1.);
-        t * t * (3. - 2. * t)
-    };
     let dark = smooth((sky.night.sqm - 18.6) / 1.9);
     let moon = 1. - 0.65 * smooth(sky.night.moonlight / 0.022);
     let lamps = 10. * lamp_level(sky);
@@ -766,10 +819,35 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
             at: dir * DEEP_DISTANCE,
             way: way * ((end - start - 2. * width) * ARCMIN * DEEP_DISTANCE),
             size: width * ARCMIN * DEEP_DISTANCE,
-            glow: peak * gain,
+            glow: 1.35 * peak * gain,
             ..dust
         });
     }
+}
+
+// JPL Horizons sat441l Saturn-relative vectors at JD 2459144.536753 TDB
+// (02:15 UTC on Oct 22, minus light time). Project onto the equator used
+// by sky_assets.cjs. For this one night use the epoch radii in Saturn
+// radii and instantaneous angular rates in radians/day, including Titan's
+// faster motion near periapsis. The mesh axes are west, north, observer.
+fn saturn_moons(sky: &SkyState, elapsed: f64) -> [(Vec3, f32, f32); 4] {
+    let dir = sky.body(5).0;
+    let frame = Quat::facing(-dir, sky.axes[2]);
+    let major = frame.turn(Vec3::new(0.992911, 0.118862, 0.));
+    let minor = frame.turn(Vec3::new(-0.045851, 0.383016, 0.));
+    let days = (elapsed / 86400.) as f32;
+    let radius = sky.radius(5);
+    [
+        (19.69731, 143.093_9, 0.417263, 8.4, 1.28), // Titan
+        (8.74335, 60.03227, 1.391455, 9.7, 0.72),   // Rhea
+        (4.88897, -33.3938, 3.328282, 10.3, 0.65),  // Tethys
+        (6.25883, -18.30485, 2.298246, 10.4, 0.68), // Dione
+    ]
+    .map(|(r, phase, rate, magnitude, bv)| {
+        let (s, c) = sin_cos(phase * DEG + days * rate);
+        let moon = dir + (major * c + minor * s) * (r * radius);
+        (moon.direction_or(dir), magnitude, bv)
+    })
 }
 
 impl Catalogue {
@@ -814,6 +892,7 @@ impl Catalogue {
             self.bright.push(Star {
                 eq: equatorial(ra * DEG, dec * DEG),
                 magnitude: (a & 1023) as f32 / 50. - 2.,
+                tight: false,
                 bv: (b & 1023) as f32 / 300. - 0.5,
             });
         }
@@ -838,11 +917,25 @@ impl Catalogue {
         }
         let mut doubles = Vec::new();
         if resolved {
-            for star in &self.doubles {
-                if field.forward.distance(star.eq) < radius + 4. * ARCSEC {
-                    doubles.push(star.eq);
+            for &[mut a, mut b] in self.doubles.as_chunks::<2>().0 {
+                if field.forward.distance(a.eq) > radius + ARCMIN {
+                    continue;
+                }
+                doubles.extend([a.eq, b.eq]);
+                // A 1.29 px pair can straddle just two adjacent samples,
+                // even with arbitrarily small cores. In the optical image
+                // preserve the midpoint and PA but reserve a dark sample.
+                // Keep the catalogue coordinates for matching above.
+                if a.tight && field.optic.power() >= 100. && field.params.simulate_optics() {
+                    let delta = b.eq - a.eq;
+                    let gap = 2.55 * (2. * field.slope / HEIGHT);
+                    let shift = delta * (0.5 * (gap / delta.length() - 1.).max(0.));
+                    a.eq -= shift;
+                    b.eq += shift;
+                }
+                for star in [a, b] {
                     if star.magnitude < faintest {
-                        visit(*star);
+                        visit(star);
                     }
                 }
             }
@@ -966,7 +1059,7 @@ impl Catalogue {
         if optic != Optic::Eye {
             draw_pleiades_nebulosity(scene, sky, &field);
         }
-        self.bodies(scene, sky, &field, limit);
+        self.bodies(scene, sky, &field, limit, elapsed);
         self.candidates(&eq, limit + 0.75, |star| {
             if !eq.contains(star.eq, MARGIN) {
                 return;
@@ -1065,6 +1158,7 @@ impl Catalogue {
             (brightness * (0.35 + 0.65 * sky.adapt), depth)
         };
         let gain = gain * view * (0.75 + 0.55 * depth);
+        let dark = smooth((sky.night.sqm - 18.6) / 1.9) * sky.adapt;
         for object in &self.atlas {
             let dir = sky.to_world(object.eq);
             if dir.y <= 0. {
@@ -1074,21 +1168,72 @@ impl Catalogue {
             if !field.overlaps(dir, object.half) {
                 continue;
             }
+            // Gaia's M57 patch lacks the central white dwarf. It sits
+            // just at the limit of the 203 mm tube under dark skies.
+            if object.name == "M57"
+                && field.optic == Optic::Plossl9Barlow
+                && dark > 0.
+                && field.contains(dir, 0.)
+                && dir.dot(sky.moon) <= cos(sky.radius(0))
+            {
+                let stops = limit - 14. - extinction(dir.y);
+                if stops > -0.75 {
+                    let mut star = field.point(dir * STAR_DISTANCE, -0.3, 14., stops);
+                    // Give the dwarf enough coverage to survive a pixel
+                    // corner and compensate for its blue spectrum.
+                    star.size = star.size.max(1.95 * star.at.dot(field.forward) * field.slope / HEIGHT);
+                    star.glow *= 3.5 * dark;
+                    scene.puffs.push(star);
+                }
+            }
             let Some(mesh) = self.deep.mesh(object.name, 0.) else { continue };
             let air = exp(-0.14 * (1. / (dir.y + 0.06) - 1.).max(0.));
             let glow = object.diffuse(limit) * gain * air * field.params.diffuse_gain(object.line);
             let radius = DEEP_DISTANCE * tan(object.half);
             let neutral = Vec3::new(0.92, 0.98, 1.);
-            let tint = if object.line {
-                let cones = ((glow - 0.004) / 0.116).clamp(0., 1.);
-                let tint = if field.params.filter == 2 {
-                    Vec3::new(0.63, 1., 0.88)
-                } else {
-                    Vec3::new(0.78, 1., 0.92)
-                };
-                neutral.blend(tint, 0.7 * cones * cones * (3. - 2. * cones))
-            } else {
-                neutral
+            let ivory = Vec3::new(1., 0.93, 0.79);
+            let uhc = field.params.filter == 2;
+            let mut cloud = |centre: Vec3, arcmin: f32, color, fraction: f32| {
+                let radius = arcmin * ARCMIN;
+                if dark > 0. && field.overlaps(centre, radius) {
+                    scene.puffs.push(Puff {
+                        kind: PuffKind::Point,
+                        at: centre * DEEP_DISTANCE,
+                        size: radius * DEEP_DISTANCE,
+                        color,
+                        glow: fraction * dark * glow,
+                        ..Puff::default()
+                    });
+                }
+            };
+            let tint = match object.name {
+                "M31" | "M33" | "M51" | "M81" | "M82" | "M104" => {
+                    // M32 shares Andromeda's map. Warm only the central
+                    // condensations, leaving the faint arms nearly neutral.
+                    cloud(dir, object.half / ARCMIN * 0.12, ivory, 0.12);
+                    if object.name == "M31" {
+                        cloud(sky.to_world(equatorial(10.6743 * DEG, 40.8652 * DEG)), 2.4, ivory, 0.08);
+                    }
+                    neutral.blend(ivory, 0.45 * dark)
+                }
+                "M78" => neutral.blend(Vec3::new(0.68, 0.84, 1.), dark),
+                _ if object.line => {
+                    if object.name == "M42" {
+                        cloud(dir, 3.8, Vec3::new(0.65, 1., 0.90), 0.16);
+                        if !uhc {
+                            cloud(
+                                sky.to_world(equatorial(83.798 * DEG, -5.41 * DEG)),
+                                3.1,
+                                Vec3::new(1., 0.68, 0.74),
+                                0.065,
+                            );
+                        }
+                    }
+                    let teal = if uhc { Vec3::new(0.52, 1., 0.85) } else { Vec3::new(0.69, 1., 0.91) };
+                    let cones = smooth((glow - 0.004) / 0.116);
+                    neutral.blend(teal, 0.45 * dark + 0.55 * cones)
+                }
+                _ => neutral,
             };
             scene.bodies.push(Body {
                 id: named(object.name, 0),
@@ -1105,7 +1250,7 @@ impl Catalogue {
         }
     }
 
-    fn bodies(&self, scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32) {
+    fn bodies(&self, scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32, elapsed: f64) {
         if sky.moon.y > -sky.radius(0)
             && let Some(mesh) = self.moon.mesh("moon", 0.)
         {
@@ -1146,7 +1291,7 @@ impl Catalogue {
             }
             let radius = tan(sky.radius(index));
             let pixels = radius * HEIGHT / field.slope;
-            let core = field.point(dir * BODY_DISTANCE, bv, stops);
+            let core = field.point(dir * BODY_DISTANCE, bv, mag, stops);
             let optical = field.optic.is_eyepiece() && field.params.simulate_optics();
             if optical && mag < 0. {
                 field.spider(scene, dir, core, mag, radius * BODY_DISTANCE);
@@ -1190,10 +1335,15 @@ impl Catalogue {
         if field.optic != Optic::Eye {
             // At this epoch Ganymede is behind Jupiter. Let the resolved
             // disc mask it until it emerges, including at the field edge.
-            for (dir, mag) in sky.galilean() {
+            let galilean = sky
+                .galilean()
+                .into_iter()
+                .zip([1.17, 0.87, 0.83, 0.86])
+                .map(|((dir, mag), bv)| (dir, mag, bv));
+            for (dir, mag, bv) in galilean.chain(saturn_moons(sky, elapsed)) {
                 let stops = limit - mag - extinction(dir.y);
                 if dir.y > 0. && field.contains(dir, 0.) && stops > -0.75 {
-                    scene.puffs.push(field.point(dir * SATELLITE_DISTANCE, 0.7, stops));
+                    scene.puffs.push(field.point(dir * SATELLITE_DISTANCE, bv, mag, stops));
                 }
             }
         }
@@ -1286,7 +1436,7 @@ fn station(scene: &mut Scene, field: &Field, iss: sky_events::IssSighting, point
 
 fn draw_sky_events(scene: &mut Scene, sky: &SkyState, field: &Field, elapsed: f64, limit: f32) {
     let light = |dir: Vec3, mag: f32, color: Vec3| {
-        let mut p = field.point(dir * EVENT_DISTANCE, 0., limit - mag - extinction(dir.y));
+        let mut p = field.point(dir * EVENT_DISTANCE, 0., mag, limit - mag - extinction(dir.y));
         p.color = color;
         p
     };
@@ -1489,7 +1639,7 @@ mod tests {
         let tube = pointing(0., altitude * DEG);
         let mut scene = view(tube, optic);
         let field = Field::with_params(scene.eye, optic, params);
-        let star = Star { eq: -Vec3::Z, magnitude, bv };
+        let star = Star { eq: -Vec3::Z, magnitude, bv, tight: false };
         field.star(&mut scene, star, tube.forward(), 12. - magnitude, elapsed);
         scene.puffs
     }
@@ -1563,7 +1713,7 @@ mod tests {
             let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
             let params = SkyRenderParams { optic_design, ..Default::default() };
             let field = Field::with_params(scene.eye, optic, params);
-            catalogue.bodies(&mut scene, sky, &field, optic.limit(&sky.night));
+            catalogue.bodies(&mut scene, sky, &field, optic.limit(&sky.night), 0.);
             scene.puffs
         };
         for index in 2..=4 {
@@ -1642,6 +1792,175 @@ mod tests {
         assert_eq!(single_star(Optic::Plossl, params, 12., 1., 0., 0.).len(), 1);
     }
 
+    // Linear luminance from paint.wgsl's POINT_LIGHT, before exposure
+    // and tone mapping. Sample in the common tangent plane at the star.
+    fn peak_y(p: &Puff) -> f32 {
+        let [r, g, b] = p.color.to_array().map(|v| powf(v, 2.2));
+        p.glow * (0.2126 * r + 0.7152 * g + 0.0722 * b)
+    }
+
+    fn profile(image: &[Puff], at: Vec3) -> f32 {
+        image
+            .iter()
+            .filter(|p| p.kind == PuffKind::Point)
+            .map(|p| {
+                let r = p.at.distance(at) / p.size;
+                peak_y(p) * (powf(2., -10. * r * r) - 1. / 1024.).max(0.)
+            })
+            .sum()
+    }
+
+    #[test]
+    fn magnitude_controls_footprint_and_integrated_light_in_every_optic() {
+        let night = night_light(-30. * DEG, -30. * DEG, 0., 0.);
+        for optic in [Optic::Eye, Optic::Finder, Optic::Plossl, Optic::Plossl9, Optic::Plossl9Barlow] {
+            let mut scene = view(Quat::NONE, optic);
+            let field = Field::new(scene.eye, optic, 0.);
+            let px = 2. * STAR_DISTANCE * field.slope / HEIGHT;
+            let at = field.forward * STAR_DISTANCE;
+            if optic == Optic::Eye {
+                for (mag, expected) in [(5., 1.5..2.2), (3., 3.4..5.), (2., 3.4..5.)] {
+                    let spark = field.point(at, 0., mag, optic.limit(&night) - mag);
+                    assert!(expected.contains(&(2. * spark.size / px)));
+                }
+            }
+            let measurements = [0., 6., 10.].map(|magnitude| {
+                scene.puffs.clear();
+                let star = Star { eq: field.forward, magnitude, bv: 0., tight: false };
+                let stops = optic.limit(&night) - magnitude;
+                if stops > -0.75 {
+                    field.scatter(&mut scene, star, field.forward, stops);
+                    field.star(&mut scene, star, field.forward, stops, 0.);
+                }
+                // Diameter above 0.015 linear Y and exact integral of each
+                // truncated Gaussian over its disc, in design pixels.
+                let width = (0..=480)
+                    .find(|&i| profile(&scene.puffs, at + field.right * (i as f32 * 0.05 * px)) < 0.015)
+                    .unwrap() as f32
+                    * 0.1;
+                let light: f32 = scene
+                    .puffs
+                    .iter()
+                    .map(|p| {
+                        let r = p.size / px;
+                        peak_y(p)
+                            * r
+                            * r
+                            * (TAU / 2.)
+                            * (1023. / (10240. * std::f32::consts::LN_2) - 1. / 1024.)
+                    })
+                    .sum();
+                let diameter = scene.puffs.last().map_or(0., |p| 2. * p.size / px);
+                println!(
+                    "{optic:?} mag {magnitude} core {diameter:.4} px width {width:.2} px integral {light:.6}"
+                );
+                (width, light)
+            });
+            for [a, b] in measurements.array_windows() {
+                assert!(a.0 > 1.5 * b.0 && a.1 > 3. * b.1, "{optic:?} {measurements:?}");
+            }
+            for stops in [0., 1., 2.19, 2.99] {
+                let point = field.point(at, 0., optic.limit(&night) - stops, stops);
+                let diameter = 2. * point.size / px;
+                if stops < 2.2 {
+                    assert!((1.349..=2.051).contains(&diameter) && (0.099..=0.65).contains(&point.glow));
+                }
+                if optic.power() >= 100. {
+                    assert!((1.349..=1.951).contains(&diameter));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn close_doubles_keep_a_dark_saddle_under_both_high_powers() {
+        let catalogue = load();
+        for (index, hours) in [(2, 0.), (4, 0.), (8, 9.)] {
+            let sky = SkyState::at(hours * 3600., 0., 1.);
+            let [a, b] = [&catalogue.doubles[index], &catalogue.doubles[index + 1]]
+                .map(|star| sky.to_world(star.eq) * STAR_DISTANCE);
+            for optic in [Optic::Plossl9, Optic::Plossl9Barlow] {
+                for seeing_arcsec in [1., 3.] {
+                    let mut scene = view(Quat::facing(a, Vec3::Y), optic);
+                    let params = SkyRenderParams {
+                        optic_design: OPTIC_NEWTONIAN,
+                        seeing_arcsec,
+                        ..Default::default()
+                    };
+                    catalogue.draw_extended(&mut scene, optic, &sky, hours * 3600., false, params);
+                    let pixel = 2. * STAR_DISTANCE * tan(optic.fov() * 0.5) / HEIGHT;
+                    let [left, right] = [a, b].map(|pos| {
+                        scene
+                            .puffs
+                            .iter()
+                            .filter(|p| p.at.distance(pos) < pixel)
+                            .max_by(|p, q| p.glow.total_cmp(&q.glow))
+                            .unwrap()
+                            .at
+                    });
+                    assert!(left.blend(right, 0.5).distance(a.blend(b, 0.5)) < 0.1 * pixel);
+                    assert!((right - left).direction().unwrap().dot((b - a).direction().unwrap()) > 0.999);
+                    assert!(left.distance(right) > 2.45 * pixel);
+                    let y = |pos| profile(&scene.puffs, pos);
+                    let ratio = y(left.blend(right, 0.5)) / y(left).min(y(right));
+                    println!(
+                        "pair {index} {optic:?} seeing {seeing_arcsec} sky {:.4}″ image {:.4} px midpoint/dimmer {ratio:.6}",
+                        a.distance(b) / (ARCSEC * STAR_DISTANCE),
+                        left.distance(right) / pixel
+                    );
+                    assert!(ratio < 0.01);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vega_has_a_dark_first_minimum_only_in_calm_seeing() {
+        let catalogue = load();
+        let sky = SkyState::epoch();
+        let vega = catalogue
+            .bright
+            .iter()
+            .find(|s| s.eq.distance(equatorial(279.235 * DEG, 38.784 * DEG)) < 0.002 * DEG)
+            .unwrap();
+        let dir = sky.to_world(vega.eq);
+        for optic in [Optic::Plossl9, Optic::Plossl9Barlow, Optic::Larkspur9Barlow] {
+            for seeing_arcsec in [1., 3.] {
+                let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+                let params = SkyRenderParams {
+                    optic_design: if optic.is_inverted() { OPTIC_NEWTONIAN } else { OPTIC_ACHROMAT },
+                    seeing_arcsec,
+                    ..Default::default()
+                };
+                catalogue.draw_extended(&mut scene, optic, &sky, 0., false, params);
+                let centre = dir * STAR_DISTANCE;
+                let pixel = 2. * STAR_DISTANCE * tan(optic.fov() * 0.5) / HEIGHT;
+                let core = scene
+                    .puffs
+                    .iter()
+                    .filter(|p| p.at == centre)
+                    .max_by(|a, b| a.glow.total_cmp(&b.glow))
+                    .unwrap();
+                let fwhm = 0.632 * core.size / pixel;
+                // Sample whole pixels along both an annular lobe and the
+                // seam between lobes. Include scatter and the violet fringe.
+                for angle in [0., 9.] {
+                    let (s, c) = sin_cos(angle * DEG);
+                    let step = scene.eye.turn.turn(Vec3::new(c, s, 0.)) * pixel;
+                    let y = [0., 1., 2., 3., 4., 5., 6.].map(|r| profile(&scene.puffs, centre + step * r));
+                    println!("Vega {optic:?} seeing {seeing_arcsec} PA {angle} FWHM {fwhm:.4} px Y {y:.5?}");
+                    if seeing_arcsec == 1. {
+                        let peak = y[3].max(y[4]);
+                        assert!(fwhm <= 1.15 && y[0] > y[1] && y[1] > y[2]);
+                        assert!(peak > 3. * y[2] && peak > 2. * y[5]);
+                    } else {
+                        assert!(y.array_windows().all(|[a, b]| a >= b));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn airy_ring_scales_with_aperture_and_shimmers_reproducibly() {
         for optic in [Optic::Plossl9Barlow, Optic::Larkspur9Barlow] {
@@ -1651,8 +1970,10 @@ mod tests {
             };
             let calm = draw(1., 0.);
             let (core, ring) = calm.split_first().unwrap();
-            assert_eq!(ring.len(), 12);
-            let radius = 185. / optic.aperture_mm();
+            assert_eq!(ring.len(), 20);
+            let px = 2. * tan(optic.fov() * 0.5) / (HEIGHT * ARCSEC);
+            let radius = (185. / optic.aperture_mm()).hypot(3.5 * px);
+            assert!((3.2..4.4).contains(&(radius / px)));
             let mut sum = 0.;
             for (i, p) in ring.iter().enumerate() {
                 assert_eq!(p.kind, PuffKind::Point);
@@ -1674,8 +1995,8 @@ mod tests {
             let rough = profile(&draw(3., 0.));
             assert!(contrast(&calm) < 1.15 && contrast(&rough) > 3.);
             println!(
-                "{optic:?} mean radius {}″ (target {radius}″), peak/trough calm {}, turbulent {}",
-                sum / ring.len() as f32,
+                "{optic:?} mean radius {:.5} px (target {radius}″), peak/trough calm {}, turbulent {}",
+                sum / ring.len() as f32 / px,
                 contrast(&calm),
                 contrast(&rough)
             );
@@ -1749,7 +2070,11 @@ mod tests {
                     visible.push((dir, mag, extinction(dir.y), 0., BODY_DISTANCE, None));
                 }
             }
-            for (dir, mag) in sky.galilean() {
+            for (dir, mag) in sky
+                .galilean()
+                .into_iter()
+                .chain(saturn_moons(&sky, hours * 3600.).map(|(dir, mag, _)| (dir, mag)))
+            {
                 if dir.y > 0. {
                     visible.push((dir, mag, extinction(dir.y), 0., SATELLITE_DISTANCE, None));
                 }
@@ -1758,6 +2083,7 @@ mod tests {
                 Quat::facing(sky.to_world(members[0].eq), Vec3::Y),
                 Quat::facing(sky.to_world(catalogue.doubles[0].eq), Vec3::Y),
                 Quat::facing(sky.body(4).0, Vec3::Y),
+                Quat::facing(sky.body(5).0, Vec3::Y),
                 Quat::facing(sky.moon, Vec3::Y),
                 pointing(213.0 * DEG, 17.0 * DEG),
                 pointing(359.98 * DEG, 89.95 * DEG),
@@ -1795,11 +2121,17 @@ mod tests {
                         };
                         if inside {
                             expected.push(key(dir * distance));
-                            if distance == STAR_DISTANCE
-                                && optic != Optic::Eye
-                                && limit - mag - air - glare > 2.8
-                            {
-                                expected.push(key(dir * distance));
+                            if distance == STAR_DISTANCE && limit - mag - air - glare > 2.8 {
+                                let tight = catalogue
+                                    .doubles
+                                    .iter()
+                                    .any(|star| star.tight && sky.to_world(star.eq) == dir);
+                                let halos = match optic {
+                                    Optic::Eye => usize::from(mag < 2.),
+                                    Optic::Plossl9 => 1 + usize::from(mag < 5. && !tight),
+                                    _ => 1 + usize::from(mag < 4.5),
+                                };
+                                expected.extend(std::iter::repeat_n(key(dir * distance), halos));
                             }
                         }
                     }
@@ -1872,6 +2204,62 @@ mod tests {
     }
 
     #[test]
+    fn saturn_moons_follow_the_projected_rings_and_advance_with_the_clock() {
+        let catalogue = load();
+        load_solar_system(&catalogue);
+        let draw = |optic, elapsed| {
+            let sky = SkyState::at(elapsed, 0., 1.);
+            let mut scene = view(Quat::facing(sky.body(5).0, Vec3::Y), optic);
+            catalogue.draw_extended(&mut scene, optic, &sky, elapsed, false, Default::default());
+            scene
+        };
+        let moons = |scene: &Scene| {
+            scene
+                .puffs
+                .iter()
+                .copied()
+                .filter(|p| (p.at.length() - SATELLITE_DISTANCE).abs() < 0.001)
+                .collect::<Vec<_>>()
+        };
+        assert!(moons(&draw(Optic::Eye, 0.)).is_empty());
+        let epoch = saturn_moons(&SkyState::epoch(), 0.);
+        assert!(epoch[0].2 > 1.1);
+        for optic in [Optic::Plossl, Optic::Plossl9, Optic::Plossl9Barlow] {
+            let positions = [0., 1800., 3600.].map(|elapsed| {
+                let scene = draw(optic, elapsed);
+                let rings = scene.bodies.iter().find(|b| b.id == named("rings", 0)).unwrap();
+                let centre = rings.at / BODY_DISTANCE;
+                let points = moons(&scene);
+                assert_eq!(points.len(), 4);
+                assert!(points.array_windows().all(|[a, b]| a.glow > b.glow));
+                std::array::from_fn::<_, 4, _>(|i| {
+                    let p = points[i];
+                    assert_eq!(p.color, color([1.28, 0.72, 0.65, 0.68][i]));
+                    let offset = rings.turn.inverse().turn(p.at / SATELLITE_DISTANCE - centre) / ARCSEC;
+                    let (s, c) = sin_cos(6.826 * DEG);
+                    let x = c * offset.x + s * offset.y;
+                    let y = (c * offset.y - s * offset.x) / 0.38575;
+                    let radius = x.hypot(y);
+                    assert!((radius - [163.56, 72.60, 40.60, 51.97][i]).abs() < 0.2);
+                    if elapsed == 0. {
+                        // Independent Horizons sky offsets, west and north.
+                        let (w, n) = [(-134.31, 21.56), (33.13, 28.35), (34.72, -4.88), (49.74, -0.37)][i];
+                        assert!((offset.x - w).hypot(offset.y - n) < 1.);
+                    }
+                    Vec3::new(x, y, 0.)
+                })
+            });
+            for i in 0..4 {
+                let [a, b, c] = positions.map(|p| p[i]);
+                let angle = |from: Vec3, to: Vec3| atan2(from.cross(to).z, from.dot(to)) / DEG;
+                println!("Saturn {optic:?} moon {i} radius {:.4}″ advance {:.4}°/h", a.length(), angle(a, c));
+                assert!((angle(a, c) - [0.996, 3.322, 7.945, 5.487][i]).abs() < 0.12);
+                assert!((angle(a, b) - angle(b, c)).abs() < 0.15);
+            }
+        }
+    }
+
+    #[test]
     fn plossl_frames_the_four_galilean_moons_as_ganymede_emerges() {
         let catalogue = load();
         catalogue.sky.more(&pack_bytes()).unwrap();
@@ -1885,10 +2273,13 @@ mod tests {
             catalogue.draw_at(&mut scene, Optic::Plossl, &sky, false, 0.);
             let disc = scene.bodies.iter().find(|b| b.id == named("jupiter", 0)).unwrap();
             assert!((disc.at.length() - 122.).abs() < 0.001);
-            for ((dir, _), expected) in sky.galilean().into_iter().zip(offsets) {
+            for (((dir, _), expected), bv) in
+                sky.galilean().into_iter().zip(offsets).zip([1.17, 0.87, 0.83, 0.86])
+            {
                 let p = scene.puffs.iter().find(|p| p.at.direction().unwrap().distance(dir) < 1e-6).unwrap();
                 assert!(p.kind == PuffKind::Point && p.glow > 0.);
                 assert!(p.at.length() > disc.at.length());
+                assert_eq!(p.color, color(bv));
                 let offset = dir.distance(planet) * 3600. / DEG;
                 println!("+{hours}h satellite offset {offset:.2} arcsec");
                 // Differential refraction compresses the line low over the horizon.
@@ -1920,12 +2311,16 @@ mod tests {
         }
     }
 
-    // Count sources in focused views. A second point is only legitimate
-    // when it is the wider, fainter wing of the very same star.
+    // Count each focused source once. Only allow successively wider,
+    // fainter wings sharing its exact centre.
     fn cores(scene: &Scene) -> impl Iterator<Item = &Puff> {
         scene.puffs.chunk_by(|a, b| a.at == b.at).map(|image| match image {
             [core] => core,
-            [halo, core] => {
+            [outer @ .., halo, core] if outer.len() <= 1 => {
+                if let [wing] = outer {
+                    assert_eq!(wing.kind, PuffKind::Point);
+                    assert!(wing.size > 1.8 * halo.size && wing.glow < halo.glow);
+                }
                 assert_eq!(halo.kind, PuffKind::Point);
                 assert_eq!(core.kind, PuffKind::Point);
                 assert!((halo.at.length() - STAR_DISTANCE).abs() < 0.001);
@@ -1960,13 +2355,16 @@ mod tests {
             let mut scene = view(axis, optic);
             catalogue.draw(&mut scene, optic);
             assert!(!scene.puffs.is_empty());
+            let mut range = (f32::MAX, 0_f32);
             for p in cores(&scene) {
                 assert_eq!(p.kind, PuffKind::Point);
                 let depth = p.at.dot(moon);
                 let width = p.size * 1050. / (depth * tan(optic.fov() / 2.));
-                assert!((2.49..4.07).contains(&width), "{optic:?} {width}");
+                range = (range.0.min(width), range.1.max(width));
                 assert!(p.at.direction().unwrap().distance(moon) >= moon_radius() - 0.0001);
             }
+            let (min, max) = if optic == Optic::Finder { (1.4, 7.616) } else { (1.582, 4.525) };
+            assert!((range.0 - min).abs() < 0.01 && (range.1 - max).abs() < 0.01, "{optic:?} {range:?}");
         }
     }
 
@@ -1975,13 +2373,13 @@ mod tests {
         let mut scene = view(Quat::NONE, Optic::Eye);
         let field = Field::new(scene.eye, Optic::Eye, 0.);
         for (stops, bv) in [(6., 0.), (4., 1.5), (1., 0.), (0., 0.)] {
-            scene.puffs.push(field.point(-Vec3::Z * STAR_DISTANCE, bv, stops));
+            scene.puffs.push(field.point(-Vec3::Z * STAR_DISTANCE, bv, 6. - stops, stops));
         }
         let p = &scene.puffs;
         assert!(p[0].glow > 2. * p[1].glow && p[1].glow > 5. * p[2].glow && p[2].glow > p[3].glow);
         assert!(p[0].color.z > p[0].color.x && p[1].color.x > p[1].color.z);
         let diameter = p[0].size * HEIGHT / (STAR_DISTANCE * field.slope);
-        assert!((diameter - 4.99).abs() < 1e-5 && diameter < 5.);
+        assert!((diameter - 5.5).abs() < 1e-5);
     }
 
     fn pack_bytes() -> Vec<u8> {
@@ -2130,6 +2528,52 @@ mod tests {
     }
 
     #[test]
+    fn trapezium_diamond_splits_in_the_huygens_core_and_m57_has_a_central_star() {
+        let catalogue = deep_catalogue();
+        let draw = |name, optic, hours| {
+            let elapsed = hours * 3600.;
+            let sky = SkyState::at(elapsed, 0., 1.);
+            let target = catalogue.atlas.iter().find(|o| o.name == name).unwrap();
+            let dir = sky.to_world(target.eq);
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let params = SkyRenderParams { moonless: true, seeing_arcsec: 1., ..Default::default() };
+            catalogue.draw_extended(&mut scene, optic, &sky, elapsed, false, params);
+            (sky, dir, scene)
+        };
+        for optic in [Optic::Plossl9, Optic::Plossl9Barlow] {
+            let (sky, dir, scene) = draw("M42", optic, 8.);
+            let core = scene.puffs.iter().find(|p| p.at == dir * DEEP_DISTANCE).unwrap();
+            assert!(core.glow > 0. && core.color.y > core.color.z && core.color.z > core.color.x);
+            let members = trapezium();
+            let points = std::array::from_fn::<_, 4, _>(|i| {
+                let star = members[i];
+                assert_eq!(star.magnitude, [6.73, 7.96, 5.13, 6.71][i]);
+                let at = sky.to_world(star.eq) * STAR_DISTANCE;
+                let p = scene.puffs.iter().find(|p| p.at == at && p.glow > 1.).unwrap();
+                assert!(p.color.z > p.color.y && p.color.y > p.color.x);
+                assert!(at.distance(dir * STAR_DISTANCE) < 17. * ARCSEC * STAR_DISTANCE);
+                p
+            });
+            for (i, a) in points.iter().enumerate() {
+                for b in &points[i + 1..] {
+                    let separation = a.at.distance(b.at) / (STAR_DISTANCE * ARCSEC);
+                    println!("Trapezium {optic:?} {separation:.4}″");
+                    assert!((8.7..21.5).contains(&separation));
+                    assert!(a.at.distance(b.at) > a.size + b.size);
+                }
+            }
+        }
+        let (_, dir, scene) = draw("M57", Optic::Plossl9Barlow, 0.);
+        let centre = scene.puffs.iter().find(|p| p.at == dir * STAR_DISTANCE).unwrap();
+        println!("M57 central star glow {:.6}", centre.glow);
+        assert!((0.35..0.45).contains(&centre.glow) && centre.color.z > centre.color.x);
+        // Even if the centre lands on the corner of four pixels.
+        let step = STAR_DISTANCE * tan(scene.eye.field_of_view * 0.5) / HEIGHT;
+        let corner = centre.at + (scene.eye.turn.right() + scene.eye.turn.up()) * step;
+        assert!(profile(&[*centre], corner) > 0.003);
+    }
+
+    #[test]
     fn pleiades_reflection_nebulosity_blooms_under_dark_sky_and_fades_in_glare_and_uhc() {
         let catalogue = load();
         let elapsed = 5. * 3600.;
@@ -2202,21 +2646,24 @@ mod tests {
             let draw = |magnitude, bv| {
                 let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
                 let field = Field::new(scene.eye, optic, 0.);
-                let star = Star { eq: alcyone.eq, magnitude, bv };
+                let star = Star { eq: alcyone.eq, magnitude, bv, tight: false };
                 let stops = optic.limit(&sky.night) - magnitude - extinction(dir.y);
                 field.scatter(&mut scene, star, dir, stops);
                 field.star(&mut scene, star, dir, stops, 0.);
                 scene.puffs
             };
             let bright = draw(2.8, -0.09);
-            let [halo, core] = bright.as_slice() else { panic!("expected scatter and core") };
+            let [outer, halo, core] = bright.as_slice() else { panic!("expected scatter and core") };
             let faint = draw(8.5, -0.09);
             let field_star = faint.last().unwrap();
             let px = |p: &Puff| p.size * HEIGHT / (p.at.dot(dir) * tan(optic.fov() * 0.5));
             let y = |p: &Puff| p.color.dot(Vec3::new(0.2126, 0.7152, 0.0722)) * p.glow * (1. - 1. / 1024.);
             assert_eq!(halo.at, core.at);
             assert!(halo.color.z > halo.color.y && halo.color.y > halo.color.x);
-            assert!((14.0..30.1).contains(&px(halo)) && (3.2..6.5).contains(&(halo.size / core.size)));
+            assert!((12.0..24.1).contains(&px(halo)) && halo.size > 2. * core.size);
+            assert_eq!(outer.at, core.at);
+            assert!((24.0..46.1).contains(&px(outer)) && outer.size > 1.8 * halo.size);
+            assert!(outer.glow < halo.glow && outer.glow > 0.01);
             assert!(halo.size > faint[0].size && halo.glow > 0.05 && core.glow > 2. * field_star.glow);
             if optic.power() < 100. {
                 assert!(core.size > 1.4 * field_star.size);
@@ -2228,7 +2675,8 @@ mod tests {
             let params = SkyRenderParams { moonless: true, ..Default::default() };
             catalogue.draw_extended(&mut scene, optic, &sky, 5. * 3600., false, params);
             let actual: Vec<_> = scene.puffs.iter().filter(|p| p.at == dir * STAR_DISTANCE).collect();
-            let [wing, centre] = actual.as_slice() else { panic!("expected both points at Alcyone") };
+            let [outer, wing, centre] = actual.as_slice() else { panic!("expected three points at Alcyone") };
+            assert!(outer.size > wing.size && outer.glow < wing.glow);
             assert!(wing.size > centre.size && wing.color.z > wing.color.x);
             for (name, p) in [
                 ("core", core),
@@ -2521,10 +2969,10 @@ mod tests {
         let mut epsilon = Vec::new();
         for (ra, dec, hours, separation, pa) in [
             (292.6803, 27.9597, 0., 34.3, 54.),
-            (281.0848, 39.6701, 0., 2.3, 345.),
+            (281.0848, 39.6701, 0., 2.29, 345.),
             (281.0951, 39.6129, 0., 2.4, 75.4),
             (200.9814, 54.9254, 0., 14.4, 153.),
-            (113.6494, 31.8883, 9., 5.4, 51.56),
+            (113.6494, 31.8883, 9., 5.1, 51.56),
             (316.7248, 38.7494, 0., 31.8, 153.41),
             (30.9748, 42.3297, 4., 9.6, 62.9),
             (12.2762, 57.8152, 4., 13.4, 326.66),
@@ -2578,8 +3026,8 @@ mod tests {
             let mut scene = view(Quat::NONE, optic);
             let params = SkyRenderParams { collim_x_arcmin: tilt, ..Default::default() };
             let field = Field::with_params(scene.eye, optic, params);
-            let star = Star { eq: -Vec3::Z, magnitude: 3., bv: 0. };
-            let sharp = field.point(star.eq * STAR_DISTANCE, star.bv, 11.);
+            let star = Star { eq: -Vec3::Z, magnitude: 3., bv: 0., tight: false };
+            let sharp = field.point(star.eq * STAR_DISTANCE, star.bv, star.magnitude, 11.);
             field.star(&mut scene, star, star.eq, 11., 0.);
             let (core, fan) = scene.puffs.split_last().unwrap();
             let flux: f32 = scene
@@ -2618,7 +3066,7 @@ mod tests {
         let draw = |optic, params, t| {
             let mut scene = view(Quat::NONE, optic);
             let field = Field::with_params(scene.eye, optic, params);
-            let star = Star { eq: -Vec3::Z, magnitude: 3., bv: 0. };
+            let star = Star { eq: -Vec3::Z, magnitude: 3., bv: 0., tight: false };
             field.star(&mut scene, star, star.eq, 11., t);
             scene.puffs
         };
@@ -2803,9 +3251,9 @@ mod tests {
     fn defocus_blur_broadens_eyepiece_stars_and_attenuates_peak_glow() {
         for optic in [Optic::Plossl, Optic::Plossl9] {
             let scene = view(Quat::NONE, optic);
-            let sharp = Field::new(scene.eye, optic, 0.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
-            let slight = Field::new(scene.eye, optic, 25.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
-            let heavy = Field::new(scene.eye, optic, 100.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
+            let sharp = Field::new(scene.eye, optic, 0.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 8., 4.0);
+            let slight = Field::new(scene.eye, optic, 25.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 8., 4.0);
+            let heavy = Field::new(scene.eye, optic, 100.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 8., 4.0);
             assert!(slight.size > sharp.size && heavy.size > slight.size);
             assert!(slight.glow < sharp.glow && heavy.glow < slight.glow && heavy.glow > 0.0);
         }
