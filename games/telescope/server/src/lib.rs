@@ -43,9 +43,6 @@ use telescope_shared::{
     tools::{self, FieldTools},
 };
 
-const CLOCK_RATE: f32 = 12.0;
-const WORK_RATE: f32 = 6.0;
-
 das_entity::component! {
     /// Server-private anchor for drift-free equatorial sidereal tracking.
     /// Avoids per-tick f32 `(az, alt)` rounding accumulation over long observing runs.
@@ -60,16 +57,6 @@ das_entity::component! {
         flip_slew: u32 = 0,
         spare: u32 = 0,
     }
-}
-
-fn sky_clock_rate(elapsed: f32, observing: bool, lamps: f32, adapt: f32, night_cfg: NightConfig) -> f32 {
-    if night_cfg.night_preset() == NightPreset::Autumn {
-        let sky = SkyState::at_night(f64::from(elapsed), lamps, adapt, night_cfg);
-        if sky_events::iss_pass(f64::from(elapsed), &sky).is_some() {
-            return 1.0;
-        }
-    }
-    if observing { WORK_RATE } else { CLOCK_RATE }
 }
 
 fn active_eq_tube_az_alt(world: &World) -> Option<(Entity, f32, f32)> {
@@ -1022,7 +1009,10 @@ impl Rules for TelescopeRules {
                     sync_quest_credits(&mut workshop, &mut obs_prog, before);
                 }
                 GuideCommand::TravelToSite(raw) => {
-                    let _ = obs_prog.travel_to_site(SiteId::from_u8(raw));
+                    let site = SiteId::from_u8(raw);
+                    // Sandbox mode: allow jumping directly to any dark-sky site immediately.
+                    obs_prog.unlocked_sites_mask |= site.bit();
+                    let _ = obs_prog.travel_to_site(site);
                 }
                 GuideCommand::UnlockSiteCredits(raw) => {
                     obs_prog.credits = workshop.credits;
@@ -1121,13 +1111,10 @@ impl Rules for TelescopeRules {
             }
         }
 
-        // Compute authoritative sky clock rate once per tick so night elapsed time and
-        // equatorial sidereal tracking remain strictly locked together (12x walking, 6x
-        // observing/working at telescope, 1x real-time during any active ISS pass).
-        let was_observing = !obs.player.is_none();
-        let tick_lamps =
-            lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + field_tools.headlamp_stray();
-        let sky_rate = sky_clock_rate(lights.elapsed, was_observing, tick_lamps, lights.adapt, night_cfg);
+        // Advance the entire universe uniformly at `sky::TIME_SCALE` across every mode
+        // (yard, Dobsonian observing, EQ observing, ISS passes) so Earth rotation, drift,
+        // sidereal tracking, planet spins, moons, and watch clock share one exact relative speed.
+        let sky_rate = sky::TIME_SCALE;
         let has_player = !obs.player.is_none() || world.view::<&Aim>().next().is_some();
         let next_elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
         let actual_sky_dt = if has_player { f64::from(next_elapsed - lights.elapsed) } else { 0.0 };
@@ -1981,13 +1968,18 @@ mod tests {
         }
         assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, 0.0);
 
-        // With a player joined, clock advances smoothly.
+        // With a player joined, clock advances smoothly at unified `sky::TIME_SCALE`.
         let player = TelescopeRules::join(&mut world, Account::GUEST);
         for _ in 0..10 {
             TelescopeRules::tick(&mut world, 1.0);
         }
         let paused_at = world.get::<HouseLights>(root).unwrap().elapsed;
-        assert!((paused_at - 120.0).abs() < 1e-3, "expected 120s at 12x, got {paused_at}");
+        let expected_10s = 10.0 * sky::TIME_SCALE;
+        assert!(
+            (paused_at - expected_10s).abs() < 1e-3,
+            "expected {expected_10s}s at {}x, got {paused_at}",
+            sky::TIME_SCALE
+        );
 
         // When the last player leaves, the session pauses cleanly at its current timestamp
         // with zero drift while empty.
@@ -2003,10 +1995,14 @@ mod tests {
             TelescopeRules::tick(&mut world, 1.0);
         }
         let resumed = world.get::<HouseLights>(root).unwrap().elapsed;
-        assert!((resumed - (paused_at + 60.0)).abs() < 1e-3, "expected 180s after resume, got {resumed}");
+        let expected_resumed = paused_at + 5.0 * sky::TIME_SCALE;
+        assert!(
+            (resumed - expected_resumed).abs() < 1e-3,
+            "expected {expected_resumed}s after resume, got {resumed}"
+        );
 
         // Long session must never drift past pre-dawn into washed-out 9 AM daylight.
-        for _ in 0..4000 {
+        for _ in 0..8000 {
             TelescopeRules::tick(&mut world, 1.0);
         }
         assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, tools::MAX_NIGHT_ELAPSED_S);
@@ -2197,11 +2193,23 @@ mod tests {
     }
 
     #[test]
-    fn observing_advances_sky_at_6x_slows_to_1x_during_iss_pass_and_eq_tracks_in_lockstep() {
+    fn unified_time_scale_governs_yard_dob_iss_and_eq_tracking_in_lockstep() {
         let mut world = new_world::<Telescope>();
         TelescopeRules::start(&mut world);
         let root = world.only::<HouseLights>().unwrap();
         let player = TelescopeRules::join(&mut world, Account::GUEST);
+
+        // 0. On foot in the yard advances at unified sky::TIME_SCALE.
+        let t_yard0 = world.get::<HouseLights>(root).unwrap().elapsed;
+        for _ in 0..60 {
+            TelescopeRules::tick(&mut world, 1.0 / 60.0);
+        }
+        let dt_yard = world.get::<HouseLights>(root).unwrap().elapsed - t_yard0;
+        assert!(
+            (dt_yard - sky::TIME_SCALE).abs() < 1e-3,
+            "yard must advance sky at TIME_SCALE ({}x), got {dt_yard}",
+            sky::TIME_SCALE
+        );
 
         // Assemble Dobsonian on patio and observe through 32 mm eyepiece.
         let base = items::find_kind(&world, items::PART_DOB_BASE).unwrap();
@@ -2228,25 +2236,27 @@ mod tests {
             aim.alt = 45.0 * DEG;
         }
 
-        // 1. Observing outside an ISS pass advances lights.elapsed at WORK_RATE = 6.0x!
+        // 1. Observing at Dobsonian advances lights.elapsed at unified sky::TIME_SCALE!
         let t0 = world.get::<HouseLights>(root).unwrap().elapsed;
         for _ in 0..60 {
             TelescopeRules::tick(&mut world, 1.0 / 60.0);
         }
         let dt_dob = world.get::<HouseLights>(root).unwrap().elapsed - t0;
         assert!(
-            (dt_dob - WORK_RATE).abs() < 1e-3,
-            "observing at Dobsonian must advance sky at {WORK_RATE}x (expected 6.0s/s), got {dt_dob}"
+            (dt_dob - sky::TIME_SCALE).abs() < 1e-3,
+            "observing at Dobsonian must advance sky at TIME_SCALE ({}x), got {dt_dob}",
+            sky::TIME_SCALE
         );
-        // Star on celestial equator drifts ~90"/sec across the fixed Dobsonian eyepiece!
+        let expected_drift_arcsec =
+            (f64::from(sky::TIME_SCALE) * sky::SIDEREAL * (180.0 / std::f64::consts::PI) * 3600.0) as f32;
         let drift_arcsec =
             (f64::from(dt_dob) * sky::SIDEREAL * (180.0 / std::f64::consts::PI) * 3600.0) as f32;
         assert!(
-            drift_arcsec > 85.0 && drift_arcsec < 95.0,
-            "expected ~90\"/s drift, got {drift_arcsec:.2}\""
+            (drift_arcsec - expected_drift_arcsec).abs() < 0.5,
+            "expected ~{expected_drift_arcsec:.2}\"/s drift, got {drift_arcsec:.2}\""
         );
 
-        // 2. During an active ISS pass (e.g. lunar transit at t = 2669.5 s), rate slows cleanly to 1.0x!
+        // 2. Active ISS pass also runs at the exact same unified sky::TIME_SCALE (no special-case slowdown)!
         world.get_mut::<HouseLights>(root).unwrap().elapsed = (sky_events::ISS_PASS_2_PEAK_S - 0.5) as f32;
         let t_iss0 = world.get::<HouseLights>(root).unwrap().elapsed;
         for _ in 0..60 {
@@ -2254,12 +2264,13 @@ mod tests {
         }
         let dt_iss = world.get::<HouseLights>(root).unwrap().elapsed - t_iss0;
         assert!(
-            (dt_iss - 1.0).abs() < 0.01,
-            "active ISS pass must slow sky clock to 1.0x real time, got {dt_iss}"
+            (dt_iss - sky::TIME_SCALE).abs() < 0.01,
+            "active ISS pass must advance at unified TIME_SCALE ({}x), got {dt_iss}",
+            sky::TIME_SCALE
         );
 
-        // 3. Polar-aligned locked EQ mount tracks WORK_RATE * SIDEREAL in lockstep so target stays centered!
-        world.get_mut::<HouseLights>(root).unwrap().elapsed = 600.0; // outside ISS passes
+        // 3. Polar-aligned locked EQ mount tracks sky::TIME_SCALE * SIDEREAL in lockstep so target stays centered!
+        world.get_mut::<HouseLights>(root).unwrap().elapsed = 600.0;
         let tripod = items::find_kind(&world, items::PART_TRIPOD).unwrap();
         let eq_head = items::find_kind(&world, items::PART_EQ_HEAD).unwrap();
         let cw5 = items::find_kind(&world, items::PART_CW5).unwrap();
@@ -2299,7 +2310,12 @@ mod tests {
             TelescopeRules::tick(&mut world, 1.0 / 60.0);
         }
         let dt_eq = f64::from(world.get::<HouseLights>(root).unwrap().elapsed - t_eq0);
-        assert!((dt_eq - 18.0).abs() < 1e-2, "expected 18.0s sky elapsed in 3s at 6x, got {dt_eq}");
+        let expected_eq_dt = f64::from(3.0 * sky::TIME_SCALE);
+        assert!(
+            (dt_eq - expected_eq_dt).abs() < 1e-2,
+            "expected {expected_eq_dt}s sky elapsed in 3s at {}x, got {dt_eq}",
+            sky::TIME_SCALE
+        );
         let expected_dir = Quat::around(EqSetup::true_ncp(), -(dt_eq * sky::SIDEREAL) as f32).turn(dir0);
         let actual_dir = world.get::<Aim>(player).unwrap().tube().forward();
         let sep_arcsec =
@@ -2307,7 +2323,7 @@ mod tests {
                 * 3600.0;
         assert!(
             sep_arcsec < 0.25,
-            "polar-aligned locked EQ mount must track 6x sky rotation dead-center: sep={sep_arcsec:.4}\" dt_eq={dt_eq:.6} actual={actual_dir:?} expected={expected_dir:?} aim={:?}",
+            "polar-aligned locked EQ mount must track TIME_SCALE sky rotation dead-center: sep={sep_arcsec:.4}\" dt_eq={dt_eq:.6} actual={actual_dir:?} expected={expected_dir:?} aim={:?}",
             world.get::<Aim>(player)
         );
     }

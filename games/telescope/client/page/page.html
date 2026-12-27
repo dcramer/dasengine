@@ -2,6 +2,9 @@
 <script>if(document.head&&document.currentScript&&document.currentScript.previousElementSibling)document.head.appendChild(document.currentScript.previousElementSibling);</script>
 <style>
   [hidden] { display:none !important }
+  /* Authentic left-right optical mirror flip for 90° star diagonals (canvas only; HUD stays right-reading) */
+  #mirror-flip { position:fixed; width:0; height:0; pointer-events:none; overflow:hidden }
+  body:has(#mirror-flip:not([hidden])) canvas { transform:scaleX(-1) }
 
   /* Unified HUD & Field Guide color tokens (lit warm cream default; dark-adapted red below) */
   #hud {
@@ -894,6 +897,7 @@
   }
 </style>
 
+<div id="mirror-flip" data-show="mirror_flip" aria-hidden="true"></div>
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
   <div id="finder" class="reticle" data-show="finder">
@@ -1489,12 +1493,23 @@
             </div>
 
             <div class="nb-card">
+              <h2>Dark-Sky Observing Site</h2>
+              <div class="soft" data-text="night_active_site"></div>
+              <div class="btn-row">
+                <button id="site_backyard" class="nb-btn" data-do="site_go 0" data-mark="site_0_mark">Backyard (Bortle 4)</button>
+                <button id="site_foothills" class="nb-btn" data-do="site_go 1" data-mark="site_1_mark">Foothills (Bortle 3)</button>
+                <button id="site_desert" class="nb-btn" data-do="site_go 2" data-mark="site_2_mark">High Desert (Bortle 1)</button>
+                <button id="site_summit" class="nb-btn" data-do="site_go 3" data-mark="site_3_mark">Mountain Obs. (0.65″)</button>
+              </div>
+            </div>
+
+            <div class="nb-card">
               <h2>Site &amp; Conditions</h2>
               <div class="kv-list">
                 <span class="kv-k">Site</span>
-                <span class="kv-v">Boulder, CO · 40.0° N</span>
+                <span class="kv-v" data-text="night_site_name"></span>
                 <span class="kv-k">Elevation</span>
-                <span class="kv-v mono">1,655 m (5,430 ft)</span>
+                <span class="kv-v mono" data-text="night_site_elevation"></span>
                 <span class="kv-k">Date &amp; Time</span>
                 <span class="kv-v mono" data-text="guide_clock"></span>
                 <span class="kv-k">Moon</span>
@@ -1673,8 +1688,8 @@
       <button id="tab_sky" class="tab" data-do="tab_sky" data-mark="tab_sky_mark">Sky</button>
       <button id="tab_gear" class="tab" data-do="tab_gear" data-mark="tab_gear_mark">Gear</button>
       <button id="tab_nights" class="tab" data-do="tab_nights" data-mark="tab_nights_mark">Nights</button>
-      <button id="tab_workshop" class="tab" data-do="tab_workshop" data-mark="tab_workshop_mark">Shop</button>
-      <button id="tab_club" class="tab" data-do="tab_club" data-mark="tab_club_mark">Club</button>
+      <button id="tab_workshop" class="tab" data-show="career_mode" data-do="tab_workshop" data-mark="tab_workshop_mark">Shop</button>
+      <button id="tab_club" class="tab" data-show="career_mode" data-do="tab_club" data-mark="tab_club_mark">Club</button>
       <button id="tab_keys" class="tab" data-do="tab_keys" data-mark="tab_keys_mark">Keys</button>
     </nav>
   </section>

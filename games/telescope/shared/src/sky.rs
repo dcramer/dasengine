@@ -27,6 +27,16 @@ pub fn to_world(d: Vec3) -> Vec3 {
 
 pub const SIDEREAL: f64 = 1.00273790935 * std::f64::consts::TAU / 86400.0;
 
+/// Unified universe time-acceleration factor (simulated sky seconds per real second).
+///
+/// Changing this single constant scales the entire universe uniformly at the exact same
+/// relative speed: Earth sidereal rotation, yard sky clock, eyepiece drift, EQ sidereal
+/// tracking, planet rotation, Galilean moons, watch clock, and ISS passes.
+pub const TIME_SCALE: f32 = 6.0;
+
+/// Astronomical unit in kilometres (IAU 2012 exact definition).
+const AU_KM: f32 = 149_597_870.7;
+
 /// A snapshot of the observing night. Directions in the yard are east, up, south.
 #[derive(Clone, Copy, Debug)]
 pub struct SkyState {
@@ -40,6 +50,7 @@ pub struct SkyState {
     days: f32,
     positions: [Vec3; 8],
     distances: [f32; 8],
+    sun_distance: f32,
     magnitudes: [f32; 8],
     moon_visible: bool,
 }
@@ -73,7 +84,9 @@ impl SkyState {
             if days == 0. { p } else { p / distances[i] }
         });
         let magnitudes = std::array::from_fn(|i| BODIES[i].1);
-        let sun = refract(rotate(axes, relative(8, SUN).direction_or(SUN)));
+        let sun_rel = relative(8, SUN);
+        let sun_distance = sun_rel.length();
+        let sun = refract(rotate(axes, sun_rel.direction_or(SUN)));
         let moon = refract(rotate(axes, positions[0]));
         let [a, b, c] = PHASE_CHANGE.to_array();
         let phase = (PHASE + days * (a + days * (b + days * c))).clamp(0., 1.);
@@ -91,6 +104,7 @@ impl SkyState {
             days,
             positions,
             distances,
+            sun_distance,
             magnitudes,
             moon_visible: true,
         }
@@ -178,6 +192,7 @@ impl SkyState {
             days,
             positions,
             distances,
+            sun_distance: 1.0,
             magnitudes,
             moon_visible,
         }
@@ -250,11 +265,42 @@ impl SkyState {
         })
     }
 
-    /// Angular radius for the resolved bodies, in radians.
-    pub fn radius(&self, index: usize) -> f32 {
+    /// Geocentric/topocentric distance in AU for all 9 solar-system bodies:
+    /// `0=Moon, 1=Mercury, 2=Venus, 3=Mars, 4=Jupiter, 5=Saturn, 6=Uranus, 7=Neptune, 8=Sun`.
+    pub fn distance_au(&self, index: usize) -> f32 {
+        match index {
+            0..=7 => self.distances[index] * MOTION[index].0,
+            8 => self.sun_distance * MOTION[8].0,
+            _ => 0.0,
+        }
+    }
+
+    /// Apparent angular radius in radians for all 8 solar-system bodies (`0..=7`):
+    /// Moon (`1737.4 km`), Mercury (`2439.7 km`), Venus (`6051.8 km`), Mars (`3396.2 km`),
+    /// Jupiter (`71492 km`), Saturn (`60268 km`), Uranus (`25559 km`), Neptune (`24764 km`).
+    ///
+    /// Moon, Mars, Jupiter, and Saturn match [`Self::radius`] bit-for-bit.
+    pub fn body_radius(&self, index: usize) -> f32 {
         match index {
             0 => asin(1737.4 / (DISTANCE_AU * self.distances[0] * 149_597_870.0)),
+            1 => 2_439.7 / (self.distance_au(1) * AU_KM),
+            2 => 6_051.8 / (self.distance_au(2) * AU_KM),
             3..=5 => RADII[index - 3] / self.distances[index],
+            6 => 25_559.0 / (self.distance_au(6) * AU_KM),
+            7 => 24_764.0 / (self.distance_au(7) * AU_KM),
+            _ => 0.,
+        }
+    }
+
+    /// Angular radius for the resolved bodies, in radians.
+    ///
+    /// NOTE(14A+14D merge): Once Astra 14A's `catalogue.rs` replaces the 3-element
+    /// `["mars", "jupiter", "saturn"][index - 3]` table so Mercury/Venus/Uranus/Neptune
+    /// are handled directly, this can delegate straight to [`Self::body_radius`].
+    pub fn radius(&self, index: usize) -> f32 {
+        match index {
+            0 => self.body_radius(0),
+            3..=5 => self.body_radius(index),
             _ => 0.,
         }
     }
@@ -465,6 +511,35 @@ fn sky_rotation_reprojects_drifting_stars_to_previous_frame() {
     // Reprojection must match to a tiny fraction of a pixel (only differential refraction remains).
     let err_rad = reprojected.distance(vega_before);
     assert!(err_rad < 1e-7, "sky_moved must map Vega(t_now) back to Vega(t_before), err={err_rad:.3e} rad");
+}
+
+#[test]
+fn body_radius_and_distance_au_cover_all_solar_system_bodies_and_sun() {
+    let sky = SkyState::epoch();
+    assert!(TIME_SCALE > 0.0 && TIME_SCALE.is_finite());
+
+    // Sun distance at index 8 (~0.9952 AU in late October).
+    let sun_au = sky.distance_au(8);
+    assert!((sun_au - 0.9952).abs() < 0.002, "expected Sun ~0.9952 AU, got {sun_au}");
+    assert_eq!(sky.distance_au(9), 0.0);
+
+    // Existing resolved bodies match radius() bit-for-bit.
+    for idx in [0, 3, 4, 5] {
+        assert_eq!(sky.body_radius(idx), sky.radius(idx));
+    }
+
+    // All 8 bodies (Moon + 7 planets) have physically exact positive angular radii in radians.
+    let rad_to_arcsec = (180.0 / PI) * 3600.0;
+    let diam_arcsec = |idx| 2.0 * sky.body_radius(idx) * rad_to_arcsec;
+    assert!((diam_arcsec(0) - 1909.0).abs() < 40.0, "Moon diam {}", diam_arcsec(0));
+    assert!((diam_arcsec(1) - 9.96).abs() < 0.3, "Mercury diam {}", diam_arcsec(1));
+    assert!((diam_arcsec(2) - 13.78).abs() < 0.3, "Venus diam {}", diam_arcsec(2));
+    assert!((diam_arcsec(3) - 21.57).abs() < 0.3, "Mars diam {}", diam_arcsec(3));
+    assert!((diam_arcsec(4) - 38.00).abs() < 0.5, "Jupiter diam {}", diam_arcsec(4));
+    assert!((diam_arcsec(5) - 16.61).abs() < 0.3, "Saturn diam {}", diam_arcsec(5));
+    assert!((diam_arcsec(6) - 3.75).abs() < 0.2, "Uranus diam {}", diam_arcsec(6));
+    assert!((diam_arcsec(7) - 2.34).abs() < 0.2, "Neptune diam {}", diam_arcsec(7));
+    assert_eq!(sky.body_radius(8), 0.0);
 }
 
 #[derive(Clone, Copy, Debug)]

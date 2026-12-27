@@ -1018,7 +1018,11 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
     for pose in &mut fastener_poses {
         if pose.visible {
             // Prevent picking knobs/levers through the opaque opposite side of the mount casting.
-            let min_dot = if pose.id.is_pier_bolt() { -0.25 } else { -0.02 };
+            let min_dot = if pose.id.is_pier_bolt() || pose.id == fasteners::FastenerId::AltAzPierBolt {
+                -0.25
+            } else {
+                -0.02
+            };
             if (origin - pose.base).dot(pose.axis) < min_dot {
                 pose.visible = false;
             } else if pose.id.is_pier_bolt()

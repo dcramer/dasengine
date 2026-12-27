@@ -11,9 +11,9 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_CAMERA,
-    VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
-    VIEW_WORKBENCH,
+    AIM_BURROW, AIM_DIAGONAL, AIM_LARKSPUR, AIM_TRACKING, Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand,
+    Observing, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE,
+    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
     astro_cam::{ObservatoryProgress, QualityGrade, QuestId, SensorMode, SiteId},
     eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
@@ -27,6 +27,7 @@ use telescope_shared::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
         LIGHT_BED, LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
     },
+    inspect_target,
     items::{
         self, BEARING_HEIGHT, GearItem, PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8,
         PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6,
@@ -44,7 +45,7 @@ use telescope_shared::{
     patio_props,
     repair_sim::{self, CradleState, JobStage, UpgradeId, WorkshopState},
     seasons::{MoonMode, NightConfig, NightPreset},
-    sky::{DEG, Optic, SkyState, angles, equatorial},
+    sky::{self, DEG, Optic, SkyState, angles, equatorial},
     tools::{
         COMPASS_NEEDLE_PIVOT, FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_COMPASS,
         SHED_FLASHLIGHT,
@@ -1020,11 +1021,16 @@ fn house_toys_constellations_and_highlights_behave_cleanly() {
     assert!(game.seats[0].scene.as_ref().unwrap().bodies.iter().all(|b| b.highlight == Vec3::ZERO));
     assert!(game.seats[0].scene.as_ref().unwrap().items.iter().all(|it| it.highlight == Vec3::ZERO));
 
-    // Walk outside, verify night clock advances at 12×, and KeyN toggles constellation lines.
+    // Walk outside, verify night clock advances at unified sky::TIME_SCALE, and KeyN toggles constellation lines.
     exit_house_to_patio(&mut game);
     let start_t = lights(&game).elapsed;
     game.steps(60);
-    assert!(lights(&game).elapsed > start_t + 10.0);
+    let elapsed_1s = lights(&game).elapsed - start_t;
+    assert!(
+        (elapsed_1s - sky::TIME_SCALE).abs() < 0.25,
+        "yard sky clock must advance at unified TIME_SCALE ({}), got {elapsed_1s}",
+        sky::TIME_SCALE
+    );
 
     face(&mut game, Vec3::new(0.0, 25.0, 10.0));
     let sparks = |g: &Game| {
@@ -5106,8 +5112,18 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
         pad_click(&mut game, "pad_enter"); // confirm pier flip to clear tripod leg
     }
     game.until("1-Star align slew finishes", 1800, |g| !rig_optics(g).goto_active);
-    game.steps(4);
-    assert!(game.seats[0].page.value("pad_lcd_2").contains("PRESS ENTER TO ALIGN"));
+    game.steps(10);
+    assert!(
+        game.seats[0].page.value("pad_lcd_2").contains("PRESS ENTER TO ALIGN"),
+        "expected PRESS ENTER TO ALIGN, screen={:?} notice={:?} goto_status={} lcd=[{:?}, {:?}, {:?}, {:?}]",
+        goto_pad(&game).screen(),
+        goto_pad(&game).notice(),
+        rig_optics(&game).goto_status,
+        game.seats[0].page.value("pad_lcd_0"),
+        game.seats[0].page.value("pad_lcd_1"),
+        game.seats[0].page.value("pad_lcd_2"),
+        game.seats[0].page.value("pad_lcd_3"),
+    );
     pad_click(&mut game, "pad_enter"); // confirm star alignment!
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::OneStar);
     assert!(game.seats[0].page.value("pad_lcd_0").contains("1-STAR OK"));
@@ -5123,7 +5139,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
         pad_click(&mut game, "pad_enter");
     }
     game.until("2-Star align Star 1 slew finishes", 1800, |g| !rig_optics(g).goto_active);
-    game.steps(4);
+    game.steps(10);
     pad_click(&mut game, "pad_enter"); // confirm Star 1 -> PICK STAR 2/2
     assert!(game.seats[0].page.value("pad_lcd_0").contains("ALIGN STAR 2/2"));
     pad_click(&mut game, "pad_down"); // pick a well-separated 2nd bright star
@@ -5132,7 +5148,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
         pad_click(&mut game, "pad_enter");
     }
     game.until("2-Star align Star 2 slew finishes", 1800, |g| !rig_optics(g).goto_active);
-    game.steps(4);
+    game.steps(10);
     pad_click(&mut game, "pad_enter"); // confirm Star 2 -> 2-STAR OK!
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::TwoStar);
     assert!(game.seats[0].page.value("pad_lcd_0").contains("2-STAR OK"));
@@ -6815,5 +6831,563 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
         html.contains("transition:transform 0.14s ease-out")
             && html.contains("transition:cx 0.14s ease-out, cy 0.14s ease-out"),
         "workbench laser SVG dots must have smooth 0.14s ease-out CSS transitions"
+    );
+}
+
+#[test]
+fn wave14d_unified_time_scale_across_yard_dob_eq_and_iss_pass() {
+    let mut game = Game::new(1);
+    game.steps(4);
+
+    let root = game.host.world.only::<HouseLights>().unwrap();
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+
+    // 1. Yard on foot advances at unified sky::TIME_SCALE.
+    let t_yard0 = game.host.world.get::<HouseLights>(root).unwrap().elapsed;
+    game.steps(60);
+    let dt_yard = game.host.world.get::<HouseLights>(root).unwrap().elapsed - t_yard0;
+    assert!(
+        (dt_yard - sky::TIME_SCALE).abs() < 0.05,
+        "yard must advance at TIME_SCALE ({}), got {dt_yard}",
+        sky::TIME_SCALE
+    );
+
+    // 2. Dobsonian observing advances at the exact same unified sky::TIME_SCALE.
+    let base = gear_entity(&game, PART_DOB_BASE);
+    let dob = gear_entity(&game, PART_BIG_TUB_8);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+    assert!(items::pick_up(&mut game.host.world, player, base));
+    assert!(items::place_base(&mut game.host.world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, dob));
+    assert!(items::fit_item(&mut game.host.world, player, dob, base));
+    assert!(items::toggle_cap(&mut game.host.world, dob));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, dob));
+    {
+        let mut obs = game.host.world.get_mut::<Observing>(root).unwrap();
+        obs.player = player;
+        obs.tube = dob;
+        let mut a = game.host.world.get_mut::<Aim>(player).unwrap();
+        a.view = 2;
+        a.eyepiece = PART_EYEPIECE_32;
+        a.az = 180.0 * DEG;
+        a.alt = 40.0 * DEG;
+    }
+    let t_dob0 = game.host.world.get::<HouseLights>(root).unwrap().elapsed;
+    game.steps(60);
+    let dt_dob = game.host.world.get::<HouseLights>(root).unwrap().elapsed - t_dob0;
+    assert!(
+        (dt_dob - sky::TIME_SCALE).abs() < 0.05,
+        "Dobsonian observing must advance at TIME_SCALE ({}), got {dt_dob}",
+        sky::TIME_SCALE
+    );
+
+    // 3. Active ISS pass also advances at the exact same unified sky::TIME_SCALE.
+    game.host.world.get_mut::<HouseLights>(root).unwrap().elapsed =
+        (telescope_shared::sky_events::ISS_PASS_2_PEAK_S - 0.5) as f32;
+    let t_iss0 = game.host.world.get::<HouseLights>(root).unwrap().elapsed;
+    game.steps(60);
+    let dt_iss = game.host.world.get::<HouseLights>(root).unwrap().elapsed - t_iss0;
+    assert!(
+        (dt_iss - sky::TIME_SCALE).abs() < 0.05,
+        "ISS pass must advance at TIME_SCALE ({}), got {dt_iss}",
+        sky::TIME_SCALE
+    );
+
+    // 4. Polar-aligned EQ observing advances at the exact same unified sky::TIME_SCALE.
+    game.host.world.get_mut::<HouseLights>(root).unwrap().elapsed = 400.0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let cw5 = gear_entity(&game, PART_CW5);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(1.5, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw5));
+    assert!(items::fit_item(&mut game.host.world, player, cw5, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, eq_head));
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        eq.lock_clutches();
+    }
+    {
+        let mut obs = game.host.world.get_mut::<Observing>(root).unwrap();
+        obs.player = player;
+        obs.tube = lark;
+        let mut a = game.host.world.get_mut::<Aim>(player).unwrap();
+        a.view = 2;
+        a.flags = AIM_LARKSPUR | AIM_TRACKING;
+        a.eyepiece = PART_EYEPIECE_32;
+        a.az = 120.0 * DEG;
+        a.alt = 45.0 * DEG;
+    }
+    let t_eq0 = game.host.world.get::<HouseLights>(root).unwrap().elapsed;
+    game.steps(60);
+    let dt_eq = game.host.world.get::<HouseLights>(root).unwrap().elapsed - t_eq0;
+    assert!(
+        (dt_eq - sky::TIME_SCALE).abs() < 0.05,
+        "EQ observing must advance at TIME_SCALE ({}), got {dt_eq}",
+        sky::TIME_SCALE
+    );
+}
+
+#[test]
+fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
+    let html = include_str!("../page/page.html");
+    assert!(
+        html.contains("data-show=\"mirror_flip\"")
+            && html.contains("body:has(#mirror-flip:not([hidden])) canvas { transform:scaleX(-1) }"),
+        "page.html must mirror-flip only the WebGL/WebGPU canvas when mirror_flip is active"
+    );
+
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    // Naked eye in yard -> mirror_flip OFF.
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "");
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let burrow = gear_entity(&game, PART_BURROW_127);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let diag = gear_entity(&game, PART_STAR_DIAGONAL);
+    let ep20 = gear_entity(&game, PART_EYEPIECE_20);
+    let finder = gear_entity(&game, PART_FINDER_850);
+    let red_dot = gear_entity(&game, PART_RED_DOT);
+    let cam = gear_entity(&game, PART_CMOS_CAMERA);
+    let dob_base = gear_entity(&game, PART_DOB_BASE);
+    let dob = gear_entity(&game, PART_BIG_TUB_8);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+
+    // 1. Burrow 127 straight-through (no 90° diagonal) + 8x50 finder -> mirror_flip OFF in both!
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, burrow));
+    assert!(items::fit_item(&mut game.host.world, player, burrow, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, finder));
+    assert!(items::fit_item(&mut game.host.world, player, finder, burrow));
+    assert!(items::pick_up(&mut game.host.world, player, ep20));
+    assert!(items::fit_item(&mut game.host.world, player, ep20, burrow));
+    game.steps(8);
+
+    let ep20_at = game.host.world.get::<Spot>(ep20).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(ep20_at.x + 0.55, 0.035, ep20_at.z + 0.55));
+    face(&mut game, ep20_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    if aim(&game).view == 1 {
+        game.seats[0].press("KeyE");
+        game.steps(8);
+    }
+    assert_eq!(aim(&game).view, 2);
+    assert!(!aim(&game).optic().is_mirror_flipped());
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "straight-through Burrow 127 must not flip");
+    // Switch to 8x50 finder -> OFF.
+    game.seats[0].press("KeyE");
+    game.steps(8);
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "8x50 finder must not flip");
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 2. Fit physical 90° Star Diagonal on Burrow 127 -> mirror_flip ON in eyepiece, OFF in finder!
+    assert!(items::pick_up(&mut game.host.world, player, diag));
+    assert!(items::fit_item(&mut game.host.world, player, diag, burrow));
+    game.steps(8);
+    let ep20_at = game.host.world.get::<Spot>(ep20).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(ep20_at.x, 0.035, ep20_at.z + 0.85));
+    face(&mut game, ep20_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    if aim(&game).view == 1 {
+        game.seats[0].press("KeyE");
+        game.steps(8);
+    }
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).optic().is_mirror_flipped());
+    assert_eq!(
+        game.seats[0].page.value("mirror_flip"),
+        "1",
+        "Burrow 127 + 90° star diagonal must set mirror_flip=1"
+    );
+    // Switch to 8x50 finder while diagonal is mounted -> mirror_flip turns OFF!
+    game.seats[0].press("KeyE");
+    game.steps(8);
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "8x50 finder turns mirror_flip OFF");
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 3. Swap to Larkspur 80 + Red-Dot + 90° Star Diagonal -> ON in eyepiece, OFF in Red-Dot!
+    assert!(items::remove_item(&mut game.host.world, player, ep20));
+    assert!(items::put_home(&mut game.host.world, player, ep20));
+    assert!(items::remove_item(&mut game.host.world, player, diag));
+    assert!(items::put_home(&mut game.host.world, player, diag));
+    assert!(items::remove_item(&mut game.host.world, player, finder));
+    assert!(items::put_home(&mut game.host.world, player, finder));
+    assert!(items::remove_item(&mut game.host.world, player, burrow));
+    assert!(items::put_home(&mut game.host.world, player, burrow));
+
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, red_dot));
+    assert!(items::fit_item(&mut game.host.world, player, red_dot, lark));
+    assert!(items::pick_up(&mut game.host.world, player, diag));
+    assert!(items::fit_item(&mut game.host.world, player, diag, lark));
+    assert!(items::pick_up(&mut game.host.world, player, ep20));
+    assert!(items::fit_item(&mut game.host.world, player, ep20, lark));
+    game.steps(8);
+
+    let ep20_at = game.host.world.get::<Spot>(ep20).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(ep20_at.x + 0.55, 0.035, ep20_at.z + 0.55));
+    face(&mut game, ep20_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    if aim(&game).view == 1 {
+        game.seats[0].press("KeyE");
+        game.steps(8);
+    }
+    assert_eq!(aim(&game).view, 2);
+    assert_eq!(
+        game.seats[0].page.value("mirror_flip"),
+        "1",
+        "Larkspur 80 + 90° star diagonal must set mirror_flip=1"
+    );
+    game.seats[0].press("KeyE");
+    game.steps(8);
+    assert_eq!(aim(&game).view, 1);
+    assert!(aim(&game).is_red_dot());
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "Red-Dot finder turns mirror_flip OFF");
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 4. Swap eyepiece for CMOS camera -> mirror_flip OFF!
+    assert!(items::remove_item(&mut game.host.world, player, ep20));
+    assert!(items::put_home(&mut game.host.world, player, ep20));
+    assert!(items::remove_item(&mut game.host.world, player, diag));
+    assert!(items::put_home(&mut game.host.world, player, diag));
+    assert!(items::pick_up(&mut game.host.world, player, cam));
+    assert!(items::fit_item(&mut game.host.world, player, cam, lark));
+    game.steps(8);
+    let cam_at = game.host.world.get::<Spot>(cam).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(cam_at.x, 0.035, cam_at.z + 0.75));
+    face(&mut game, cam_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    if aim(&game).view == 1 || aim(&game).view == VIEW_GRAB {
+        game.seats[0].press("KeyE");
+        game.steps(8);
+    }
+    assert_eq!(aim(&game).view, VIEW_CAMERA);
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "CMOS camera must not mirror-flip");
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 5. Big Tub 8 Newtonian -> inverted, NOT mirror-flipped!
+    assert!(items::pick_up(&mut game.host.world, player, dob_base));
+    assert!(items::place_base(&mut game.host.world, player, dob_base, Vec3::new(2.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, dob));
+    assert!(items::fit_item(&mut game.host.world, player, dob, dob_base));
+    assert!(items::toggle_cap(&mut game.host.world, dob));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, dob));
+    game.steps(8);
+    let e32_at = game.host.world.get::<Spot>(e32).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x, 0.035, e32_at.z + 1.05));
+    face(&mut game, e32_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    if aim(&game).view == VIEW_GRAB || aim(&game).view == 1 {
+        game.seats[0].press("KeyE");
+        game.steps(8);
+    }
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).optic().is_inverted() && !aim(&game).optic().is_mirror_flipped());
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "Newtonian must not mirror-flip");
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+
+    // 6. 10x50 Binoculars -> upright, NOT mirror-flipped!
+    {
+        let root = game.host.world.only::<HouseLife>().unwrap();
+        let mut life = *game.host.world.get::<HouseLife>(root).unwrap();
+        life.interact_binoculars_table();
+        game.host.world.insert(root, life);
+    }
+    game.steps(10);
+    game.seats[0].press("KeyB");
+    game.steps(14);
+    assert_eq!(aim(&game).view, VIEW_BINOS);
+    assert_eq!(game.seats[0].page.value("mirror_flip"), "", "10x50 binoculars must not mirror-flip");
+    game.seats[0].press("KeyB");
+    game.steps(8);
+
+    // 7. Verify horizontal pan sign mirrors (-1) while vertical pan stays upright (+1) on 90° star diagonal.
+    let mut diag_aim = Aim {
+        az: 180.0 * DEG,
+        alt: 45.0 * DEG,
+        view: 2,
+        eyepiece: PART_EYEPIECE_20,
+        flags: AIM_BURROW | AIM_DIAGONAL,
+        ..Aim::default()
+    };
+    assert!(diag_aim.optic().is_mirror_flipped());
+    let az0 = diag_aim.az;
+    let alt0 = diag_aim.alt;
+    diag_aim.nudge(0.05, 0.05);
+    assert!(diag_aim.az < az0, "mirror-flipped horizontal pan right must decrease az");
+    assert!(diag_aim.alt > alt0, "mirror-flipped vertical pan up must stay upright and increase alt");
+}
+
+#[test]
+fn wave14d_cmos_camera_grain_denoising_with_tec_and_stacking() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let cw5 = gear_entity(&game, PART_CW5);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let cam = gear_entity(&game, PART_CMOS_CAMERA);
+
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw5));
+    assert!(items::fit_item(&mut game.host.world, player, cw5, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, cam));
+    assert!(items::fit_item(&mut game.host.world, player, cam, meridian));
+    game.steps(6);
+
+    // Outside VIEW_CAMERA, scene.look.grain is 0.0.
+    assert_eq!(game.seats[0].scene.as_ref().unwrap().look.grain, 0.0);
+
+    // Enter VIEW_CAMERA.
+    let cam_at = game.host.world.get::<Spot>(cam).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(cam_at.x, 0.035, cam_at.z + 0.95));
+    face(&mut game, cam_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    assert_eq!(aim(&game).view, VIEW_CAMERA);
+
+    // Uncooled (+6°C, 0 subs): noticeable CMOS thermal/readout grain (~0.085).
+    let g_uncooled_0 = game.seats[0].scene.as_ref().unwrap().look.grain;
+    assert!(
+        g_uncooled_0 > 0.07 && g_uncooled_0 < 0.10,
+        "uncooled 0-sub camera grain expected ~0.085, got {g_uncooled_0}"
+    );
+
+    // Turn on TEC cooler and cool to -10°C -> grain drops strictly monotonically!
+    ask_ui(&mut game, "cam_cooler");
+    for _ in 0..5 {
+        game.steps(60);
+    }
+    let g_cooling = game.seats[0].scene.as_ref().unwrap().look.grain;
+    assert!(g_cooling < g_uncooled_0, "cooling sensor must reduce grain: {g_cooling} vs {g_uncooled_0}");
+
+    for _ in 0..12 {
+        game.steps(60);
+    }
+    assert!(observatory_progress(&game).is_cooler_regulated());
+    let g_cooled_0 = game.seats[0].scene.as_ref().unwrap().look.grain;
+    assert!(
+        g_cooled_0 < g_cooling,
+        "regulated -10°C sensor must drop grain further: {g_cooled_0} vs {g_cooling}"
+    );
+
+    // Stack subframes (1 -> 4 -> 12): grain drops monotonically by 1 / sqrt(1 + sub_count)!
+    ask_ui(&mut game, "cam_sub");
+    let g_sub1 = game.seats[0].scene.as_ref().unwrap().look.grain;
+    for _ in 0..3 {
+        ask_ui(&mut game, "cam_sub");
+    }
+    let g_sub4 = game.seats[0].scene.as_ref().unwrap().look.grain;
+    for _ in 0..8 {
+        ask_ui(&mut game, "cam_sub");
+    }
+    let g_sub12 = game.seats[0].scene.as_ref().unwrap().look.grain;
+
+    assert!(
+        g_cooled_0 > g_sub1 && g_sub1 > g_sub4 && g_sub4 > g_sub12 && g_sub12 > 0.0 && g_sub12 < 0.02,
+        "grain must fall monotonically with stack count: 0={g_cooled_0:.4}, 1={g_sub1:.4}, 4={g_sub4:.4}, 12={g_sub12:.4}"
+    );
+}
+
+#[test]
+fn wave14d_sandbox_nights_dark_sky_sites_and_hidden_economy_tabs() {
+    let mut game = Game::new(1);
+    game.steps(6);
+
+    // Economy tabs (Shop / Club) stay hidden in default Sandbox mode (`career_mode == ""`).
+    game.seats[0].press("Tab");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("career_mode"), "");
+
+    // Open Nights tab and jump directly to every dark-sky site in Sandbox without grinding quests!
+    ask_ui(&mut game, "tab_nights");
+    assert_eq!(game.seats[0].page.value("guide_tab"), "nights");
+    assert_eq!(observatory_progress(&game).site(), SiteId::BackyardPatio);
+    assert_eq!(game.seats[0].page.value("site_0_mark"), "active");
+
+    for (site, mark_key) in [
+        (SiteId::FoothillsOverlook, "site_1_mark"),
+        (SiteId::HighDesertMesa, "site_2_mark"),
+        (SiteId::MountainObservatory, "site_3_mark"),
+        (SiteId::BackyardPatio, "site_0_mark"),
+    ] {
+        ask_ui(&mut game, &format!("site_go {}", site.as_u8()));
+        assert_eq!(observatory_progress(&game).site(), site);
+        assert_eq!(game.seats[0].page.value(mark_key), "active");
+        assert!(
+            game.seats[0].page.value("night_active_site").contains(site.spec().name),
+            "Nights tab must display active site {}",
+            site.spec().name
+        );
+    }
+}
+
+#[test]
+fn wave14d_altaz_head_tactile_fasteners_raycast_highlight_and_animation() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let burrow = gear_entity(&game, PART_BURROW_127);
+
+    // Mount Tripod + Alt-Az Head + Burrow 127 on the patio.
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, burrow));
+    assert!(items::fit_item(&mut game.host.world, player, burrow, altaz));
+    game.steps(8);
+
+    // 1. All 3 Alt-Az fasteners are visible, raycastable, individually cyan-highlighted, and animate cleanly!
+    for (id, stand_offset) in [
+        (FastenerId::AltAzPierBolt, Vec3::new(0.0, 0.0, -0.75)),
+        (FastenerId::AltAzTensionKnob, Vec3::new(0.75, 0.0, 0.0)),
+        (FastenerId::AltAzSaddleKnob, Vec3::new(-0.75, 0.0, 0.0)),
+    ] {
+        let pose0 = items::fastener_world_poses(&game.host.world)[id.as_u8() as usize];
+        assert!(pose0.visible, "{id:?} must be visible when Alt-Az Head is fitted");
+        let knob = pose0.knob_center();
+
+        walk_to(&mut game, Vec3::new(knob.x + stand_offset.x, 0.035, knob.z + stand_offset.z));
+        face(&mut game, knob);
+        game.steps(6);
+
+        // Verify exact individual raycast hit & cyan highlight!
+        let target = inspect_target(&game.host.world, player);
+        assert_eq!(
+            target.primary,
+            Some(WorldTarget::Fastener(id.as_u8())),
+            "aiming at {id:?} must select it individually, got {:?}",
+            target.primary
+        );
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let body_before = scene
+            .bodies
+            .iter()
+            .find(|b| b.id == named("fastener", u64::from(id.as_u8())))
+            .expect("Alt-Az fastener mesh must render");
+        assert!(
+            body_before.highlight.y > 0.5 && body_before.highlight.z > 0.5,
+            "{id:?} must highlight individually in cyan, got {:?}",
+            body_before.highlight
+        );
+        let at_before = body_before.at;
+        let turn_before = body_before.turn;
+
+        // Press E -> fastener animates smoothly to 1.0 (seated/locked)!
+        game.seats[0].press("KeyE");
+        game.steps(45);
+        assert!(
+            rig_fasteners(&game).get(id) >= fasteners::TIGHT_THRESHOLD,
+            "{id:?} must tighten/lock after pressing E, got {}",
+            rig_fasteners(&game).get(id)
+        );
+        let scene_after = game.seats[0].scene.as_ref().unwrap();
+        let body_after = scene_after
+            .bodies
+            .iter()
+            .find(|b| b.id == named("fastener", u64::from(id.as_u8())))
+            .expect("Alt-Az fastener mesh must still render");
+        if id.is_lever() {
+            // Lever swings 90° in place!
+            let angle = 2.0 * das_math::acos(turn_before.dot(body_after.turn).abs().clamp(0.0, 1.0));
+            assert!(
+                (angle - std::f32::consts::FRAC_PI_2).abs() < 0.05,
+                "{id:?} lever must rotate 90°, got {:.3} rad",
+                angle
+            );
+        } else {
+            // Threaded bolt/knob advances axially by travel_m()!
+            let moved_m = body_after.at.distance(at_before);
+            assert!(
+                (moved_m - id.travel_m()).abs() < 0.0015,
+                "{id:?} must travel {:.4} m axially, moved {:.4} m",
+                id.travel_m(),
+                moved_m
+            );
+        }
+    }
+
+    // 2. Verify AltAzSaddleKnob pitches cleanly in lockstep with altaz_saddle across altitudes!
+    let mut saddle_knob_positions = Vec::new();
+    for alt_deg in [15.0_f32, 45.0, 75.0] {
+        game.host.world.get_mut::<GearItem>(burrow).unwrap().alt = alt_deg * DEG;
+        items::sync_fitted_transforms(&mut game.host.world);
+        game.steps(10);
+
+        let head_spot = *game.host.world.get::<Spot>(altaz).unwrap();
+        let (saddle_at, saddle_turn) =
+            items::altaz_saddle_pose(head_spot.at.narrow(), head_spot.turn, alt_deg * DEG);
+        let (local_anchor, local_axis) = items::fastener_local_anchor(FastenerId::AltAzSaddleKnob);
+        let expected = fasteners::compute_pose(
+            FastenerId::AltAzSaddleKnob,
+            saddle_at,
+            saddle_turn,
+            local_anchor,
+            local_axis,
+            rig_fasteners(&game).get(FastenerId::AltAzSaddleKnob),
+        );
+        let actual =
+            items::fastener_world_poses(&game.host.world)[FastenerId::AltAzSaddleKnob.as_u8() as usize];
+        assert!(
+            actual.head_at.distance(expected.head_at) < 1e-4,
+            "alt {alt_deg}°: AltAzSaddleKnob must pitch flush with altaz_saddle"
+        );
+        saddle_knob_positions.push(actual.head_at);
+    }
+    assert!(
+        saddle_knob_positions[0].distance(saddle_knob_positions[2]) > 0.05,
+        "AltAzSaddleKnob world position must visibly sweep along the pitch arc"
     );
 }

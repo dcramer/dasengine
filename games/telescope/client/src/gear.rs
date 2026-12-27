@@ -126,11 +126,13 @@ const CYAN: Vec3 = Vec3::new(0.28, 0.94, 1.0);
 
 fn fastener_mesh_name(id: FastenerId) -> &'static str {
     match id {
-        FastenerId::PierBoltFL | FastenerId::PierBoltFR | FastenerId::PierBoltRL | FastenerId::PierBoltRR => {
-            "pier_bolt"
-        }
-        FastenerId::SaddleFront | FastenerId::SaddleRear => "saddle_knob",
-        FastenerId::ClutchRa | FastenerId::ClutchDec => "clutch_knob",
+        FastenerId::PierBoltFL
+        | FastenerId::PierBoltFR
+        | FastenerId::PierBoltRL
+        | FastenerId::PierBoltRR
+        | FastenerId::AltAzPierBolt => "pier_bolt",
+        FastenerId::SaddleFront | FastenerId::SaddleRear | FastenerId::AltAzSaddleKnob => "saddle_knob",
+        FastenerId::ClutchRa | FastenerId::ClutchDec | FastenerId::AltAzTensionKnob => "clutch_knob",
         FastenerId::CwLock => "cw_knob",
         FastenerId::DobFocuserLock | FastenerId::LarkFocuserLock => "focuser_screw",
     }
@@ -1915,6 +1917,55 @@ impl Gear {
                             highlight,
                             ..Body::default()
                         });
+                    }
+                    if !is_mine && item.state == STATE_FITTED {
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::AltAzPierBolt,
+                            head_pose,
+                            live_fasteners.get(FastenerId::AltAzPierBolt),
+                            true,
+                            Vec3::ZERO,
+                        );
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::AltAzTensionKnob,
+                            head_pose,
+                            live_fasteners.get(FastenerId::AltAzTensionKnob),
+                            true,
+                            Vec3::ZERO,
+                        );
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::AltAzSaddleKnob,
+                            saddle_pose,
+                            live_fasteners.get(FastenerId::AltAzSaddleKnob),
+                            true,
+                            Vec3::ZERO,
+                        );
+                    } else {
+                        // Keep the clutch lever & Vixen saddle clamp knob seated visually when in shed/carried/loose.
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::AltAzTensionKnob,
+                            head_pose,
+                            0.0,
+                            false,
+                            highlight,
+                        );
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::AltAzSaddleKnob,
+                            saddle_pose,
+                            1.0,
+                            false,
+                            highlight,
+                        );
                     }
                 }
                 PART_BURROW_127 => {

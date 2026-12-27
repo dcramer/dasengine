@@ -2,19 +2,20 @@
 //! raycast targeting for Car-Mechanic-Simulator-style telescope assembly and tuning.
 //!
 //! Pure deterministic Rust built on `das_entity` and `das_math` (zero `HashMap`, zero platform
-//! transcendentals, zero threads or clocks). Tracks 11 distinct physical fasteners:
+//! transcendentals, zero threads or clocks). Tracks 14 distinct physical fasteners:
 //! - 4 under-flange EQ pier bolts (`PierBoltFL`, `PierBoltFR`, `PierBoltRL`, `PierBoltRR`)
 //! - 2 Vixen dovetail saddle clamp knobs (`SaddleFront`, `SaddleRear`)
 //! - 2 quarter-turn EQ axis clutch levers (`ClutchRa`, `ClutchDec`)
 //! - 1 counterweight shaft lock knob (`CwLock`)
 //! - 2 eyepiece focuser thumbscrews (`DobFocuserLock`, `LarkFocuserLock`)
+//! - 3 Alt-Az head fasteners (`AltAzPierBolt`, `AltAzTensionKnob`, `AltAzSaddleKnob`)
 
 use das_entity::{World, component};
 use das_math::{Quat, Vec3};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 /// Total number of tracked physical fasteners across the telescope rigs.
-pub const FASTENER_COUNT: usize = 11;
+pub const FASTENER_COUNT: usize = 14;
 
 /// Sentinel value for `RigFasteners::active_id` when no fastener is actively turning.
 pub const NO_ACTIVE_FASTENER: u8 = 255;
@@ -59,11 +60,13 @@ pub const FASTENER_REACH_M: f32 = 1.65;
 pub const PART_EQ_HEAD: u32 = 8;
 pub const PART_CW5: u32 = 9;
 pub const PART_LARKSPUR_80: u32 = 10;
+pub const PART_BURROW_127: u32 = 15;
+pub const PART_ALTAZ_HEAD: u32 = 17;
 
 /// Quarter-turn progress crossings that emit a rhythmic ratchet/thread tick sound.
 const TICK_MARKS: [f32; 3] = [0.25, 0.50, 0.75];
 
-/// Identifies one of the 11 distinct physical bolts, clamp knobs, clutch levers, or thumbscrews.
+/// Identifies one of the 14 distinct physical bolts, clamp knobs, clutch levers, or thumbscrews.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum FastenerId {
@@ -78,10 +81,13 @@ pub enum FastenerId {
     CwLock = 8,
     DobFocuserLock = 9,
     LarkFocuserLock = 10,
+    AltAzPierBolt = 11,
+    AltAzTensionKnob = 12,
+    AltAzSaddleKnob = 13,
 }
 
 impl FastenerId {
-    /// All 11 fasteners in canonical discriminant order (`0..=10`).
+    /// All 14 fasteners in canonical discriminant order (`0..=13`).
     pub const ALL: [Self; FASTENER_COUNT] = [
         Self::PierBoltFL,
         Self::PierBoltFR,
@@ -94,6 +100,9 @@ impl FastenerId {
         Self::CwLock,
         Self::DobFocuserLock,
         Self::LarkFocuserLock,
+        Self::AltAzPierBolt,
+        Self::AltAzTensionKnob,
+        Self::AltAzSaddleKnob,
     ];
 
     /// The 4 under-flange equatorial mount pier bolts.
@@ -106,7 +115,11 @@ impl FastenerId {
     /// The 2 quarter-turn equatorial axis clutch levers.
     pub const CLUTCHES: [Self; 2] = [Self::ClutchRa, Self::ClutchDec];
 
-    /// Converts a raw `u8` discriminant (`0..=10`) into a [`FastenerId`].
+    /// The 3 tactile fasteners on the Alt-Az tripod head & pitching Vixen saddle.
+    pub const ALTAZ_FASTENERS: [Self; 3] =
+        [Self::AltAzPierBolt, Self::AltAzTensionKnob, Self::AltAzSaddleKnob];
+
+    /// Converts a raw `u8` discriminant (`0..=13`) into a [`FastenerId`].
     pub const fn from_u8(raw: u8) -> Option<Self> {
         match raw {
             0 => Some(Self::PierBoltFL),
@@ -120,11 +133,14 @@ impl FastenerId {
             8 => Some(Self::CwLock),
             9 => Some(Self::DobFocuserLock),
             10 => Some(Self::LarkFocuserLock),
+            11 => Some(Self::AltAzPierBolt),
+            12 => Some(Self::AltAzTensionKnob),
+            13 => Some(Self::AltAzSaddleKnob),
             _ => None,
         }
     }
 
-    /// Returns the numeric discriminant (`0..=10`).
+    /// Returns the numeric discriminant (`0..=13`).
     pub const fn as_u8(self) -> u8 {
         self as u8
     }
@@ -148,17 +164,25 @@ impl FastenerId {
             Self::CwLock => "Counterweight lock knob",
             Self::DobFocuserLock => "Dobsonian eyepiece thumbscrew",
             Self::LarkFocuserLock => "Larkspur eyepiece thumbscrew",
+            Self::AltAzPierBolt => "Alt-Az tripod pier bolt",
+            Self::AltAzTensionKnob => "Alt-Az altitude clutch lever",
+            Self::AltAzSaddleKnob => "Alt-Az Vixen saddle clamp knob",
         }
     }
 
-    /// True for quarter-turn cam/wing clutch levers (`ClutchRa`, `ClutchDec`).
+    /// True for quarter-turn cam/wing clutch levers (`ClutchRa`, `ClutchDec`, `AltAzTensionKnob`).
     pub const fn is_lever(self) -> bool {
-        matches!(self, Self::ClutchRa | Self::ClutchDec)
+        matches!(self, Self::ClutchRa | Self::ClutchDec | Self::AltAzTensionKnob)
     }
 
     /// True for the 4 equatorial mount pier bolts (`PierBoltFL..=PierBoltRR`).
     pub const fn is_pier_bolt(self) -> bool {
         matches!(self, Self::PierBoltFL | Self::PierBoltFR | Self::PierBoltRL | Self::PierBoltRR)
+    }
+
+    /// True for the 3 Alt-Az head fasteners (`AltAzPierBolt`, `AltAzTensionKnob`, `AltAzSaddleKnob`).
+    pub const fn is_altaz_fastener(self) -> bool {
+        matches!(self, Self::AltAzPierBolt | Self::AltAzTensionKnob | Self::AltAzSaddleKnob)
     }
 
     /// True for the 2 Vixen dovetail saddle clamp knobs.
@@ -174,10 +198,14 @@ impl FastenerId {
     /// Linear axial travel in metres between fully seated (`1.0`) and fully backed out (`0.0`).
     pub const fn travel_m(self) -> f32 {
         match self {
-            Self::PierBoltFL | Self::PierBoltFR | Self::PierBoltRL | Self::PierBoltRR => PIER_BOLT_TRAVEL_M,
-            Self::SaddleFront | Self::SaddleRear | Self::CwLock => KNOB_TRAVEL_M,
+            Self::PierBoltFL
+            | Self::PierBoltFR
+            | Self::PierBoltRL
+            | Self::PierBoltRR
+            | Self::AltAzPierBolt => PIER_BOLT_TRAVEL_M,
+            Self::SaddleFront | Self::SaddleRear | Self::CwLock | Self::AltAzSaddleKnob => KNOB_TRAVEL_M,
             Self::DobFocuserLock | Self::LarkFocuserLock => FOCUSER_SCREW_TRAVEL_M,
-            Self::ClutchRa | Self::ClutchDec => LEVER_TRAVEL_M,
+            Self::ClutchRa | Self::ClutchDec | Self::AltAzTensionKnob => LEVER_TRAVEL_M,
         }
     }
 
@@ -215,6 +243,9 @@ component! {
         cw_lock: f32 = 1.0,
         dob_focuser: f32 = 1.0,
         lark_focuser: f32 = 1.0,
+        altaz_pier: f32 = 0.0,
+        altaz_tension: f32 = 0.0,
+        altaz_saddle: f32 = 0.0,
         /// Target state (`bit i = 1` drives toward `1.0` tight, `0` drives toward `0.0` loose).
         /// Supports both tap-to-turn smooth auto-animation and hold-to-turn tactile feel.
         target_mask: u32 = DEFAULT_TARGET_MASK,
@@ -268,6 +299,9 @@ impl RigFasteners {
             FastenerId::CwLock => self.cw_lock,
             FastenerId::DobFocuserLock => self.dob_focuser,
             FastenerId::LarkFocuserLock => self.lark_focuser,
+            FastenerId::AltAzPierBolt => self.altaz_pier,
+            FastenerId::AltAzTensionKnob => self.altaz_tension,
+            FastenerId::AltAzSaddleKnob => self.altaz_saddle,
         }
     }
 
@@ -290,10 +324,13 @@ impl RigFasteners {
             FastenerId::CwLock => &mut self.cw_lock,
             FastenerId::DobFocuserLock => &mut self.dob_focuser,
             FastenerId::LarkFocuserLock => &mut self.lark_focuser,
+            FastenerId::AltAzPierBolt => &mut self.altaz_pier,
+            FastenerId::AltAzTensionKnob => &mut self.altaz_tension,
+            FastenerId::AltAzSaddleKnob => &mut self.altaz_saddle,
         }
     }
 
-    /// Returns all 11 fastener progress values in [`FastenerId::ALL`] order.
+    /// Returns all 14 fastener progress values in [`FastenerId::ALL`] order.
     pub const fn progress_array(&self) -> [f32; FASTENER_COUNT] {
         [
             self.pier_0,
@@ -307,6 +344,9 @@ impl RigFasteners {
             self.cw_lock,
             self.dob_focuser,
             self.lark_focuser,
+            self.altaz_pier,
+            self.altaz_tension,
+            self.altaz_saddle,
         ]
     }
 
@@ -516,10 +556,32 @@ impl RigFasteners {
         progress < LOOSE_THRESHOLD
     }
 
+    /// True when the Alt-Az tripod pier bolt is seated (`>= 0.95`).
+    pub fn altaz_pier_tight(&self) -> bool {
+        self.altaz_pier >= TIGHT_THRESHOLD
+    }
+
+    /// True when the Alt-Az tripod pier bolt is unscrewed, allowing removal off the tripod.
+    pub fn can_remove_altaz_head(&self) -> bool {
+        !self.altaz_pier_tight()
+    }
+
+    /// True when the Alt-Az altitude clutch lever is locked (`>= 0.95`).
+    pub fn altaz_tension_locked(&self) -> bool {
+        self.altaz_tension >= TIGHT_THRESHOLD
+    }
+
+    /// True when the Alt-Az Vixen saddle clamp knob is seated (`>= 0.95`).
+    pub fn altaz_saddle_clamped(&self) -> bool {
+        self.altaz_saddle >= TIGHT_THRESHOLD
+    }
+
     /// Resets fasteners associated with a newly mounted physical part (`items::PART_*`):
     /// - `PART_EQ_HEAD (8)`: backs all 4 pier bolts out to `0.0` ready to tighten and unlocks RA/DEC clutches.
     /// - `PART_CW5 (9)`: backs `CwLock` out to `0.0` ready to slide & lock.
     /// - `PART_LARKSPUR_80 (10)`: backs `SaddleFront` and `SaddleRear` out to `0.0` ready to clamp.
+    /// - `PART_ALTAZ_HEAD (17)`: backs `AltAzPierBolt` and `AltAzTensionKnob` out to `0.0`.
+    /// - `PART_BURROW_127 (15)`: backs `AltAzSaddleKnob` out to `0.0` ready to clamp.
     pub fn reset_for_part_mounted(&mut self, kind: u32) {
         match kind {
             PART_EQ_HEAD => {
@@ -537,6 +599,13 @@ impl RigFasteners {
                 for id in FastenerId::SADDLE_KNOBS {
                     self.set_immediate(id, false);
                 }
+            }
+            PART_ALTAZ_HEAD => {
+                self.set_immediate(FastenerId::AltAzPierBolt, false);
+                self.set_immediate(FastenerId::AltAzTensionKnob, false);
+            }
+            PART_BURROW_127 => {
+                self.set_immediate(FastenerId::AltAzSaddleKnob, false);
             }
             _ => {}
         }
@@ -663,12 +732,12 @@ mod tests {
 
     #[test]
     fn component_layout_is_zero_padded_nearby_and_roundtrips() {
-        assert_eq!(size_of::<RigFasteners>(), 52);
+        assert_eq!(size_of::<RigFasteners>(), 64);
         assert_eq!(align_of::<RigFasteners>(), 4);
-        assert_eq!(RigFasteners::INFO.size, 52);
+        assert_eq!(RigFasteners::INFO.size, 64);
         assert_eq!(RigFasteners::INFO.audience, Audience::Nearby);
         assert!(!RigFasteners::INFO.predicted);
-        assert_eq!(RigFasteners::INFO.fields.len(), 15);
+        assert_eq!(RigFasteners::INFO.fields.len(), 18);
 
         let mut world = World::new();
         register(&mut world);
@@ -685,12 +754,19 @@ mod tests {
         assert!(!f.dec_locked());
         assert!(f.dob_focuser_locked());
         assert!(f.lark_focuser_locked());
+        assert!(!f.altaz_pier_tight());
+        assert!(f.can_remove_altaz_head());
+        assert!(!f.altaz_tension_locked());
+        assert!(!f.altaz_saddle_clamped());
 
         f.set(FastenerId::PierBoltFL, 0.75);
         f.set(FastenerId::ClutchRa, 1.0);
+        f.set(FastenerId::AltAzPierBolt, 0.5);
+        f.set(FastenerId::AltAzTensionKnob, 1.0);
+        f.set(FastenerId::AltAzSaddleKnob, 0.25);
         f.active_id = FastenerId::PierBoltFL.as_u8();
 
-        let mut buf = [0u8; 52];
+        let mut buf = [0u8; 64];
         write_component(&mut buf, f);
         let decoded: RigFasteners = read_component(&buf).expect("valid RigFasteners bytes");
         assert_eq!(decoded, f);
@@ -706,7 +782,7 @@ mod tests {
             assert_eq!(FastenerId::from_u8(i as u8), Some(id));
             assert!(!id.label().is_empty());
         }
-        assert_eq!(FastenerId::from_u8(11), None);
+        assert_eq!(FastenerId::from_u8(14), None);
         assert_eq!(FastenerId::from_u8(NO_ACTIVE_FASTENER), None);
 
         for id in FastenerId::PIER_BOLTS {
@@ -716,6 +792,17 @@ mod tests {
             assert_close(id.turn_radians(), 4.0 * PI, 1e-5);
             assert_close(id.pick_radius_m(), 0.036, 1e-6);
         }
+        assert!(!FastenerId::AltAzPierBolt.is_pier_bolt());
+        assert!(FastenerId::AltAzPierBolt.is_altaz_fastener());
+        assert!(!FastenerId::AltAzPierBolt.is_lever());
+        assert_close(FastenerId::AltAzPierBolt.travel_m(), 0.010, 1e-6);
+        assert!(FastenerId::AltAzTensionKnob.is_altaz_fastener());
+        assert!(FastenerId::AltAzTensionKnob.is_lever());
+        assert_close(FastenerId::AltAzTensionKnob.travel_m(), 0.0, 1e-6);
+        assert_close(FastenerId::AltAzTensionKnob.turn_radians(), FRAC_PI_2, 1e-6);
+        assert!(FastenerId::AltAzSaddleKnob.is_altaz_fastener());
+        assert!(!FastenerId::AltAzSaddleKnob.is_lever());
+        assert_close(FastenerId::AltAzSaddleKnob.travel_m(), 0.007, 1e-6);
         for id in [FastenerId::SaddleFront, FastenerId::SaddleRear, FastenerId::CwLock] {
             assert!(!id.is_pier_bolt());
             assert!(!id.is_lever());

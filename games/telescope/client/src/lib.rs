@@ -490,30 +490,7 @@ impl TelescopeView {
             } else {
                 self.server_elapsed_stall_s + dt
             };
-        let rate = if stall_s > 0.25 {
-            0.0_f32
-        } else {
-            let doors = world.get_or_default::<HouseDoors>(root);
-            let house_life = world.get_or_default::<HouseLife>(root);
-            let ft = world.get_or_default::<FieldTools>(root);
-            let night_cfg = items::night_config(world).unwrap_or_default();
-            let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life) + ft.headlamp_stray();
-            let observing = world.get_or_default::<Observing>(root).player != Entity::NONE;
-            if night_cfg.night_preset() == NightPreset::Autumn {
-                let probe = SkyState::at_night(server_elapsed, lamps, lights.adapt, night_cfg);
-                if sky_events::iss_pass(server_elapsed, &probe).is_some() {
-                    1.0
-                } else if observing {
-                    6.0
-                } else {
-                    12.0
-                }
-            } else if observing {
-                6.0
-            } else {
-                12.0
-            }
-        };
+        let rate = if stall_s > 0.25 { 0.0_f32 } else { sky::TIME_SCALE };
         let smooth = match self.smooth_elapsed {
             Some(prev) if (server_elapsed - prev).abs() <= 1.5 => {
                 if rate == 0.0 {
@@ -1908,7 +1885,23 @@ fn populate_astro_cam_overlay(page: &mut Page, obs: &ObservatoryProgress) {
     }
 }
 
-fn populate_nights_tab(page: &mut Page, sky: &SkyState, until_dawn: u32, night_cfg: NightConfig) {
+/// Physical live CMOS sensor grain driven by Peltier TEC sensor temperature and live-stack count.
+///
+/// Uncooled single frames (`+6°C`, `0` subs) show subtle CMOS readout/thermal grain (`~0.085`),
+/// which visibly melts away as TEC cools toward `-10°C` (`8×` dark-current cut) and `sub_count` climbs.
+pub fn cmos_camera_grain(sensor_temp_c: f32, sub_count: u32) -> f32 {
+    let reduction = astro_cam::thermal_noise_reduction_factor(sensor_temp_c).max(0.25);
+    let thermal_factor = (0.30 + 0.70 / reduction.sqrt()).clamp(0.15, 1.5);
+    (0.085 * thermal_factor / (1.0 + sub_count as f32).sqrt()).clamp(0.0, 0.25)
+}
+
+fn populate_nights_tab(
+    page: &mut Page,
+    sky: &SkyState,
+    until_dawn: u32,
+    night_cfg: NightConfig,
+    obs_prog: &ObservatoryProgress,
+) {
     let preset = night_cfg.night_preset();
     let mode = night_cfg.moon_mode();
     let info = seasons::preset_info(preset);
@@ -1929,10 +1922,31 @@ fn populate_nights_tab(page: &mut Page, sky: &SkyState, until_dawn: u32, night_c
         if preset == NightPreset::Autumn && mode == MoonMode::Natural { "active" } else { "" },
     );
 
+    let active_site = obs_prog.site_spec();
+    page.set(
+        "night_active_site",
+        format!(
+            "{} ({}) · Bortle {} · SQM {:.2} · Seeing {:.2}\"",
+            active_site.name,
+            active_site.location,
+            active_site.bortle,
+            active_site.sqm,
+            active_site.seeing_arcsec
+        ),
+    );
+    page.set("night_site_name", format!("{} · {}", active_site.name, active_site.location));
+    page.set(
+        "night_site_elevation",
+        format!("{:.0} m · Seeing {:.2}\"", active_site.elevation_m, active_site.seeing_arcsec),
+    );
+    for i in 0..4u8 {
+        page.set(&format!("site_{i}_mark"), if obs_prog.site().as_u8() == i { "active" } else { "" });
+    }
+
     let (moon_alt, moon_az) = guide::alt_az_deg(sky.moon);
     let lit_pct = (sky.phase.clamp(0.0, 1.0) * 100.0).round() as u32;
     let moon_text = match mode {
-        MoonMode::NewMoon => "New Moon Dark Sky (0% lit · Bortle 4)".to_owned(),
+        MoonMode::NewMoon => format!("New Moon Dark Sky (0% lit · Bortle {})", bortle_class(sky.night.sqm)),
         MoonMode::HalfMoon => format!("Half Moon (50% lit · {})", guide::where_text(moon_az, moon_alt)),
         MoonMode::FullMoon => format!("Full Moon (100% lit · {})", guide::where_text(moon_az, moon_alt)),
         MoonMode::Natural => {
@@ -2546,14 +2560,24 @@ impl View for TelescopeView {
                 }
                 if controls.struck.contains("remove")
                     && let Some(ItemAction::Remove(ent)) = live_target.secondary
-                    && world.get::<GearItem>(ent).is_some_and(|g| g.kind == PART_EQ_HEAD)
-                    && !fast.can_remove_eq_head()
                 {
-                    self.set_toast(
-                        "Unscrew all EQ pier bolts first (aim at each bolt and press X)",
-                        3.5,
-                        "warn",
-                    );
+                    if world.get::<GearItem>(ent).is_some_and(|g| g.kind == PART_EQ_HEAD)
+                        && !fast.can_remove_eq_head()
+                    {
+                        self.set_toast(
+                            "Unscrew all EQ pier bolts first (aim at each bolt and press X)",
+                            3.5,
+                            "warn",
+                        );
+                    } else if world.get::<GearItem>(ent).is_some_and(|g| g.kind == PART_ALTAZ_HEAD)
+                        && !fast.can_remove_altaz_head()
+                    {
+                        self.set_toast(
+                            "Unscrew Alt-Az tripod pier bolt first (aim at bolt and press X)",
+                            3.5,
+                            "warn",
+                        );
+                    }
                 }
             }
         }
@@ -3181,6 +3205,7 @@ impl View for TelescopeView {
         let in_binos = aim.view == VIEW_BINOS;
         page.show("dot", aim.view == 0 && !menu_open);
         page.show("sight", aim.view == 3);
+        page.show("mirror_flip", optic.is_mirror_flipped() && !in_polar_scope);
         page.show("finder", optic == Optic::Finder && !in_polar_scope);
         page.show("red_dot", optic == Optic::RedDot && !in_polar_scope);
         page.set("red_dot_alpha", format!("{:.3}", self.red_dot_brightness));
@@ -3211,6 +3236,9 @@ impl View for TelescopeView {
             scene.look.sharpness = 0.0;
             scene.sky.strength *= 0.22;
             if aim.view == VIEW_CAMERA {
+                if !cap_blocked {
+                    scene.look.grain = cmos_camera_grain(obs_prog.sensor_temp_c, obs_prog.sub_count);
+                }
                 // Physical narrowband / IR passband filter in front of the CMOS sensor:
                 // tints linear HDR light (including deep-sky survey textures) before tone mapping.
                 match astro_cam::SensorMode::from_u8(obs_prog.sensor_mode) {
@@ -3758,6 +3786,7 @@ impl View for TelescopeView {
         }
 
         page.show("guide", self.guide_open);
+        page.show("career_mode", false);
         page.set("guide_tab", self.guide_tab.id());
         page.set("tab_sky_mark", if self.guide_tab == GuideTab::Sky { "active" } else { "" });
         page.set("tab_gear_mark", if self.guide_tab == GuideTab::Gear { "active" } else { "" });
@@ -3960,7 +3989,7 @@ impl View for TelescopeView {
             page.list("targets", rows.into_iter().map(|(_, _, row)| row));
 
             populate_gear_tab(page, world, aim, &display_sky, &optics, &field_tools);
-            populate_nights_tab(page, &display_sky, until_dawn, night_cfg);
+            populate_nights_tab(page, &display_sky, until_dawn, night_cfg, &obs_prog);
             populate_workshop_tab(page, &workshop);
             populate_club_tab(page, &obs_prog);
         }

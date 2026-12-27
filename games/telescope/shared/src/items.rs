@@ -1030,7 +1030,7 @@ pub fn night_config(world: &World) -> Option<NightConfig> {
     night_config_entity(world).and_then(|e| world.get::<NightConfig>(e).copied())
 }
 
-/// Exact verified parent-local `(anchor_m, outward_axis)` for each of the 11 physical fasteners
+/// Exact verified parent-local `(anchor_m, outward_axis)` for each of the 14 physical fasteners
 /// matching Astra 9B's `fasteners.pack` washer-origin `+Z` head convention.
 #[allow(clippy::excessive_precision)]
 pub const fn fastener_local_anchor(id: FastenerId) -> (Vec3, Vec3) {
@@ -1046,6 +1046,13 @@ pub const fn fastener_local_anchor(id: FastenerId) -> (Vec3, Vec3) {
         FastenerId::CwLock => (Vec3::new(0.0, 0.0, -0.0725), Vec3::new(0.0, 0.0, -1.0)),
         FastenerId::DobFocuserLock => (Vec3::new(0.0, -0.007, 0.030), Vec3::Z),
         FastenerId::LarkFocuserLock => (Vec3::new(-0.023, 0.039, 0.414), Vec3::new(-1.0, 0.0, 0.0)),
+        // Alt-Az head (`burrow.pack::altaz_head` + `altaz_saddle`):
+        // - Pier bolt sits on the r = 53 mm base deck at front -Z (clear of fork arm at z = ±27 mm).
+        // - Altitude clutch lever sits flush on the +X = 168 mm outer yoke hub at Y = 300 mm.
+        // - Vixen saddle clamp knob sits flush on the -X = -40 mm jaw center of `altaz_saddle`.
+        FastenerId::AltAzPierBolt => (Vec3::new(0.0, 0.051, -0.044), Vec3::Y),
+        FastenerId::AltAzTensionKnob => (Vec3::new(0.168, 0.300, 0.0), Vec3::X),
+        FastenerId::AltAzSaddleKnob => (Vec3::new(-0.040, -0.091, 0.0), Vec3::new(-1.0, 0.0, 0.0)),
     }
 }
 
@@ -1138,6 +1145,32 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
         let (anchor, axis) = fastener_local_anchor(id);
         poses[id.as_u8() as usize] =
             fasteners::compute_pose(id, lark_at, lark_turn, anchor, axis, fast.get(id));
+    }
+
+    if let Some(altaz_e) = find_kind(world, PART_ALTAZ_HEAD)
+        && let Some(altaz_item) = world.get::<GearItem>(altaz_e)
+        && altaz_item.state == STATE_FITTED
+        && !altaz_item.parent.is_none()
+        && let Some(tripod_spot) = world.get::<Spot>(altaz_item.parent)
+    {
+        let head_at = tripod_spot.at.narrow() + Vec3::Y * TRIPOD_TOP_HEIGHT;
+        let head_turn = Quat::around(Vec3::Y, -altaz_item.az);
+        let alt_rad = fitted_altaz_tube(world, altaz_e)
+            .and_then(|tube_e| world.get::<GearItem>(tube_e))
+            .map_or(0.0, |g| g.alt);
+        let (saddle_at, saddle_turn) = altaz_saddle_pose(head_at, head_turn, alt_rad);
+
+        for id in [FastenerId::AltAzPierBolt, FastenerId::AltAzTensionKnob] {
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, head_at, head_turn, anchor, axis, fast.get(id));
+        }
+        {
+            let id = FastenerId::AltAzSaddleKnob;
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, saddle_at, saddle_turn, anchor, axis, fast.get(id));
+        }
     }
 
     poses
@@ -1928,8 +1961,9 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
             _ => false,
         };
     let blocked_by_bolts = gear.state == STATE_FITTED
-        && gear.kind == PART_EQ_HEAD
-        && rig_fasteners(world).is_some_and(|f| !f.can_remove_eq_head());
+        && ((gear.kind == PART_EQ_HEAD && rig_fasteners(world).is_some_and(|f| !f.can_remove_eq_head()))
+            || (gear.kind == PART_ALTAZ_HEAD
+                && rig_fasteners(world).is_some_and(|f| !f.can_remove_altaz_head())));
     if gear.state == STATE_CARRIED || blocked_by_children || blocked_by_bolts {
         return false;
     }
@@ -2049,6 +2083,12 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     }
     if gear.kind == PART_BIG_TUB_8 || gear.kind == PART_ALTAZ_HEAD {
         gear.az = parent_gear.az;
+        if gear.kind == PART_ALTAZ_HEAD
+            && let Some(fast_e) = rig_fasteners_entity(world)
+            && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+        {
+            fast.reset_for_part_mounted(PART_ALTAZ_HEAD);
+        }
     } else if gear.kind == PART_EQ_HEAD {
         if let Some(eq_e) = eq_setup_entity(world)
             && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
@@ -2120,6 +2160,11 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     } else if is_altaz_tube(gear.kind) && parent_gear.kind == PART_ALTAZ_HEAD {
         gear.az = parent_gear.az;
         gear.alt = 25.0 * DEG;
+        if let Some(fast_e) = rig_fasteners_entity(world)
+            && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+        {
+            fast.set_immediate(FastenerId::AltAzSaddleKnob, false);
+        }
     } else if is_eyepiece(gear.kind) || gear.kind == PART_CMOS_CAMERA {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
     } else if is_filter(gear.kind) {
