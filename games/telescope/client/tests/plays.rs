@@ -30,21 +30,21 @@ use telescope_shared::{
     inspect_target,
     items::{
         self, BEARING_HEIGHT, GearItem, PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8,
-        PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6,
-        PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40,
-        PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_MERIDIAN_8,
-        PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD, SHED_WORKBENCH_LASER, STATE_CARRIED, STATE_FITTED,
-        STATE_HOME, STATE_LOOSE,
+        PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD,
+        PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32,
+        PART_EYEPIECE_40, PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD,
+        PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD,
+        SHED_WORKBENCH_LASER, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
     logbook,
     optics_sim::{
         self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
-        GOTO_SLEWING, LOCK_SCREWS_TOTAL, RigOptics,
+        GOTO_SLEWING, GOTO_UNBALANCED, LOCK_SCREWS_TOTAL, RigOptics,
     },
     patio_props,
     repair_sim::{self, CradleState, JobStage, UpgradeId, WorkshopState},
-    seasons::{MoonMode, NightConfig, NightPreset},
+    seasons::{MoonMode, NightConfig, NightPreset, WeatherMode},
     sky::{self, DEG, Optic, SkyState, angles, equatorial},
     tools::{
         COMPASS_NEEDLE_PIVOT, FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_COMPASS,
@@ -2652,6 +2652,10 @@ fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
     press_e_at(&mut game, larkspur_pivot, "grab & aim telescope");
     assert_eq!(aim(&game).view, VIEW_GRAB);
     assert!(aim(&game).is_larkspur());
+    // Wave 18A: unlock EQ clutches (R) before manual hand-slewing in VIEW_GRAB.
+    game.seats[0].press("KeyR");
+    game.steps(24);
+    assert!(!aim(&game).is_eq_locked());
 
     for target_alt in [15.0_f32, 75.0_f32] {
         slew_grab_to_alt_deg(&mut game, target_alt);
@@ -3301,9 +3305,14 @@ fn beyond_parity_wave7_full_observatory_integration() {
         game.seats[0].page.value("toast_text")
     );
 
-    // Now tighten all 4 individual EQ pier bolts!
+    // Now tighten all 4 individual EQ pier bolts and attach the 5 kg counterweight!
     tighten_all_pier_bolts(&mut game, tripod_at);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
 
     // Physically pick up GoTo hand controller from west-wall grab-and-go shelf and plug it into the EQ mount with E!
     walk_patio_to_shed(&mut game);
@@ -3400,6 +3409,13 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
         items::eq_setup(&game.host.world).unwrap().polar_error_deg() < 0.5,
         "EQ mount must be closely polar-aligned before accurate GoTo test"
     );
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
@@ -3910,7 +3926,14 @@ fn wave_8_realism_integration_end_to_end() {
     walk(&mut game, "KeyQ", 8);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Fit Larkspur 80 + 32 mm eyepiece and verify Achromat optics on Vega (no Newtonian spikes, violet halo present!).
+    // Fit 5 kg CW + Larkspur 80 + 32 mm eyepiece and verify Achromat optics on Vega (no Newtonian spikes, violet halo present!).
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
     press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
@@ -3925,8 +3948,38 @@ fn wave_8_realism_integration_end_to_end() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     let lark_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
     press_e_at(&mut game, lark_at, "insert 32 mm eyepiece");
+    // Balance the 5 kg counterweight for Larkspur 80 + 32 mm so unlocking clutches does not sag off Vega.
+    let lark_mass = items::tube_total_mass_kg(&game.host.world, gear_entity(&game, PART_LARKSPUR_80));
+    if let Some(eq_e) = items::eq_setup_entity(&game.host.world) {
+        game.host.world.get_mut::<EqSetup>(eq_e).unwrap().set_cw_pos(EqSetup::ideal_cw_pos(lark_mass, 1));
+    }
 
     press_e_at(&mut game, lark_at, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    // Wave 18A: unlock EQ clutches (R) to rough-aim Larkspur 80 onto Vega in VIEW_GRAB, then lock (R) & step into eyepiece!
+    if eq_host(&game).clutches_locked() {
+        game.seats[0].press("KeyR");
+        game.steps(24);
+    }
+    assert!(!aim(&game).is_eq_locked());
+    for _ in 0..32 {
+        let l = lights(&game);
+        let sky = SkyState::at(f64::from(l.elapsed), 0.0, 1.0);
+        let (target_az, target_alt) = angles(sky.to_world(vega_eq));
+        let cur = aim(&game);
+        let d_az = optics_sim::shortest_angle_diff(cur.az, target_az);
+        let d_alt = target_alt - cur.alt;
+        if d_az.abs() < 0.0008 && d_alt.abs() < 0.0008 {
+            break;
+        }
+        let look_left = -d_az * das_math::cos(cur.alt).max(0.1);
+        game.seats[0].turn(look_left.clamp(-0.25, 0.25), d_alt.clamp(-0.25, 0.25));
+        game.steps(6);
+    }
+    if !eq_host(&game).clutches_locked() {
+        game.seats[0].press("KeyR");
+        game.steps(24);
+    }
     walk(&mut game, "KeyE", 8);
     assert_eq!(
         aim(&game).optic(),
@@ -3943,7 +3996,6 @@ fn wave_8_realism_integration_end_to_end() {
         game.seats[0].controls.wheel = dir;
         game.steps(2);
     }
-    steer_in_sight_to(&mut game, |sky| sky.to_world(vega_eq));
     game.steps(12);
     {
         let scene = game.seats[0].scene.as_ref().unwrap();
@@ -4321,7 +4373,14 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     polar_align_3_stage(&mut game, tripod_at, 0.03);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Mount Larkspur 80 + 2x Barlow + 9 mm eyepiece (133x magnification).
+    // Mount 5 kg counterweight + Larkspur 80 + 2x Barlow + 9 mm eyepiece (133x magnification).
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
     press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
@@ -4344,14 +4403,28 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, saddle_at, "insert 9 mm eyepiece");
 
-    // Enter eyepiece and slew east ~60° away from NCP, then let settle vibration damp completely.
+    // Balance 5 kg counterweight for Larkspur 80 + 2x Barlow + 9 mm (3.50 kg) so EQ sidereal tracking engages cleanly.
+    let lark_mass = items::tube_total_mass_kg(&game.host.world, gear_entity(&game, PART_LARKSPUR_80));
+    if let Some(eq_e) = items::eq_setup_entity(&game.host.world) {
+        game.host.world.get_mut::<EqSetup>(eq_e).unwrap().set_cw_pos(EqSetup::ideal_cw_pos(lark_mass, 1));
+    }
+
+    // Enter eyepiece and slew east ~60° away from NCP (ensure clutches unlocked for 1x manual slew, then lock).
     let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
     press_e_at(&mut game, e9_at, "E look through eyepiece");
     assert_eq!(aim(&game).view, 2);
+    if eq_host(&game).clutches_locked() {
+        game.seats[0].press("KeyR");
+        game.steps(24);
+    }
     walk(&mut game, "KeyV", 6);
     walk(&mut game, "KeyD", 90);
     walk(&mut game, "KeyV", 6);
-    game.steps(90); // let settle vibration decay to 0.0
+    if !eq_host(&game).clutches_locked() {
+        game.seats[0].press("KeyR");
+        game.steps(24);
+    }
+    game.steps(60); // let settle vibration decay to 0.0
     assert_eq!(aim(&game).view, 2);
     assert!(aim(&game).is_tracking());
 
@@ -4568,7 +4641,7 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
 
-    // 3. Skip Stage 1 -> enter VIEW_EQ_POLAR directly via rear polar bore -> verify ±14° azimuth bolt stop!
+    // 3. Skip Stage 1 -> enter VIEW_EQ_POLAR directly via rear polar bore -> verify ±8° azimuth bolt stop!
     let rig0 = items::live_eq_rig_pose(&game.host.world).unwrap();
     let back_dir0 = (-rig0.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
     walk_to(
@@ -4580,26 +4653,26 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     let start_az_before_skip = eq_host(&game).azimuth_deg();
     assert!(start_az_before_skip > 35.0, "expected rough unaligned az > 35°, got {start_az_before_skip:.2}°");
     game.seats[0].hold(&["KeyA"]);
-    game.steps(180); // 3.0 s * 6°/s = 18° -> must clamp cleanly at -14.0° stop!
+    game.steps(180); // 3.0 s * 6°/s = 18° -> must clamp cleanly at -8.0° stop!
     game.seats[0].hold(&[]);
     game.steps(6);
     let stopped_eq = eq_host(&game);
     assert!(
-        (stopped_eq.bolt_az_deg + eq_sim::POLAR_BOLT_AZ_LIMIT_DEG).abs() < 0.05,
-        "fine azimuth bolt must stop at -14°, got {:.2}°",
+        (stopped_eq.bolt_az_deg + eq_sim::BOLT_AZ_LIMIT_DEG).abs() < 0.05,
+        "fine azimuth bolt must stop at -8°, got {:.2}°",
         stopped_eq.bolt_az_deg
     );
     assert!(
-        (stopped_eq.azimuth_deg() - (start_az_before_skip - eq_sim::POLAR_BOLT_AZ_LIMIT_DEG)).abs() < 0.25,
-        "rough - 14° bolt must leave {:.2}° error, got {:.2}°",
-        start_az_before_skip - eq_sim::POLAR_BOLT_AZ_LIMIT_DEG,
+        (stopped_eq.azimuth_deg() - (start_az_before_skip - eq_sim::BOLT_AZ_LIMIT_DEG)).abs() < 0.25,
+        "rough - 8° bolt must leave {:.2}° error, got {:.2}°",
+        start_az_before_skip - eq_sim::BOLT_AZ_LIMIT_DEG,
         stopped_eq.azimuth_deg()
     );
     assert!(stopped_eq.at_az_bolt_stop());
     assert!(
-        game.seats[0].page.value("polar_readout").contains("±14° stop")
-            && !game.seats[0].page.value("toast_text").contains("±14° stop"),
-        "expected ±14° stop warning ONLY in polar_readout (no duplicate toast), got readout={:?} toast={:?}",
+        game.seats[0].page.value("polar_readout").contains("±8° stop")
+            && !game.seats[0].page.value("toast_text").contains("±8° stop"),
+        "expected ±8° stop warning ONLY in polar_readout (no duplicate toast), got readout={:?} toast={:?}",
         game.seats[0].page.value("polar_readout"),
         game.seats[0].page.value("toast_text")
     );
@@ -5098,6 +5171,13 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     tighten_all_pier_bolts(&mut game, tripod_at);
     polar_align_3_stage(&mut game, tripod_at, 0.15);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
@@ -6228,28 +6308,33 @@ fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
     let tripod = gear_entity(&game, PART_TRIPOD);
     let eq_head = gear_entity(&game, PART_EQ_HEAD);
     let cw5 = gear_entity(&game, PART_CW5);
+    let cw5_2 = gear_entity(&game, PART_CW5_2);
     let meridian = gear_entity(&game, PART_MERIDIAN_8);
     let cam = gear_entity(&game, PART_CMOS_CAMERA);
 
-    // Assemble polar-aligned EQ rig with Meridian 8" + Cooled CMOS/IR camera!
+    // Assemble polar-aligned EQ rig with 2 x 5 kg CWs + Meridian 8" + Cooled CMOS/IR camera!
     assert!(items::pick_up(&mut game.host.world, player, tripod));
     assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
     assert!(items::pick_up(&mut game.host.world, player, eq_head));
     assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
     assert!(items::pick_up(&mut game.host.world, player, cw5));
     assert!(items::fit_item(&mut game.host.world, player, cw5, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, cw5_2));
+    assert!(items::fit_item(&mut game.host.world, player, cw5_2, eq_head));
     assert!(items::pick_up(&mut game.host.world, player, meridian));
     assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
     assert!(items::pick_up(&mut game.host.world, player, cam));
     assert!(items::fit_item(&mut game.host.world, player, cam, meridian));
 
-    // Zero polar alignment (< 0.15° -> auto-completes Quest #2 Precision Polar!) and lock clutches.
+    // Zero polar alignment (< 0.15° -> auto-completes Quest #2 Precision Polar!), balance 2 CWs, and lock clutches.
+    let m8_mass = items::tube_total_mass_kg(&game.host.world, meridian);
     {
         let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
         eq.level_x_deg = 0.0;
         eq.level_z_deg = 0.0;
         eq.polar_az_err_deg = 0.02;
         eq.polar_alt_err_deg = 0.02;
+        eq.set_cw_pos(EqSetup::ideal_cw_pos(m8_mass, 2));
         eq.lock_clutches();
     }
     if let Some(root) = items::rig_fasteners_entity(&game.host.world) {
@@ -6509,6 +6594,13 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
         assert!(eq.is_latitude_set(), "39.000° latitude must pass Stage 2 cleanly");
     }
     polar_align_3_stage(&mut game, tripod_at, 0.15);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.1));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
@@ -7449,7 +7541,7 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
 
     let yard_solids = telescope_shared::yard::layout();
 
-    // Verify all 24 physical gear parts clear static shed colliders and are directly pickable with E.
+    // Verify all 25 physical gear parts clear static shed colliders and are directly pickable with E.
     let part_stands: [(u32, Vec3); items::PART_COUNT] = [
         (PART_DOB_BASE, Vec3::new(7.40, 0.045, -0.55)),
         (PART_BIG_TUB_8, Vec3::new(9.35, 0.045, -0.70)),
@@ -7475,6 +7567,7 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
         (PART_EYEPIECE_6, Vec3::new(9.65, 0.045, -1.90)),
         (PART_STAR_DIAGONAL, Vec3::new(9.50, 0.045, 0.37)),
         (PART_CMOS_CAMERA, Vec3::new(9.50, 0.045, 0.35)),
+        (PART_CW5_2, Vec3::new(9.10, 0.045, 0.85)),
     ];
 
     for (kind, stand_at) in part_stands {
@@ -8436,4 +8529,513 @@ fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
     assert_eq!(game.seats[0].page.value("obs_mini_warn_show"), "");
     assert_eq!(game.seats[0].page.value("obs_mini_warn"), "");
     assert_eq!(game.seats[0].page.value("obs_mini_kind"), "");
+}
+
+#[test]
+fn wave18_meridian8_altaz_bahtinov_and_dual_cw_eq_balance_goto() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    game.steps(20);
+    exit_house_to_patio(&mut game);
+
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let bahtinov = gear_entity(&game, PART_BAHTINOV);
+    let cw1 = gear_entity(&game, PART_CW5);
+    let cw2 = gear_entity(&game, PART_CW5_2);
+    let hand_pad = gear_entity(&game, PART_HAND_PAD);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+
+    // 1. Mount Meridian 8 cleanly onto Alt-Az Head + 8" Bahtinov on its front aperture!
+    let tripod_at = Vec3::new(0.8, 0.035, 0.4);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, tripod_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, bahtinov));
+    assert!(items::fit_item(&mut game.host.world, player, bahtinov, meridian));
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+
+    assert_eq!(gear_state(&game, PART_MERIDIAN_8).0.parent, altaz);
+    assert_eq!(gear_state(&game, PART_BAHTINOV).0.parent, meridian);
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let saddle_b =
+            scene.bodies.iter().find(|b| b.id == named("equipment", 29)).expect("altaz_saddle mesh missing");
+        let m8_b =
+            scene.bodies.iter().find(|b| b.id == named("equipment", 22)).expect("meridian8 mesh missing");
+        let expected_seat = saddle_b.at + saddle_b.turn.turn(items::ALTAZ_SADDLE_SEAT_LOCAL);
+        assert!(
+            m8_b.at.distance(expected_seat) < 0.002,
+            "Meridian 8 must seat 0.00 mm flush on Alt-Az saddle: err {:.2} mm",
+            m8_b.at.distance(expected_seat) * 1000.0
+        );
+        assert!(
+            scene.bodies.iter().any(|b| b.id == named("equipment", 8)),
+            "8\" Bahtinov must render on Meridian 8"
+        );
+    }
+
+    // 2. Move Meridian 8 onto EQ Head with ONLY 1 x 5 kg CW -> GoTo rejects with GOTO_UNBALANCED!
+    assert!(items::remove_item(&mut game.host.world, player, bahtinov));
+    assert!(items::put_home(&mut game.host.world, player, bahtinov));
+    assert!(items::remove_item(&mut game.host.world, player, meridian));
+    assert!(items::put_home(&mut game.host.world, player, meridian));
+    assert!(items::remove_item(&mut game.host.world, player, altaz));
+    assert!(items::put_home(&mut game.host.world, player, altaz));
+
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw1));
+    assert!(items::fit_item(&mut game.host.world, player, cw1, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, meridian));
+    assert!(items::pick_up(&mut game.host.world, player, hand_pad));
+    assert!(items::fit_item(&mut game.host.world, player, hand_pad, tripod));
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        eq.set_cw_pos(eq_sim::CW_MAX_POS_M);
+        eq.lock_clutches();
+    }
+    {
+        let root = game.host.world.only::<GotoPad>().unwrap();
+        let mut pad = game.host.world.get_mut::<GotoPad>(root).unwrap();
+        pad.allow_unaligned_goto = true;
+        let mut ft = game.host.world.get_mut::<FieldTools>(root).unwrap();
+        let (m45_idx, _) = guide::find_target("M45").unwrap();
+        ft.select_target(Some(m45_idx));
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(20);
+
+    // Trigger GoTo with only 1 x 5 kg CW on Meridian 8 -> rejected as GOTO_UNBALANCED!
+    game.seats[0].press("KeyG");
+    game.steps(18);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_UNBALANCED);
+    assert_eq!(goto_pad(&game).notice(), PadNotice::Unbalanced);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("UNBALANCED"),
+        "expected UNBALANCED toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // Close GoTo pad opened by rejected slew, add 2nd 5 kg CW (PART_CW5_2), verify flush stack, balance & GoTo succeeds!
+    if aim(&game).view == VIEW_PAD {
+        pad_click(&mut game, "pad_close");
+    }
+    assert!(items::pick_up(&mut game.host.world, player, cw2));
+    assert!(items::fit_item(&mut game.host.world, player, cw2, eq_head));
+    let total_mass = items::tube_total_mass_kg(&game.host.world, meridian);
+    assert_eq!(items::fitted_cw_count(&game.host.world, eq_head), 2);
+    assert_eq!(EqSetup::recommended_cw_count(total_mass), 2);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.set_cw_pos(EqSetup::ideal_cw_pos(total_mass, 2));
+        eq.lock_clutches();
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+    assert!(eq_host(&game).is_balanced(total_mass, 2));
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let cw1_b = scene.bodies.iter().find(|b| b.id == named("equipment", 11)).expect("cw1 missing");
+        let cw2_b = scene.bodies.iter().find(|b| b.id == named("equipment", 30)).expect("cw2 missing");
+        let sep = cw1_b.at.distance(cw2_b.at);
+        assert!(
+            (sep - eq_sim::CW5_THICKNESS_M).abs() < 0.002,
+            "dual 5 kg CWs must stack flush 48 mm apart: got {:.2} mm",
+            sep * 1000.0
+        );
+    }
+
+    // Now GoTo slews cleanly with 2 balanced counterweights (confirming pier flip if prompted)!
+    game.seats[0].press("KeyG");
+    game.steps(18);
+    if goto_pad(&game).screen() == PadScreen::MeridianFlipPrompt {
+        pad_click(&mut game, "pad_enter");
+    }
+    assert!(
+        rig_optics(&game).goto_active || rig_optics(&game).goto_status == GOTO_ARRIVED,
+        "balanced Meridian 8 with 2x5 kg CW must allow GoTo slew, got status={} screen={:?} notice={:?}",
+        rig_optics(&game).goto_status,
+        goto_pad(&game).screen(),
+        goto_pad(&game).notice()
+    );
+}
+
+#[test]
+fn wave18_motorized_eq_optics_lockout_vs_manual_mounts() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    game.steps(20);
+    exit_house_to_patio(&mut game);
+
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let cw1 = gear_entity(&game, PART_CW5);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+    let finder = gear_entity(&game, PART_FINDER_850);
+
+    // 1. Assemble balanced, locked Larkspur 80 on EQ mount.
+    let tripod_at = Vec3::new(0.8, 0.035, 0.4);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, tripod_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw1));
+    assert!(items::fit_item(&mut game.host.world, player, cw1, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, finder));
+    assert!(items::fit_item(&mut game.host.world, player, finder, lark));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, lark));
+    let mass = items::tube_total_mass_kg(&game.host.world, lark);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        eq.set_cw_pos(EqSetup::ideal_cw_pos(mass, 1));
+        eq.lock_clutches();
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    // Grab Larkspur 80 while EQ clutches are LOCKED -> mouse drag must NOT nudge tube, prompt explains R unlock!
+    walk_to(&mut game, tripod_at + Vec3::new(1.15, 0.0, 0.0));
+    let lark_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+    press_e_at(&mut game, lark_at, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert!(aim(&game).is_eq_mounted() && aim(&game).is_eq_locked());
+    assert!(
+        game.seats[0].page.value("note_text").contains("Clutches locked"),
+        "expected locked-clutch prompt in VIEW_GRAB, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+    let az_grab_locked = aim(&game).az;
+    let alt_grab_locked = aim(&game).alt;
+    for _ in 0..8 {
+        game.seats[0].turn(0.18, 0.09);
+        game.steps(2);
+    }
+    assert!(
+        optics_sim::shortest_angle_diff(az_grab_locked, aim(&game).az).abs() < 0.015
+            && (aim(&game).alt - alt_grab_locked).abs() < 0.015,
+        "locked EQ VIEW_GRAB must ignore mouse drag"
+    );
+
+    // Step into VIEW_FINDER (1) and VIEW_EYE (2) while locked -> mouse drag ignored, WASD electronic slew works!
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).view, 1);
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).view, 2);
+    assert!(
+        game.seats[0].page.value("hint").contains("Electronic Slew"),
+        "EQ optics hint must advertise Electronic Slew, got {:?}",
+        game.seats[0].page.value("hint")
+    );
+    let az_eye0 = aim(&game).az;
+    let alt_eye0 = aim(&game).alt;
+    for _ in 0..10 {
+        game.seats[0].turn(0.25, 0.12);
+        game.steps(2);
+    }
+    assert!(
+        optics_sim::shortest_angle_diff(az_eye0, aim(&game).az).abs() < 0.008
+            && (aim(&game).alt - alt_eye0).abs() < 0.008,
+        "motorized EQ eyepiece must ignore mouse drag"
+    );
+    let az_before_slew = aim(&game).az;
+    hold(&mut game, &["KeyD"], 40);
+    assert!(
+        optics_sim::shortest_angle_diff(az_before_slew, aim(&game).az).abs() > 0.003,
+        "WASD electronic slew must move locked EQ scope smoothly"
+    );
+
+    // Exit EQ optics, mount Meridian 8 on manual Alt-Az Head -> mouse drag MUST still pan smoothly!
+    walk(&mut game, "KeyQ", 8);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    assert!(items::remove_item(&mut game.host.world, player, e32));
+    assert!(items::put_home(&mut game.host.world, player, e32));
+    assert!(items::remove_item(&mut game.host.world, player, finder));
+    assert!(items::put_home(&mut game.host.world, player, finder));
+    assert!(items::remove_item(&mut game.host.world, player, lark));
+    assert!(items::put_home(&mut game.host.world, player, lark));
+    assert!(items::remove_item(&mut game.host.world, player, cw1));
+    assert!(items::put_home(&mut game.host.world, player, cw1));
+    assert!(items::remove_item(&mut game.host.world, player, eq_head));
+    assert!(items::put_home(&mut game.host.world, player, eq_head));
+
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, meridian));
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    walk_to(&mut game, tripod_at + Vec3::new(1.15, 0.0, 0.0));
+    let m8_at = gear_state(&game, PART_MERIDIAN_8).1.at.narrow();
+    press_e_at(&mut game, m8_at, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert!(!aim(&game).is_eq_mounted());
+    let az_manual0 = aim(&game).az;
+    for _ in 0..8 {
+        game.seats[0].turn(-0.18, 0.0);
+        game.steps(2);
+    }
+    assert!(
+        optics_sim::shortest_angle_diff(az_manual0, aim(&game).az).abs() > 0.25,
+        "manual Alt-Az mount must keep full responsive mouse panning"
+    );
+}
+
+#[test]
+fn wave18_calm_zero_shake_balance_camera_and_subtle_eyepiece_tremor() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    game.steps(20);
+    exit_house_to_patio(&mut game);
+
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let cw1 = gear_entity(&game, PART_CW5);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+
+    // 1. Assemble EQ rig on patio and enter VIEW_EQ_BALANCE.
+    let tripod_at = Vec3::new(0.8, 0.035, 0.4);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, tripod_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw1));
+    assert!(items::fit_item(&mut game.host.world, player, cw1, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, lark));
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        eq.lock_clutches();
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    walk_to(&mut game, tripod_at + Vec3::new(1.15, 0.0, 0.0));
+    let cw_at = gear_state(&game, PART_CW5).1.at.narrow();
+    press_e_at(&mut game, cw_at, "slide counterweight (balance)");
+    assert_eq!(aim(&game).view, VIEW_EQ_BALANCE);
+    assert_eq!(game.seats[0].page.value("eq_balance"), "1");
+    assert!(game.seats[0].page.value("eqb_ota").contains("Larkspur 80"));
+    assert_eq!(game.seats[0].page.value("eqb_clutch"), "LOCKED");
+
+    let cam0 = game.seats[0].scene.as_ref().unwrap().eye;
+    // Unlock clutches (R) -> tube sags under gravity; slide counterweight (S) -> CW moves along shaft!
+    game.seats[0].press("KeyR");
+    game.steps(35);
+    assert_eq!(game.seats[0].page.value("eqb_clutch"), "UNLOCKED");
+    assert!(eq_host(&game).ra_angle_rad > 0.10, "unlocked tube-heavy rig must sag");
+    hold(&mut game, &["KeyS"], 35);
+    let cam1 = game.seats[0].scene.as_ref().unwrap().eye;
+    let cam_shift = (cam1.at - cam0.at).narrow().length();
+    let cam_rot_deg = acos(cam0.turn.forward().dot(cam1.turn.forward()).clamp(-1.0, 1.0)) / DEG;
+    assert!(
+        cam_shift < 0.001 && cam_rot_deg < 0.05,
+        "VIEW_EQ_BALANCE camera must remain rock-steady while tube sags & CW slides: shift={cam_shift:.5} m, rot={cam_rot_deg:.4}°"
+    );
+
+    // 2. Re-lock balanced EQ rig via real KeyR clutch throw and verify ZERO shake in VIEW_EYE during normal motorized tracking!
+    let mass = items::tube_total_mass_kg(&game.host.world, lark);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.set_cw_pos(EqSetup::ideal_cw_pos(mass, 1));
+    }
+    game.seats[0].press("KeyR");
+    game.steps(24);
+    assert!(eq_host(&game).clutches_locked());
+    walk(&mut game, "KeyQ", 8);
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    press_e_at(&mut game, e32_at, "look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).is_eq_mounted() && aim(&game).is_eq_locked() && aim(&game).is_tracking());
+    game.steps(30);
+    assert_eq!(
+        game.seats[0].view.settle_vibration_rad(),
+        0.0,
+        "motorized EQ tracking must have zero settle shake"
+    );
+
+    // 3. On manual Dobsonian at high power, settle tremor stays crisp & subtle (< 0.015°).
+    walk(&mut game, "KeyQ", 8);
+    let dob_base = gear_entity(&game, PART_DOB_BASE);
+    let dob_tube = gear_entity(&game, PART_BIG_TUB_8);
+    let e9 = gear_entity(&game, PART_EYEPIECE_9);
+    let barlow = gear_entity(&game, PART_BARLOW_2X);
+    let dob_at = Vec3::new(-1.0, 0.035, 0.5);
+    assert!(items::pick_up(&mut game.host.world, player, dob_base));
+    assert!(items::place_base(&mut game.host.world, player, dob_base, dob_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, dob_tube));
+    assert!(items::fit_item(&mut game.host.world, player, dob_tube, dob_base));
+    assert!(items::pick_up(&mut game.host.world, player, barlow));
+    assert!(items::fit_item(&mut game.host.world, player, barlow, dob_tube));
+    assert!(items::pick_up(&mut game.host.world, player, e9));
+    assert!(items::fit_item(&mut game.host.world, player, e9, dob_tube));
+    game.host.world.get_mut::<GearItem>(dob_tube).unwrap().spare = 0; // cap off
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    walk_to(&mut game, dob_at + Vec3::new(1.1, 0.0, 0.0));
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
+    game.seats[0].hold(&["KeyD"]);
+    game.steps(12);
+    game.seats[0].hold(&[]);
+    game.steps(2);
+    let vib_deg = game.seats[0].view.settle_vibration_rad() / DEG;
+    assert!(
+        vib_deg > 0.0 && vib_deg < 0.015,
+        "267x eyepiece settle tremor must be subtle (< 0.015°), got {vib_deg:.4}°"
+    );
+}
+
+#[test]
+fn wave18_weather_seeing_selector_flows_into_sky_and_planetary_blur() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(20);
+    exit_house_to_patio(&mut game);
+
+    let player = game.seats[0].session.me;
+    let dob_base = gear_entity(&game, PART_DOB_BASE);
+    let dob_tube = gear_entity(&game, PART_BIG_TUB_8);
+    let e9 = gear_entity(&game, PART_EYEPIECE_9);
+    let barlow = gear_entity(&game, PART_BARLOW_2X);
+
+    let dob_at = Vec3::new(-0.8, 0.035, 0.4);
+    assert!(items::pick_up(&mut game.host.world, player, dob_base));
+    assert!(items::place_base(&mut game.host.world, player, dob_base, dob_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, dob_tube));
+    assert!(items::fit_item(&mut game.host.world, player, dob_tube, dob_base));
+    assert!(items::pick_up(&mut game.host.world, player, barlow));
+    assert!(items::fit_item(&mut game.host.world, player, barlow, dob_tube));
+    assert!(items::pick_up(&mut game.host.world, player, e9));
+    assert!(items::fit_item(&mut game.host.world, player, e9, dob_tube));
+    game.host.world.get_mut::<GearItem>(dob_tube).unwrap().spare = 0; // cap off
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    // 1. Cycle all 4 weather presets via Field Guide -> Nights UI commands ("weather 0..3").
+    game.seats[0].press("Tab");
+    game.steps(8);
+    ask_ui(&mut game, "tab_nights");
+    let mut prev_seeing = 0.0_f32;
+    for (code, expected_mode, expected_label) in [
+        (0u8, WeatherMode::Crystal, "Crystal"),
+        (1u8, WeatherMode::Good, "Good"),
+        (2u8, WeatherMode::Average, "Average"),
+        (3u8, WeatherMode::Poor, "Poor"),
+    ] {
+        ask_ui(&mut game, &format!("weather {code}"));
+        assert_eq!(night_config(&game).weather_mode(), expected_mode);
+        assert_eq!(game.seats[0].page.value(&format!("weather_{code}_mark")), "active");
+        assert!(
+            game.seats[0].page.value("night_seeing").contains(expected_label),
+            "night_seeing must reflect {expected_label}, got {:?}",
+            game.seats[0].page.value("night_seeing")
+        );
+        let s = rig_optics(&game).total_seeing_with_weather(
+            45.0 * DEG,
+            PART_BIG_TUB_8,
+            SiteId::BackyardPatio.spec().seeing_arcsec,
+            code,
+        );
+        assert!(
+            s > prev_seeing,
+            "weather {code} seeing {s:.2}\" must increase strictly over {prev_seeing:.2}\""
+        );
+        prev_seeing = s;
+    }
+    game.seats[0].press("Tab");
+    game.steps(8);
+
+    // 2. Point 267x Dobsonian sharply at Mars and compare live seeing/blur under Crystal vs Poor weather!
+    walk_to(&mut game, dob_at + Vec3::new(1.1, 0.0, 0.0));
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
+    while (aim(&game).focus_mm - 19.0).abs() > 0.3 {
+        let dir = if aim(&game).focus_mm > 19.0 { -1.0 } else { 1.0 };
+        game.seats[0].controls.wheel = dir;
+        game.steps(2);
+    }
+    let sky_now = SkyState::at_site(
+        f64::from(lights(&game).elapsed),
+        0.0,
+        lights(&game).adapt,
+        night_config(&game),
+        observatory_progress(&game).site(),
+    );
+    let (_, mars_spec) = guide::find_target("Mars").expect("Mars target missing");
+    let (mars_az, mars_alt) = angles(guide::target_direction(mars_spec, &sky_now));
+    {
+        let mut g = game.host.world.get_mut::<GearItem>(dob_tube).unwrap();
+        g.az = mars_az;
+        g.alt = mars_alt;
+        let mut a = game.host.world.get_mut::<Aim>(player).unwrap();
+        a.az = mars_az;
+        a.alt = mars_alt;
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+
+    ask_ui(&mut game, "weather 0");
+    game.steps(6);
+    assert!(game.seats[0].page.value("obs_mini_seeing").contains("Crystal"));
+    let crystal_puffs: Vec<(f32, f32)> =
+        game.seats[0].scene.as_ref().unwrap().puffs.iter().map(|p| (p.size, p.alpha)).collect();
+
+    ask_ui(&mut game, "weather 3");
+    game.steps(6);
+    assert!(game.seats[0].page.value("obs_mini_seeing").contains("Poor"));
+    let poor_puffs: Vec<(f32, f32)> =
+        game.seats[0].scene.as_ref().unwrap().puffs.iter().map(|p| (p.size, p.alpha)).collect();
+
+    assert_ne!(
+        crystal_puffs, poor_puffs,
+        "switching Atmosphere from Crystal 0.7\" to Poor 3.4\" must visibly affect high-mag planetary rendering"
+    );
 }

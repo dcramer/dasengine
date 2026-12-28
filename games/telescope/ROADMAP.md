@@ -71,3 +71,8 @@ Every wave is built by parallel Astra (`gpt-6.3-astra`) subthreads, independentl
 - [ ] **Workbench Telescope Repair, Disassembly & Laser Collimation**: place tubes/mounts on the shed workbench, unscrew primary/secondary mirror cells bolt-by-bolt, clean/replace optics, insert a physical **1.25″ Laser Collimator** into the focuser and align primary & secondary mirrors live on the bench, service focusers & EQ worm gears
 - [ ] Remaining telescopes/mounts from the 33-model library, **infrared / narrowband / cooled CMOS astrophotography cameras**, adaptive-optics/futuristic rigs
 - [ ] Starter scope → astronomy club quests → daytime jobs / gear shop economy → dark-sky sites & **domed observatory access**
+
+## Next Up — Hardware Expansion & Digital Observing
+- [ ] **Standard Multi-Weight Counterweight Kit & Mount Payload Ratings**: `1.5 kg`, `2.5 kg`, and `5 kg` × 2 counterweight discs with realistic payload capacity limits per mount class so small refractors, 5″ Maksutovs, and heavy 8″+ OTAs balance accurately without overloading light heads
+- [ ] **Expanded Mount Roster & Strain-Wave Harmonic Equatorial Mount**: classic Alt-Az & German Equatorial classes plus a compact, high-payload **Strain-Wave Harmonic EQ Mount** (zero-counterweight harmonic drive with crisp electronic GoTo slewing)
+- [ ] **Observing iPad (Advanced Digital Field Guide) & Future Smart Telescope**: dedicated tablet hub for astrophotography, live stacking, plate-solving, and controlling a future **Smart Telescope**, while preserving the tactile paper Field Guide for classic visual observing

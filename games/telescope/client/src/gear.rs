@@ -25,11 +25,11 @@ use telescope_shared::{
         LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_VISUAL_BACK,
         LASER_COLLIMATOR_TARGET_CENTER, MERIDIAN_FINDER850_AT, MERIDIAN_RED_DOT_AT, MERIDIAN_VISUAL_BACK,
         PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_BURROW_127, PART_CMOS_CAMERA,
-        PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13,
-        PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40, PART_FILTER_MOON, PART_FILTER_UHC,
-        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL,
-        PART_TRIPOD, SHED_WORKBENCH_LASER, STAR_DIAGONAL_EYEPIECE_SEAT, STATE_CARRIED, STATE_FITTED,
-        STATE_HOME, STATE_LOOSE, VIXEN_RAIL_OFFSET_Y,
+        PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9,
+        PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40, PART_FILTER_MOON,
+        PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT,
+        PART_STAR_DIAGONAL, PART_TRIPOD, SHED_WORKBENCH_LASER, STAR_DIAGONAL_EYEPIECE_SEAT, STATE_CARRIED,
+        STATE_FITTED, STATE_HOME, STATE_LOOSE, VIXEN_RAIL_OFFSET_Y,
     },
     repair_sim::CradleState,
     sky::DEG,
@@ -1456,7 +1456,8 @@ impl Gear {
             let pass = match g.kind {
                 PART_TRIPOD | PART_DOB_BASE => 0_u8,
                 PART_EQ_HEAD | PART_ALTAZ_HEAD => 1,
-                PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 | PART_CW5 => 2,
+                PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 | PART_CW5
+                | PART_CW5_2 => 2,
                 PART_STAR_DIAGONAL => 3,
                 PART_FILTER_MOON | PART_FILTER_UHC => 5,
                 _ => 4,
@@ -1980,9 +1981,15 @@ impl Gear {
                     let pose = if is_mine {
                         base_joint
                     } else if item.state == STATE_FITTED
-                        && let Some((PART_BIG_TUB_8, tube)) = attached
+                        && let Some((tube_k, tube)) = attached
+                        && items::accepts_bahtinov(tube_k)
                     {
-                        tube.child(-Vec3::Y * 0.118, Quat::NONE)
+                        if tube_k == PART_MERIDIAN_8 {
+                            let mouth_local = items::front_aperture_for(&Spot::default(), PART_MERIDIAN_8);
+                            tube.child(mouth_local - Vec3::new(0., 0.118, -0.575), Quat::NONE)
+                        } else {
+                            tube.child(-Vec3::Y * 0.118, Quat::NONE)
+                        }
                     } else {
                         base_joint
                             .child(Vec3::ZERO, Quat::around(Vec3::X, FRAC_PI_2))
@@ -2136,21 +2143,31 @@ impl Gear {
                         );
                     }
                 }
-                PART_CW5 => {
+                PART_CW5 | PART_CW5_2 => {
+                    let mesh_id_num: u64 = if item.kind == PART_CW5_2 { 30 } else { 11 };
+                    let slot_idx = if !is_mine && item.state == STATE_FITTED && !item.parent.is_none() {
+                        items::fitted_cws(&session.world, item.parent)
+                            .iter()
+                            .position(|&e| e == entity)
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    };
                     let target_pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
                     } else if let Some(&(ra_j, _)) = eq_joints.get(&item.parent) {
+                        let stack_shift = items::eq_dec_axis() * (slot_idx as f32 * eq_sim::CW5_THICKNESS_M);
                         ra_j.child(
-                            items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross(),
+                            items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross() - stack_shift,
                             items::eq_park_turn(),
                         )
                     } else {
                         base_joint
                     };
-                    let pose = transfer(11, target_pose);
-                    if let Some(mesh) = self.eq_parts.mesh("cw5", 0.) {
+                    let pose = transfer(mesh_id_num, target_pose);
+                    if let Some(mesh) = self.eq_parts.mesh(items::mesh_id(item.kind), 0.) {
                         scene.bodies.push(Body {
-                            id: named("equipment", 11),
+                            id: named("equipment", mesh_id_num),
                             mesh,
                             at: pose.at - eye.at,
                             turn: pose.turn,
@@ -2158,7 +2175,7 @@ impl Gear {
                             ..Body::default()
                         });
                     }
-                    if !is_mine && item.state == STATE_FITTED {
+                    if !is_mine && item.state == STATE_FITTED && slot_idx == 0 {
                         push_fastener(
                             scene,
                             &self.fasteners,
@@ -2175,12 +2192,17 @@ impl Gear {
                         base_joint
                     } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
-                        let tube_at = saddle_j.at
+                        let seat_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * smooth_dec_slide;
+                            + tube_turn.forward() * smooth_dec_slide
+                            - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                        let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
-                        saddle_j.child(ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * VIXEN_RAIL_OFFSET_Y, Quat::NONE)
+                        saddle_j.child(
+                            ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * items::vixen_rail_offset_y(item.kind),
+                            Quat::NONE,
+                        )
                     } else {
                         base_joint
                     };
@@ -2367,13 +2389,17 @@ impl Gear {
                         base_joint
                     } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
-                        let tube_at = saddle_j.at
+                        let seat_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
                             + tube_turn.forward() * smooth_dec_slide
                             - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                        let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
-                        saddle_j.child(ALTAZ_SADDLE_SEAT_LOCAL, Quat::NONE)
+                        saddle_j.child(
+                            ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * items::vixen_rail_offset_y(item.kind),
+                            Quat::NONE,
+                        )
                     } else {
                         base_joint
                     };
@@ -2395,11 +2421,17 @@ impl Gear {
                         base_joint
                     } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
-                        let tube_at = saddle_j.at
+                        let seat_at = saddle_j.at
                             + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
                             + tube_turn.forward() * smooth_dec_slide
                             - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                        let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
+                    } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
+                        saddle_j.child(
+                            ALTAZ_SADDLE_SEAT_LOCAL + Vec3::Y * items::vixen_rail_offset_y(item.kind),
+                            Quat::NONE,
+                        )
                     } else {
                         base_joint
                     };
@@ -3009,7 +3041,7 @@ mod tests {
         let mut session = Session::new();
         session.me = session.world.spawn((Walker::default(),));
         let entities = items::spawn_gear(&mut session.world, Entity::NONE);
-        let expected_bodies = 35 + usize::from(gear.burrow.mesh("altaz_saddle", 0.).is_some());
+        let expected_bodies = 36 + usize::from(gear.burrow.mesh("altaz_saddle", 0.).is_some());
         let eye = Eye { at: Vec3::new(10., STAND_EYES, 0.).wide(), turn: Quat::NONE, field_of_view: 1. };
         let mut draw = |session: &Session<Telescope>, dt, action: Option<ItemAction>| {
             let mut scene = Scene::empty(eye);
@@ -3037,7 +3069,7 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            // 24 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + optional altaz_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle.
+            // 25 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + optional altaz_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle.
             assert_eq!(previous.len(), expected_bodies);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
@@ -3705,6 +3737,124 @@ mod tests {
                 filter_b.at.distance(expected_filter) * 1000.0
             );
         }
+    }
+
+    #[test]
+    fn wave18_dual_cw_stack_meridian8_altaz_bahtinov_and_smooth_meridian_flip() {
+        let mut gear = field_gear();
+        load_pack(&gear.parts, include_bytes!("../assets/gear.pack"));
+        load_pack(&gear.burrow, include_bytes!("../assets/burrow.pack"));
+        load_pack(&gear.observatory_gear, include_bytes!("../assets/observatory_gear.pack"));
+
+        // 1. CarryPose for PART_CW5_2 matches PART_CW5 identically.
+        let eye = Joint { at: Vec3::new(1.0, STAND_EYES, 0.5), turn: Quat::around(Vec3::X, -0.25) };
+        let cp1 = CarryPose::new(eye, PART_CW5, 0.25);
+        let cp2 = CarryPose::new(eye, PART_CW5_2, 0.25);
+        assert!(cp1.part.at.distance(cp2.part.at) < 1e-6);
+        assert!(cp1.part.turn.forward().distance(cp2.part.turn.forward()) < 1e-6);
+
+        // 2. Dual 5 kg counterweights stack flush (48 mm spacing) coaxial on EQ shaft.
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(),));
+        let entities = items::spawn_gear(&mut session.world, Entity::NONE);
+        let tripod = entities[PART_TRIPOD as usize];
+        let head = entities[PART_EQ_HEAD as usize];
+        let cw1 = entities[PART_CW5 as usize];
+        let cw2 = entities[PART_CW5_2 as usize];
+        let meridian = entities[PART_MERIDIAN_8 as usize];
+        let bahtinov = entities[PART_BAHTINOV as usize];
+        let altaz = entities[PART_ALTAZ_HEAD as usize];
+
+        session.world.get_mut::<GearItem>(tripod).unwrap().state = STATE_FITTED;
+        session.world.get_mut::<Spot>(tripod).unwrap().at = Vec3::new(1.0, 0.035, 0.5).wide();
+        for (child, parent) in
+            [(head, tripod), (cw1, head), (cw2, head), (meridian, head), (bahtinov, meridian)]
+        {
+            let mut g = session.world.get_mut::<GearItem>(child).unwrap();
+            g.state = STATE_FITTED;
+            g.parent = parent;
+        }
+        items::sync_fitted_transforms(&mut session.world);
+
+        let scene = field_scene(&mut gear, &session, TRANSFER);
+        let ra_b = body(&scene, named("equipment", 14));
+        let cw1_b = body(&scene, named("equipment", 11));
+        let cw2_b = body(&scene, named("equipment", 30));
+        let shaft_axis = ra_b.turn.turn(items::eq_dec_axis());
+        let expected_cw2 = cw1_b.at - shaft_axis * eq_sim::CW5_THICKNESS_M;
+        assert!(
+            cw2_b.at.distance(expected_cw2) < 0.0005,
+            "2nd CW disc must stack 48 mm flush outside 1st disc: err {:.3} mm",
+            cw2_b.at.distance(expected_cw2) * 1000.0
+        );
+        assert!((cw2_b.at - ra_b.at).along_plane(shaft_axis).length() < 0.0005);
+
+        // 3. 8" Bahtinov mask seats flush on Meridian 8's front aperture mouth.
+        let m8_b = body(&scene, named("equipment", 22));
+        let mask_b = body(&scene, named("equipment", 8));
+        let mask_center_world =
+            mask_b.at + (mask_b.turn * IMPORT.inverse()).turn(Vec3::new(0.0, 0.118, -0.575));
+        let expected_mouth = m8_b.at + m8_b.turn.turn(Vec3::new(0.0, 0.146, -0.220));
+        assert!(
+            mask_center_world.distance(expected_mouth) < 0.0005,
+            "8\" Bahtinov must seat on Meridian 8 front aperture: err {:.3} mm",
+            mask_center_world.distance(expected_mouth) * 1000.0
+        );
+
+        // 4. Meridian 8 seats 0.00 mm flush on Alt-Az saddle across altitudes.
+        for child in [cw1, cw2, head] {
+            let mut g = session.world.get_mut::<GearItem>(child).unwrap();
+            g.state = STATE_HOME;
+            g.parent = Entity::NONE;
+        }
+        {
+            let mut g = session.world.get_mut::<GearItem>(altaz).unwrap();
+            g.state = STATE_FITTED;
+            g.parent = tripod;
+            let mut m = session.world.get_mut::<GearItem>(meridian).unwrap();
+            m.state = STATE_FITTED;
+            m.parent = altaz;
+            m.az = 1.1;
+            m.alt = 48.0 * DEG;
+        }
+        items::sync_fitted_transforms(&mut session.world);
+        let _ = field_scene(&mut gear, &session, 0.0);
+        let altaz_scene = field_scene(&mut gear, &session, TRANSFER);
+        let saddle_b = body(&altaz_scene, named("equipment", 29));
+        let m8_altaz_b = body(&altaz_scene, named("equipment", 22));
+        let expected_seat = saddle_b.at + saddle_b.turn.turn(ALTAZ_SADDLE_SEAT_LOCAL);
+        assert!(
+            m8_altaz_b.at.distance(expected_seat) < 0.0005,
+            "Meridian 8 must seat 0.00 mm flush on Alt-Az saddle: err {:.3} mm",
+            m8_altaz_b.at.distance(expected_seat) * 1000.0
+        );
+
+        // 5. MountSmoother handles continuous joint-space meridian flips smoothly across ±π.
+        let mut smoother = MountSmoother::default();
+        let start_ra = -85.0 * DEG;
+        let target_ra = 85.0 * DEG;
+        let start_dec = 172.0 * DEG;
+        let target_dec = 188.0 * DEG; // crosses +180° -> -172° wrap boundary
+        let dur = eq_sim::meridian_flip_duration_s(start_ra, start_dec, target_ra, target_dec);
+        let mut prev_ra = smoother.eq_ra.snap(start_ra);
+        let mut prev_dec = smoother.eq_dec.snap(wrap_rad(start_dec));
+        let frames = ((dur + 0.5) * 60.0).ceil() as u32;
+        for f in 1..=frames {
+            // 20 Hz server snapshot cadence (every 3 frames).
+            let snap_t = ((f / 3) * 3) as f32 / 60.0;
+            let (s_ra, s_dec, _) =
+                eq_sim::sample_meridian_flip(start_ra, start_dec, target_ra, target_dec, snap_t, dur);
+            let ra_now = smoother.eq_ra.update_linear(s_ra, 1.0 / 60.0, 0.85);
+            let dec_now = smoother.eq_dec.update_signed_rad(wrap_rad(s_dec), 1.0 / 60.0, 0.85);
+            let d_ra = ra_now - prev_ra;
+            let d_dec = wrap_rad(dec_now - prev_dec);
+            assert!((-1e-4..0.02).contains(&d_ra), "frame {f}: unexpected RA jump {d_ra}");
+            assert!((-1e-4..0.02).contains(&d_dec), "frame {f}: unexpected DEC jump across ±π {d_dec}");
+            prev_ra = ra_now;
+            prev_dec = dec_now;
+        }
+        assert!((prev_ra - target_ra).abs() < 1e-3);
+        assert!(wrap_rad(prev_dec - wrap_rad(target_dec)).abs() < 1e-3);
     }
 
     #[test]

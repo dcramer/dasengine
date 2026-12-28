@@ -574,6 +574,109 @@
     color:#8ef0a4; border-color:#52c76e88
   }
 
+  /* Calm visual Equatorial Balance overlay (VIEW_EQ_BALANCE) — docked right so center mount stays clear */
+  #eq-balance {
+    position:fixed; right:clamp(18px, 3.5vw, 48px); top:50%; transform:translateY(-50%);
+    width:min(332px, calc(100vw - 36px)); box-sizing:border-box;
+    padding:14px 16px; border-radius:12px; pointer-events:none; z-index:20;
+    background:rgba(14, 5, 6, 0.88); backdrop-filter:blur(10px);
+    border:1px solid rgba(255, 134, 114, 0.28);
+    box-shadow:0 16px 44px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 168, 152, 0.08);
+    color:var(--hud); font:12.5px/1.4 system-ui,-apple-system,sans-serif;
+    display:flex; flex-direction:column; gap:11px
+  }
+  #eq-balance .eqb-head {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding-bottom:8px; border-bottom:1px solid rgba(255, 134, 114, 0.16)
+  }
+  #eq-balance .eqb-title {
+    font-size:11px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase;
+    color:var(--hud)
+  }
+  #eq-balance .eqb-clutch {
+    padding:2px 9px; border-radius:999px;
+    font:700 10.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    letter-spacing:0.06em; border:1px solid rgba(255, 134, 114, 0.42);
+    background:rgba(56, 10, 10, 0.80); color:#ffb2a2
+  }
+  #eq-balance .eqb-clutch[data-is="locked"] {
+    border-color:rgba(107, 232, 136, 0.55); background:rgba(14, 42, 22, 0.80); color:#9df2b0
+  }
+  #hud[data-is="red"] #eq-balance .eqb-clutch[data-is="locked"] {
+    border-color:rgba(255, 159, 135, 0.55); background:rgba(44, 10, 10, 0.85); color:#ffb2a2
+  }
+  #eq-balance .eqb-meta {
+    display:grid; grid-template-columns:auto 1fr; gap:4px 12px;
+    font-size:12px; align-items:baseline
+  }
+  #eq-balance .eqb-k { color:var(--hud2); opacity:0.78; font-size:11px; text-transform:uppercase; letter-spacing:0.06em }
+  #eq-balance .eqb-v {
+    text-align:right; font-weight:600;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums
+  }
+  #eq-balance .eqb-warn {
+    padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:600;
+    background:rgba(76, 22, 10, 0.85); border:1px solid rgba(255, 136, 90, 0.65);
+    color:#ffd6a8
+  }
+  #hud[data-is="red"] #eq-balance .eqb-warn {
+    background:rgba(58, 8, 8, 0.90); border-color:rgba(255, 110, 88, 0.72); color:#ffb4a4
+  }
+  #eq-balance .eqb-gauge { display:flex; flex-direction:column; gap:5px }
+  #eq-balance .eqb-ghead {
+    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+    font-size:11.5px
+  }
+  #eq-balance .eqb-gval {
+    font:700 11.5px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums; color:var(--hud)
+  }
+  #eq-balance .eqb-gauge[data-is="ok"] .eqb-gval { color:#9df2b0 }
+  #hud[data-is="red"] #eq-balance .eqb-gauge[data-is="ok"] .eqb-gval { color:#ffb6a6 }
+  #eq-balance .eqb-track {
+    position:relative; height:12px; border-radius:999px;
+    background:rgba(255, 255, 255, 0.08);
+    border:1px solid rgba(255, 134, 114, 0.24); overflow:hidden
+  }
+  #eq-balance .eqb-zone {
+    position:absolute; top:0; bottom:0; left:44%; width:12%;
+    background:rgba(107, 232, 136, 0.22);
+    border-left:1px solid rgba(107, 232, 136, 0.55);
+    border-right:1px solid rgba(107, 232, 136, 0.55)
+  }
+  #hud[data-is="red"] #eq-balance .eqb-zone {
+    background:rgba(255, 134, 114, 0.20);
+    border-color:rgba(255, 150, 132, 0.52)
+  }
+  #eq-balance .eqb-pip {
+    position:absolute; top:50%; left:var(--g-pos, 50%); transform:translate(-50%,-50%);
+    width:10px; height:10px; border-radius:50%;
+    background:#ff836e; border:1.5px solid #fff4df;
+    box-shadow:0 0 8px rgba(255, 110, 88, 0.85);
+    transition:left 60ms linear
+  }
+  #eq-balance .eqb-gauge[data-is="ok"] .eqb-pip {
+    background:#8ef0a4; box-shadow:0 0 10px rgba(107, 232, 136, 0.90)
+  }
+  #hud[data-is="red"] #eq-balance .eqb-gauge[data-is="ok"] .eqb-pip {
+    background:#ffb6a6; box-shadow:0 0 10px rgba(255, 150, 132, 0.90)
+  }
+  #eq-balance .eqb-labels {
+    display:flex; justify-content:space-between; gap:6px;
+    font-size:10px; color:var(--hud2); opacity:0.78
+  }
+  #eq-balance .eqb-foot {
+    padding-top:8px; border-top:1px solid rgba(255, 134, 114, 0.16);
+    font-size:10.5px; line-height:1.45; color:var(--hud2); opacity:0.86
+  }
+  #eq-balance .eqb-foot kbd {
+    display:inline-block; padding:0.5px 4.5px; margin-right:2px; border-radius:3px;
+    border:1px solid rgba(255, 134, 114, 0.30);
+    font:600 9.5px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:var(--hud)
+  }
+
   #polar-scope { position:fixed; inset:0; pointer-events:none }
   #polar-scope svg {
     position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -1464,8 +1567,56 @@
 
   <div id="obs-mini" data-show="obs_mini_show" data-mark="obs_mini_kind" aria-live="polite">
     <span data-text="obs_mini_text"></span>
+    <span class="obs-mini-seeing" data-show="obs_mini_seeing_show" data-text="obs_mini_seeing"></span>
     <span class="obs-mini-warn" data-show="obs_mini_warn_show" data-text="obs_mini_warn"></span>
   </div>
+
+  <section id="eq-balance" data-show="eq_balance" aria-label="Equatorial Mount Balance">
+    <div class="eqb-head">
+      <span class="eqb-title">Equatorial Balance</span>
+      <span class="eqb-clutch" data-mark="eqb_clutch_mark" data-text="eqb_clutch"></span>
+    </div>
+    <div class="eqb-meta">
+      <span class="eqb-k">Payload</span>
+      <span class="eqb-v" data-text="eqb_ota"></span>
+      <span class="eqb-k">Counterweights</span>
+      <span class="eqb-v" data-text="eqb_cw"></span>
+    </div>
+    <div class="eqb-warn" data-show="eqb_cw_warn_show" data-text="eqb_cw_warn"></div>
+    <div class="eqb-gauge" data-mark="eqb_ra_ok" data-style="--g-pos:eqb_ra_pos">
+      <div class="eqb-ghead">
+        <span>RA Torque · <span data-text="eqb_ra_cm"></span></span>
+        <span class="eqb-gval" data-text="eqb_ra_val"></span>
+      </div>
+      <div class="eqb-track">
+        <div class="eqb-zone"></div>
+        <div class="eqb-pip"></div>
+      </div>
+      <div class="eqb-labels">
+        <span>Tube-heavy</span>
+        <span>Balanced ±0.35 N·m</span>
+        <span>CW-heavy</span>
+      </div>
+    </div>
+    <div class="eqb-gauge" data-mark="eqb_dec_ok" data-style="--g-pos:eqb_dec_pos">
+      <div class="eqb-ghead">
+        <span>DEC Torque · <span data-text="eqb_dec_cm"></span></span>
+        <span class="eqb-gval" data-text="eqb_dec_val"></span>
+      </div>
+      <div class="eqb-track">
+        <div class="eqb-zone"></div>
+        <div class="eqb-pip"></div>
+      </div>
+      <div class="eqb-labels">
+        <span>Nose-heavy</span>
+        <span>Balanced</span>
+        <span>Rear-heavy</span>
+      </div>
+    </div>
+    <div class="eqb-foot">
+      <kbd>W</kbd><kbd>S</kbd> / Wheel: Slide CW · <kbd>A</kbd><kbd>D</kbd>: Slide Tube · <kbd>R</kbd>: Clutches · <kbd>Q</kbd>/<kbd>Esc</kbd>: Done
+    </div>
+  </section>
 
   <div id="obs-fade-gate" data-mark="obs_fade_gate" hidden></div>
   <div id="obs-optic-key" data-text="obs_optic_key" hidden></div>
@@ -1677,6 +1828,17 @@
             </div>
 
             <div class="nb-card">
+              <h2>Atmosphere &amp; Seeing</h2>
+              <div class="soft" data-text="night_weather_desc"></div>
+              <div class="btn-row">
+                <button id="weather_0" class="nb-btn" data-do="weather 0" data-mark="weather_0_mark">Crystal 0.7″</button>
+                <button id="weather_1" class="nb-btn" data-do="weather 1" data-mark="weather_1_mark">Good 1.2″</button>
+                <button id="weather_2" class="nb-btn" data-do="weather 2" data-mark="weather_2_mark">Average 2.1″</button>
+                <button id="weather_3" class="nb-btn" data-do="weather 3" data-mark="weather_3_mark">Poor 3.4″</button>
+              </div>
+            </div>
+
+            <div class="nb-card">
               <h2>Dark-Sky Observing Site</h2>
               <div class="soft" data-text="night_active_site"></div>
               <div class="btn-row">
@@ -1698,6 +1860,8 @@
                 <span class="kv-v mono" data-text="guide_clock"></span>
                 <span class="kv-k">Moon</span>
                 <span class="kv-v mono" data-text="night_moon"></span>
+                <span class="kv-k">Seeing</span>
+                <span class="kv-v mono" data-text="night_seeing"></span>
                 <span class="kv-k">Until Dawn</span>
                 <span class="kv-v mono" data-text="night_dawn"></span>
               </div>
@@ -1852,7 +2016,7 @@
                   <dt><kbd>E</kbd> on pier bolts</dt><dd>Tighten all 4 EQ pier bolts (<kbd>X</kbd> unscrew)</dd>
                   <dt><kbd>E</kbd> on EQ base</dt><dd>Stage 1: Rough-align North (<kbd>A</kbd><kbd>D</kbd> + brass compass)</dd>
                   <dt><kbd>E</kbd> on side dial</dt><dd>Stage 2: Set Boulder 40° latitude (<kbd>W</kbd><kbd>S</kbd>)</dd>
-                  <dt><kbd>E</kbd> on polar bore</dt><dd>Stage 3: Fine polar scope (<kbd>WASD</kbd>, ±14° stops)</dd>
+                  <dt><kbd>E</kbd> on polar bore</dt><dd>Stage 3: Fine polar scope (<kbd>WASD</kbd>, ±8° stops)</dd>
                   <dt><kbd>E</kbd> on weight</dt><dd>RA counterweight (<kbd>W</kbd><kbd>S</kbd>) &amp; DEC tube slide (<kbd>A</kbd><kbd>D</kbd>)</dd>
                   <dt><kbd>R</kbd> / <kbd>Shift</kbd></dt><dd>Toggle clutches / fine adjustment</dd>
                 </dl>
