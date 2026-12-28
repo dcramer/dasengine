@@ -3435,7 +3435,7 @@ mod tests {
             let root = carry.root(&mut pose, &rig, |n| data.bone(n));
             let mut gaps = [f32::INFINITY; 2];
             let mut visible = false;
-            for (v, vertex) in skinned(&points, &rig, &pose).zip(points.chunks_exact(POINT_BYTES)) {
+            for (v, vertex) in skinned(&points, &rig, &pose).zip(points.as_chunks::<POINT_BYTES>().0) {
                 if vertex[32] % 21 < 4 {
                     continue;
                 }
@@ -3510,7 +3510,7 @@ mod tests {
                 let mut rim = f32::INFINITY;
                 let mut pads = [f32::INFINITY; 5];
                 let thumb = data.bone("LFinger02").unwrap();
-                for (v, vertex) in skinned(&points, &rig, &pose).zip(points.chunks_exact(POINT_BYTES)) {
+                for (v, vertex) in skinned(&points, &rig, &pose).zip(points.as_chunks::<POINT_BYTES>().0) {
                     let p = case.turn.inverse().turn(v - case.at) * 1000.;
                     let radius = p.x.hypot(p.z);
                     for (i, gap) in pads.iter_mut().enumerate() {
