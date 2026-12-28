@@ -25,11 +25,12 @@ use telescope_shared::{
         LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_VISUAL_BACK,
         LASER_COLLIMATOR_TARGET_CENTER, MERIDIAN_FINDER850_AT, MERIDIAN_RED_DOT_AT, MERIDIAN_VISUAL_BACK,
         PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_BURROW_127, PART_CMOS_CAMERA,
-        PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9,
-        PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40, PART_FILTER_MOON,
-        PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT,
-        PART_STAR_DIAGONAL, PART_TRIPOD, SHED_WORKBENCH_LASER, STAR_DIAGONAL_EYEPIECE_SEAT, STATE_CARRIED,
-        STATE_FITTED, STATE_HOME, STATE_LOOSE, VIXEN_RAIL_OFFSET_Y,
+        PART_CW5, PART_CW5_2, PART_CW15, PART_CW25, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6,
+        PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40,
+        PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_HARMONIC_HEAD,
+        PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD,
+        SHED_WORKBENCH_LASER, STAR_DIAGONAL_EYEPIECE_SEAT, STATE_CARRIED, STATE_FITTED, STATE_HOME,
+        STATE_LOOSE, VIXEN_RAIL_OFFSET_Y,
     },
     repair_sim::CradleState,
     sky::DEG,
@@ -47,6 +48,7 @@ pub struct Gear {
     workshop: Pack,
     burrow: Pack,
     observatory_gear: Pack,
+    harmonic: Pack,
     body: Pack,
     body_rig: Option<Skeleton>,
     players: BTreeMap<Entity, Player>,
@@ -286,6 +288,7 @@ impl Default for Gear {
             workshop: Pack::default(),
             burrow: Pack::default(),
             observatory_gear: Pack::default(),
+            harmonic: Pack::default(),
             body: Pack::default(),
             body_rig: None,
             players: BTreeMap::new(),
@@ -473,7 +476,10 @@ impl CarryPose {
         let seconds = seconds % (clip.end() / 60.);
         let key = sample(clip.keys, seconds * 60.);
         let pitch = asin(view.turn.forward().y.clamp(-1., 1.));
-        let (hands, part) = if matches!(kind, PART_DOB_BASE | PART_TRIPOD | PART_EQ_HEAD | PART_ALTAZ_HEAD) {
+        let (hands, part) = if matches!(
+            kind,
+            PART_DOB_BASE | PART_TRIPOD | PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD
+        ) {
             let tilt = pitch.clamp(-0.58, 0.04).min(pitch + 0.48);
             let hands = view.child(Vec3::ZERO, Quat::around(Vec3::X, tilt - pitch));
             // Rotate the open tripod so two legs come towards the carrier.
@@ -513,7 +519,10 @@ impl CarryPose {
     }
 
     fn root(&self, pose: &mut Pose, skeleton: &Skeleton, bone: impl Fn(&str) -> Option<usize>) -> Joint {
-        if matches!(self.kind, PART_DOB_BASE | PART_EQ_HEAD | PART_TRIPOD | PART_ALTAZ_HEAD) {
+        if matches!(
+            self.kind,
+            PART_DOB_BASE | PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_TRIPOD | PART_ALTAZ_HEAD
+        ) {
             self.grip_mount(pose, skeleton, bone);
             return self.hands;
         }
@@ -1295,6 +1304,8 @@ impl Gear {
         self.burrow.ask_all();
         self.observatory_gear = models.pack("observatory_gear");
         self.observatory_gear.ask_all();
+        self.harmonic = models.pack("harmonic");
+        self.harmonic.ask_all();
         self.body = models.pack("body");
         self.body.ask("body");
         self.arms = models.pack("arms");
@@ -1331,6 +1342,10 @@ impl Gear {
 
     pub fn observatory_gear_pack(&self) -> Pack {
         self.observatory_gear.clone()
+    }
+
+    pub fn harmonic_pack(&self) -> Pack {
+        self.harmonic.clone()
     }
 
     fn draw_players(
@@ -1455,9 +1470,9 @@ impl Gear {
         gear.sort_unstable_by_key(|(e, _, g)| {
             let pass = match g.kind {
                 PART_TRIPOD | PART_DOB_BASE => 0_u8,
-                PART_EQ_HEAD | PART_ALTAZ_HEAD => 1,
+                PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD => 1,
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 | PART_CW5
-                | PART_CW5_2 => 2,
+                | PART_CW5_2 | PART_CW25 | PART_CW15 => 2,
                 PART_STAR_DIAGONAL => 3,
                 PART_FILTER_MOON | PART_FILTER_UHC => 5,
                 _ => 4,
@@ -1524,15 +1539,18 @@ impl Gear {
             .unwrap_or_default();
         let mut live_eq = items::eq_setup(&session.world).unwrap_or_else(eq_sim::EqSetup::on_patio);
         let tripod_fitted = gear.iter().any(|(_, _, g)| g.kind == PART_TRIPOD && g.state == STATE_FITTED);
-        let eq_head_fitted = gear
-            .iter()
-            .any(|(_, _, g)| g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && !g.parent.is_none());
-        let grabbing_eq = grab_tube.filter(|(grab_e, _, _)| {
-            gear.iter().any(|(e, _, g)| {
-                *e == *grab_e
-                    && items::is_eq_tube(g.kind)
-                    && g.state == STATE_FITTED
-                    && session.world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD)
+        let eq_head_fitted = gear.iter().any(|(_, _, g)| {
+            items::is_equatorial_mount(g.kind) && g.state == STATE_FITTED && !g.parent.is_none()
+        });
+        let grabbing_eq = grab_tube.and_then(|(grab_e, _, grab_turn)| {
+            gear.iter().find_map(|(e, _, g)| {
+                (*e == grab_e && items::is_eq_tube(g.kind) && g.state == STATE_FITTED).then(|| {
+                    session
+                        .world
+                        .get::<GearItem>(g.parent)
+                        .filter(|p| items::is_equatorial_mount(p.kind))
+                        .map(|p| (grab_turn, items::is_harmonic_mount(p.kind)))
+                })?
             })
         });
         let smooth_dec_slide = if !tripod_fitted {
@@ -1554,9 +1572,12 @@ impl Gear {
                 }
                 let dec_slide = self.mounts.eq_dec_slide.update_linear(optics.dec_slide_m, dt, 0.08);
                 live_eq.cw_pos = self.mounts.eq_cw_pos.update_linear(live_eq.cw_pos, dt, 0.18);
-                if let Some((_, _, grab_turn)) = grabbing_eq {
-                    let cradle_turn =
-                        items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, dec_slide).cradle_turn;
+                if let Some((grab_turn, is_harmonic)) = grabbing_eq {
+                    let cradle_turn = if is_harmonic {
+                        items::harmonic_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, dec_slide).cradle_turn
+                    } else {
+                        items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, dec_slide).cradle_turn
+                    };
                     let (ra, dec) =
                         items::solve_eq_angles(cradle_turn, grab_turn.forward(), live_eq.ra_angle_rad);
                     live_eq.ra_angle_rad = self.mounts.eq_ra.snap(ra);
@@ -1582,13 +1603,19 @@ impl Gear {
 
         let fitted_eq_head_vis = gear
             .iter()
-            .find(|(_, _, g)| g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && !g.parent.is_none())
+            .find(|(_, _, g)| {
+                items::is_equatorial_mount(g.kind) && g.state == STATE_FITTED && !g.parent.is_none()
+            })
             .map(|(head_e, head_spot, head_item)| {
                 let tripod_at = session
                     .world
                     .get::<Spot>(head_item.parent)
                     .map_or(head_spot.at.narrow() - Vec3::Y * items::TRIPOD_TOP_HEIGHT, |s| s.at.narrow());
-                let rig = items::eq_rig_pose(tripod_at, Quat::NONE, live_eq, smooth_dec_slide);
+                let rig = if items::is_harmonic_mount(head_item.kind) {
+                    items::harmonic_rig_pose(tripod_at, Quat::NONE, live_eq, smooth_dec_slide)
+                } else {
+                    items::eq_rig_pose(tripod_at, Quat::NONE, live_eq, smooth_dec_slide)
+                };
                 (*head_e, Joint { at: rig.head_at, turn: rig.head_turn })
             });
 
@@ -1647,7 +1674,7 @@ impl Gear {
             None
         };
         let mut bearings = BTreeMap::<Entity, (u32, Joint)>::new();
-        let mut eq_joints = BTreeMap::<Entity, (Joint, Joint)>::new();
+        let mut eq_joints = BTreeMap::<Entity, (Joint, Joint, f32)>::new();
         let mut altaz_joints = BTreeMap::<Entity, Joint>::new();
         let mut eyepiece_poses = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut cradle = None;
@@ -2019,7 +2046,9 @@ impl Gear {
                         g.kind == PART_HAND_PAD && g.state == STATE_FITTED && g.parent == entity
                     }) || (optics.goto_plugged
                         && gear.iter().any(|(_, _, g)| {
-                            g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && g.parent == entity
+                            items::is_equatorial_mount(g.kind)
+                                && g.state == STATE_FITTED
+                                && g.parent == entity
                         }));
                     if item.state == STATE_FITTED && has_pad_or_goto {
                         cradle = Some(pad_cradle(pose));
@@ -2057,7 +2086,7 @@ impl Gear {
                     let ra_pose = transfer(14, target_ra);
                     let saddle_pose = transfer(15, target_saddle);
                     if !is_mine && item.state == STATE_FITTED {
-                        eq_joints.insert(entity, (ra_pose, saddle_pose));
+                        eq_joints.insert(entity, (ra_pose, saddle_pose, 0.184 - VIXEN_RAIL_OFFSET_Y));
                     }
                     for (id, name, pose) in [
                         (10, "eq_head", head_pose),
@@ -2143,20 +2172,82 @@ impl Gear {
                         );
                     }
                 }
-                PART_CW5 | PART_CW5_2 => {
-                    let mesh_id_num: u64 = if item.kind == PART_CW5_2 { 30 } else { 11 };
-                    let slot_idx = if !is_mine && item.state == STATE_FITTED && !item.parent.is_none() {
-                        items::fitted_cws(&session.world, item.parent)
-                            .iter()
-                            .position(|&e| e == entity)
-                            .unwrap_or(0)
+                PART_HARMONIC_HEAD => {
+                    let target_head = if is_mine || item.state != STATE_FITTED {
+                        base_joint
                     } else {
-                        0
+                        fitted_eq_head_vis.filter(|(he, _)| *he == entity).map_or(base_joint, |(_, j)| j)
                     };
+                    let head_pose = transfer(33, target_head);
+                    let (target_cradle, target_ra, target_saddle) = if !is_mine && item.state == STATE_FITTED
+                    {
+                        let cradle_j = head_pose.child(items::HARMONIC_PIVOT, eq_lat_tilt);
+                        let ra_j = cradle_j.child(items::HARMONIC_RA_OFFSET, eq_ra_rot);
+                        let saddle_j = ra_j.child(Vec3::ZERO, eq_dec_rot);
+                        (cradle_j, ra_j, saddle_j)
+                    } else {
+                        let cradle_j = head_pose.child(items::HARMONIC_PIVOT, Quat::NONE);
+                        let cross_j = cradle_j.child(items::HARMONIC_RA_OFFSET, Quat::NONE);
+                        (cradle_j, cross_j, cross_j)
+                    };
+                    let cradle_pose = transfer(34, target_cradle);
+                    let ra_pose = transfer(35, target_ra);
+                    let saddle_pose = transfer(36, target_saddle);
+                    if !is_mine && item.state == STATE_FITTED {
+                        eq_joints.insert(entity, (ra_pose, saddle_pose, items::HARMONIC_SADDLE_BED_Y));
+                    }
+                    for (id, name, pose) in [
+                        (33, "harmonic_head", head_pose),
+                        (34, "harmonic_cradle", cradle_pose),
+                        (35, "harmonic_ra", ra_pose),
+                        (36, "harmonic_saddle", saddle_pose),
+                    ] {
+                        if let Some(mesh) = self.harmonic.mesh(name, 0.) {
+                            scene.bodies.push(Body {
+                                id: named("equipment", id),
+                                mesh,
+                                at: pose.at - eye.at,
+                                turn: pose.turn,
+                                highlight,
+                                ..Body::default()
+                            });
+                        }
+                    }
+                    if !is_mine && item.state == STATE_FITTED {
+                        for id in FastenerId::PIER_BOLTS {
+                            push_fastener(
+                                scene,
+                                &self.fasteners,
+                                id,
+                                head_pose,
+                                live_fasteners.get(id),
+                                true,
+                                Vec3::ZERO,
+                            );
+                        }
+                    }
+                }
+                PART_CW5 | PART_CW5_2 | PART_CW25 | PART_CW15 => {
+                    let mesh_id_num: u64 = match item.kind {
+                        PART_CW5_2 => 30,
+                        PART_CW25 => 31,
+                        PART_CW15 => 32,
+                        _ => 11,
+                    };
+                    let (slot_idx, stack_offset_m) =
+                        if !is_mine && item.state == STATE_FITTED && !item.parent.is_none() {
+                            let cws = items::fitted_cws(&session.world, item.parent);
+                            let discs = items::fitted_cw_discs(&session.world, item.parent);
+                            let offsets = items::cw_stack_offsets_m(&discs);
+                            let idx = cws.iter().position(|&e| e == entity).unwrap_or(0);
+                            (idx, offsets.get(idx).copied().unwrap_or(0.0))
+                        } else {
+                            (0, 0.0)
+                        };
                     let target_pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
-                    } else if let Some(&(ra_j, _)) = eq_joints.get(&item.parent) {
-                        let stack_shift = items::eq_dec_axis() * (slot_idx as f32 * eq_sim::CW5_THICKNESS_M);
+                    } else if let Some(&(ra_j, _, _)) = eq_joints.get(&item.parent) {
+                        let stack_shift = items::eq_dec_axis() * stack_offset_m;
                         ra_j.child(
                             items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross() - stack_shift,
                             items::eq_park_turn(),
@@ -2190,12 +2281,11 @@ impl Gear {
                 PART_LARKSPUR_80 => {
                     let target_pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
-                    } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
+                    } else if let Some(&(_, saddle_j, saddle_bed_m)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let seat_at = saddle_j.at
-                            + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * smooth_dec_slide
-                            - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                            + saddle_j.turn.turn(items::eq_dec_axis() * saddle_bed_m)
+                            + tube_turn.forward() * smooth_dec_slide;
                         let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
@@ -2387,12 +2477,11 @@ impl Gear {
                 PART_BURROW_127 => {
                     let target_pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
-                    } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
+                    } else if let Some(&(_, saddle_j, saddle_bed_m)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let seat_at = saddle_j.at
-                            + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * smooth_dec_slide
-                            - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                            + saddle_j.turn.turn(items::eq_dec_axis() * saddle_bed_m)
+                            + tube_turn.forward() * smooth_dec_slide;
                         let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
@@ -2419,12 +2508,11 @@ impl Gear {
                 PART_MERIDIAN_8 => {
                     let target_pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
-                    } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
+                    } else if let Some(&(_, saddle_j, saddle_bed_m)) = eq_joints.get(&item.parent) {
                         let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
                         let seat_at = saddle_j.at
-                            + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
-                            + tube_turn.forward() * smooth_dec_slide
-                            - tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+                            + saddle_j.turn.turn(items::eq_dec_axis() * saddle_bed_m)
+                            + tube_turn.forward() * smooth_dec_slide;
                         let tube_at = seat_at + tube_turn.up() * items::vixen_rail_offset_y(item.kind);
                         Joint { at: tube_at, turn: tube_turn }
                     } else if let Some(&saddle_j) = altaz_joints.get(&item.parent) {
@@ -3032,6 +3120,7 @@ mod tests {
             (&gear.workshop, &include_bytes!("../assets/workshop.pack")[..]),
             (&gear.burrow, &include_bytes!("../assets/burrow.pack")[..]),
             (&gear.observatory_gear, &include_bytes!("../assets/observatory_gear.pack")[..]),
+            (&gear.harmonic, &include_bytes!("../assets/harmonic.pack")[..]),
         ] {
             let mut bytes = Vec::new();
             flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
@@ -3041,7 +3130,7 @@ mod tests {
         let mut session = Session::new();
         session.me = session.world.spawn((Walker::default(),));
         let entities = items::spawn_gear(&mut session.world, Entity::NONE);
-        let expected_bodies = 36 + usize::from(gear.burrow.mesh("altaz_saddle", 0.).is_some());
+        let expected_bodies = 42 + usize::from(gear.burrow.mesh("altaz_saddle", 0.).is_some());
         let eye = Eye { at: Vec3::new(10., STAND_EYES, 0.).wide(), turn: Quat::NONE, field_of_view: 1. };
         let mut draw = |session: &Session<Telescope>, dt, action: Option<ItemAction>| {
             let mut scene = Scene::empty(eye);
@@ -3069,7 +3158,7 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            // 25 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + optional altaz_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle.
+            // 28 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + harmonic_cradle + harmonic_ra + harmonic_saddle + optional altaz_saddle + 3 collim_knobs + bench laser_collimator + flashlight + compass + compass_needle.
             assert_eq!(previous.len(), expected_bodies);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
@@ -3855,6 +3944,111 @@ mod tests {
         }
         assert!((prev_ra - target_ra).abs() < 1e-3);
         assert!(wrap_rad(prev_dec - wrap_rad(target_dec)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn wave19_harmonic_four_piece_articulation_and_three_disc_cw_stack() {
+        let mut gear = field_gear();
+        load_pack(&gear.parts, include_bytes!("../assets/gear.pack"));
+        load_pack(&gear.burrow, include_bytes!("../assets/burrow.pack"));
+        load_pack(&gear.observatory_gear, include_bytes!("../assets/observatory_gear.pack"));
+        load_pack(&gear.harmonic, include_bytes!("../assets/harmonic.pack"));
+
+        // 1. CarryPose for PART_HARMONIC_HEAD matches PART_EQ_HEAD, and CW25/CW15 match CW5.
+        let eye = Joint { at: Vec3::new(1.0, STAND_EYES, 0.5), turn: Quat::around(Vec3::X, -0.25) };
+        let cp_eq = CarryPose::new(eye, PART_EQ_HEAD, 0.25);
+        let cp_harm = CarryPose::new(eye, PART_HARMONIC_HEAD, 0.25);
+        assert!(cp_eq.part.at.distance(cp_harm.part.at) < 1e-6);
+        let cp_cw5 = CarryPose::new(eye, PART_CW5, 0.25);
+        for kind in [PART_CW25, PART_CW15] {
+            let cp = CarryPose::new(eye, kind, 0.25);
+            assert!(cp_cw5.part.at.distance(cp.part.at) < 1e-6);
+        }
+
+        // 2. Three stacked CW discs (5.0 + 2.5 + 1.5 kg) render flush along the EQ shaft.
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(),));
+        let entities = items::spawn_gear(&mut session.world, Entity::NONE);
+        let tripod = entities[PART_TRIPOD as usize];
+        let eq_head = entities[PART_EQ_HEAD as usize];
+        let harmonic = entities[PART_HARMONIC_HEAD as usize];
+        let cw5 = entities[PART_CW5 as usize];
+        let cw25 = entities[PART_CW25 as usize];
+        let cw15 = entities[PART_CW15 as usize];
+
+        session.world.get_mut::<GearItem>(tripod).unwrap().state = STATE_FITTED;
+        session.world.get_mut::<Spot>(tripod).unwrap().at = Vec3::new(1.0, 0.035, 0.5).wide();
+        for (child, parent) in [(eq_head, tripod), (cw15, eq_head), (cw25, eq_head), (cw5, eq_head)] {
+            let mut g = session.world.get_mut::<GearItem>(child).unwrap();
+            g.state = STATE_FITTED;
+            g.parent = parent;
+        }
+        items::sync_fitted_transforms(&mut session.world);
+        let scene = field_scene(&mut gear, &session, TRANSFER);
+        let ra_b = body(&scene, named("equipment", 14));
+        let b5 = body(&scene, named("equipment", 11));
+        let b25 = body(&scene, named("equipment", 31));
+        let b15 = body(&scene, named("equipment", 32));
+        let shaft = ra_b.turn.turn(items::eq_dec_axis());
+        let expected_25 = b5.at - shaft * (0.5 * (eq_sim::CW5_THICKNESS_M + eq_sim::CW25_THICKNESS_M));
+        let expected_15 = b25.at - shaft * (0.5 * (eq_sim::CW25_THICKNESS_M + eq_sim::CW15_THICKNESS_M));
+        assert!(b25.at.distance(expected_25) < 0.0005);
+        assert!(b15.at.distance(expected_15) < 0.0005);
+
+        // 3. Swap to PART_HARMONIC_HEAD and verify 0.00 mm articulation for all 3 Vixen OTAs!
+        for child in [cw5, cw25, cw15, eq_head] {
+            let mut g = session.world.get_mut::<GearItem>(child).unwrap();
+            g.state = STATE_HOME;
+            g.parent = Entity::NONE;
+        }
+        {
+            let mut g = session.world.get_mut::<GearItem>(harmonic).unwrap();
+            g.state = STATE_FITTED;
+            g.parent = tripod;
+        }
+        for (tube_kind, tube_body_id) in
+            [(PART_LARKSPUR_80, 12_u64), (PART_BURROW_127, 21), (PART_MERIDIAN_8, 22)]
+        {
+            let tube = entities[tube_kind as usize];
+            {
+                let mut g = session.world.get_mut::<GearItem>(tube).unwrap();
+                g.state = STATE_FITTED;
+                g.parent = harmonic;
+            }
+            items::sync_fitted_transforms(&mut session.world);
+            let _ = field_scene(&mut gear, &session, 0.0);
+            for (lat_deg, ra_deg, dec_deg) in [(25.0_f32, -45.0_f32, 30.0_f32), (52.0, 65.0, -35.0)] {
+                {
+                    let mut eq = session.world.get_mut::<eq_sim::EqSetup>(tripod).unwrap();
+                    eq.polar_alt_err_deg = lat_deg - eq_sim::SITE_LAT_DEG;
+                    eq.ra_angle_rad = ra_deg * DEG;
+                    eq.dec_angle_rad = dec_deg * DEG;
+                }
+                items::sync_fitted_transforms(&mut session.world);
+                let h_scene = field_scene(&mut gear, &session, TRANSFER);
+                let head_b = body(&h_scene, named("equipment", 33));
+                let cradle_b = body(&h_scene, named("equipment", 34));
+                let ra_hb = body(&h_scene, named("equipment", 35));
+                let saddle_b = body(&h_scene, named("equipment", 36));
+                let tube_b = body(&h_scene, named("equipment", tube_body_id));
+                assert!(cradle_b.at.distance(head_b.at + head_b.turn.turn(items::HARMONIC_PIVOT)) < 0.0005);
+                assert!(
+                    ra_hb.at.distance(cradle_b.at + cradle_b.turn.turn(items::HARMONIC_RA_OFFSET)) < 0.0005
+                );
+                assert!(saddle_b.at.distance(ra_hb.at) < 0.0005);
+                let dec_up = saddle_b.turn.turn(items::eq_dec_axis());
+                let expected_tube = saddle_b.at
+                    + dec_up * (items::HARMONIC_SADDLE_BED_Y + items::vixen_rail_offset_y(tube_kind));
+                assert!(
+                    tube_b.at.distance(expected_tube) < 0.0005,
+                    "tube {tube_kind} at lat {lat_deg}° RA {ra_deg}° DEC {dec_deg}° drifted {:.3} mm",
+                    tube_b.at.distance(expected_tube) * 1000.0
+                );
+            }
+            let mut g = session.world.get_mut::<GearItem>(tube).unwrap();
+            g.state = STATE_HOME;
+            g.parent = Entity::NONE;
+        }
     }
 
     #[test]

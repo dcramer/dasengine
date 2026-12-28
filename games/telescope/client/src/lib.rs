@@ -37,11 +37,11 @@ use telescope_shared::{
     inspect_target, inspect_target_from_eye,
     items::{
         self, GearItem, ItemAction, PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8,
-        PART_BURROW_127, PART_CMOS_CAMERA, PART_COUNT, PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD,
-        PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32,
-        PART_EYEPIECE_40, PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD,
-        PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD, STATE_CARRIED,
-        STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        PART_BURROW_127, PART_CMOS_CAMERA, PART_COUNT, PART_CW5, PART_CW5_2, PART_CW15, PART_CW25,
+        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20,
+        PART_EYEPIECE_32, PART_EYEPIECE_40, PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850,
+        PART_HAND_PAD, PART_HARMONIC_HEAD, PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT,
+        PART_STAR_DIAGONAL, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::{self, LessonKind},
     logbook,
@@ -374,6 +374,10 @@ impl TelescopeView {
         self.gear.observatory_gear_pack()
     }
 
+    pub fn harmonic_pack(&self) -> Pack {
+        self.gear.harmonic_pack()
+    }
+
     pub fn yard_extras_pack(&self) -> Pack {
         self.yard.extras_pack()
     }
@@ -605,9 +609,12 @@ fn short_name(kind: u32) -> &'static str {
         PART_BAHTINOV => "Bahtinov focus mask",
         PART_TRIPOD => "Steel tripod",
         PART_EQ_HEAD => "Equatorial mount head",
+        PART_HARMONIC_HEAD => "Helios AM5 Harmonic Mount",
         PART_ALTAZ_HEAD => "Alt-Az tripod head",
         PART_CW5 => "5 kg counterweight",
         PART_CW5_2 => "5 kg counterweight #2",
+        PART_CW25 => "2.5 kg counterweight",
+        PART_CW15 => "1.5 kg counterweight",
         PART_LARKSPUR_80 => "Larkspur 80",
         PART_BURROW_127 => "Burrow 127 Mak-Cass",
         PART_MERIDIAN_8 => "Meridian 8\" SCT",
@@ -623,12 +630,55 @@ fn short_name(kind: u32) -> &'static str {
 
 fn fit_verb(kind: u32) -> &'static str {
     match kind {
-        PART_BIG_TUB_8 | PART_EQ_HEAD | PART_ALTAZ_HEAD | PART_LARKSPUR_80 | PART_BURROW_127
-        | PART_MERIDIAN_8 => "fit",
-        PART_FINDER_850 | PART_RED_DOT | PART_BAHTINOV | PART_CW5 | PART_CW5_2 => "attach",
+        PART_BIG_TUB_8 | PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD | PART_LARKSPUR_80
+        | PART_BURROW_127 | PART_MERIDIAN_8 => "fit",
+        PART_FINDER_850 | PART_RED_DOT | PART_BAHTINOV | PART_CW5 | PART_CW5_2 | PART_CW25 | PART_CW15 => {
+            "attach"
+        }
         PART_FILTER_MOON | PART_FILTER_UHC => "thread",
         PART_HAND_PAD => "plug",
         _ => "insert",
+    }
+}
+
+/// Normalize near-zero torque/offset values so display strings never render `-0.00 N·m` or `-0.0 cm`.
+fn clean_zero(v: f32, eps: f32) -> f32 {
+    if v.abs() < eps { 0.0 } else { v }
+}
+
+fn fmt_torque_nm(v: f32) -> String {
+    let c = clean_zero(v, 0.005);
+    if c == 0.0 { "0.00 N·m".to_owned() } else { format!("{c:+.2} N·m") }
+}
+
+fn fmt_signed_cm(m: f32) -> String {
+    let cm = clean_zero(m * 100.0, 0.05);
+    if cm == 0.0 { "0.0 cm".to_owned() } else { format!("{cm:+.1} cm") }
+}
+
+fn format_cw_discs(discs: &[(f32, f32)]) -> String {
+    if discs.is_empty() {
+        return "0 kg — add counterweights".to_owned();
+    }
+    let total: f32 = discs.iter().map(|&(m, _)| m).sum();
+    let parts: Vec<String> =
+        discs
+            .iter()
+            .map(|&(m, _)| {
+                if (m - m.round()).abs() < 0.05 { format!("{}", m.round() as i32) } else { format!("{m:.1}") }
+            })
+            .collect();
+    format!("{} kg ({total:.1} kg)", parts.join(" + "))
+}
+
+fn format_mount_payload(mount_kind: u32, payload_kg: f32) -> String {
+    let limit = items::mount_max_payload_kg(mount_kind);
+    if items::is_harmonic_mount(mount_kind) {
+        format!("{payload_kg:.2} / {limit:.1} kg Harmonic — Zero CW Needed!")
+    } else if mount_kind == PART_EQ_HEAD {
+        format!("{payload_kg:.2} / {limit:.1} kg GEM")
+    } else {
+        format!("{payload_kg:.2} / {limit:.1} kg")
     }
 }
 
@@ -678,9 +728,12 @@ fn remove_verb(kind: u32) -> String {
         PART_BAHTINOV => "Take off Bahtinov focus mask".to_owned(),
         PART_TRIPOD => "Pick up tripod".to_owned(),
         PART_EQ_HEAD => "Take off EQ head".to_owned(),
+        PART_HARMONIC_HEAD => "Take off Helios AM5 Harmonic Mount".to_owned(),
         PART_ALTAZ_HEAD => "Take off Alt-Az head".to_owned(),
         PART_CW5 => "Take off 5 kg counterweight".to_owned(),
         PART_CW5_2 => "Take off 5 kg counterweight #2".to_owned(),
+        PART_CW25 => "Take off 2.5 kg counterweight".to_owned(),
+        PART_CW15 => "Take off 1.5 kg counterweight".to_owned(),
         PART_LARKSPUR_80 => "Lift Larkspur 80 off mount".to_owned(),
         PART_BURROW_127 => "Lift Burrow 127 off mount".to_owned(),
         PART_MERIDIAN_8 => "Lift Meridian 8\" off mount".to_owned(),
@@ -708,9 +761,12 @@ fn remove_phrase(kind: u32) -> String {
         PART_BAHTINOV => "X take off Bahtinov focus mask".to_owned(),
         PART_TRIPOD => "X pick up tripod".to_owned(),
         PART_EQ_HEAD => "X take off EQ head".to_owned(),
+        PART_HARMONIC_HEAD => "X take off Helios AM5 Harmonic Mount".to_owned(),
         PART_ALTAZ_HEAD => "X take off Alt-Az head".to_owned(),
         PART_CW5 => "X take off 5 kg counterweight".to_owned(),
         PART_CW5_2 => "X take off 5 kg counterweight #2".to_owned(),
+        PART_CW25 => "X take off 2.5 kg counterweight".to_owned(),
+        PART_CW15 => "X take off 1.5 kg counterweight".to_owned(),
         PART_LARKSPUR_80 => "X lift Larkspur 80 off mount".to_owned(),
         PART_BURROW_127 => "X lift Burrow 127 off mount".to_owned(),
         PART_MERIDIAN_8 => "X lift Meridian 8\" off mount".to_owned(),
@@ -1047,13 +1103,22 @@ fn build_prompt(
                         || kind == PART_FINDER_850
                     {
                         "case"
-                    } else if matches!(kind, PART_BURROW_127 | PART_MERIDIAN_8 | PART_ALTAZ_HEAD) {
+                    } else if matches!(
+                        kind,
+                        PART_BURROW_127 | PART_MERIDIAN_8 | PART_ALTAZ_HEAD | PART_HARMONIC_HEAD
+                    ) {
                         "rack"
                     } else if kind == PART_HAND_PAD {
                         "shelf"
                     } else if matches!(
                         kind,
-                        PART_DOB_BASE | PART_TRIPOD | PART_EQ_HEAD | PART_CW5 | PART_CW5_2
+                        PART_DOB_BASE
+                            | PART_TRIPOD
+                            | PART_EQ_HEAD
+                            | PART_CW5
+                            | PART_CW5_2
+                            | PART_CW25
+                            | PART_CW15
                     ) {
                         "shed floor"
                     } else {
@@ -1717,10 +1782,16 @@ fn populate_gear_tab(
             format!("2-Star Aligned ✓ (est. polar err {:.2}°)", pad.polar_error_est_deg)
         }
     };
+    let active_eq = items::active_equatorial_head(world);
+    let head_e = active_eq.map(|(e, _)| e);
+    let head_kind = active_eq.map_or(PART_EQ_HEAD, |(_, g)| g.kind);
+    let head_fitted = active_eq.is_some();
+    let is_harmonic = active_eq.is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
+    let goto_rate_deg = if is_harmonic { 24 } else { 8 };
     let goto_status = if !optics.goto_plugged {
         "Unplugged (resting on west shed shelf by the door)".to_owned()
     } else if optics.goto_active {
-        format!("Slewing at 8°/s… ({align_tag})")
+        format!("Slewing at {goto_rate_deg}°/s… ({align_tag})")
     } else if pad.screen() == PadScreen::MeridianFlipPrompt {
         "Meridian flip / pier clash prompt active on hand controller".to_owned()
     } else if optics.goto_unbalanced() || pad.notice() == PadNotice::Unbalanced {
@@ -1740,8 +1811,6 @@ fn populate_gear_tab(
 
     // Live Equatorial Mount status
     let tripod_fitted = is_fitted(items::find_kind(world, PART_TRIPOD));
-    let head_e = items::find_kind(world, PART_EQ_HEAD);
-    let head_fitted = is_fitted(head_e);
     if let Some(eq) = items::eq_setup(world)
         && tripod_fitted
     {
@@ -1754,6 +1823,14 @@ fn populate_gear_tab(
         page.set("eq_status_level", level_text);
 
         if head_fitted {
+            page.set(
+                "eq_status_mount",
+                if is_harmonic {
+                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+                } else {
+                    "Classic GEM · 7.5 kg rated · Counterweighted"
+                },
+            );
             page.set(
                 "eq_status_screws",
                 if optics.are_screws_tight() {
@@ -1769,19 +1846,29 @@ fn populate_gear_tab(
             let eq_tube_kind =
                 eq_tube.and_then(|t| world.get::<GearItem>(t)).map_or(PART_LARKSPUR_80, |g| g.kind);
             let tube_mass_kg = eq_tube.map_or(0.0, |t| items::tube_total_mass_kg(world, t));
-            let cw_count = head_e.map_or(0, |h| items::fitted_cw_count(world, h));
-            let rec_cw = EqSetup::recommended_cw_count(tube_mass_kg);
-            let nm = eq.ra_imbalance_nm(tube_mass_kg, cw_count);
-            let balance_text = if eq_tube.is_none() {
-                format!("{cw_count}×5 kg · {:.1} cm (mount OTA to balance)", eq.cw_pos * 100.0)
-            } else if eq.is_balanced(tube_mass_kg, cw_count) {
-                format!("Balanced ✓ ({:.2} N·m · {cw_count}×5 kg)", nm.abs())
-            } else if cw_count < rec_cw && nm > 0.0 {
-                format!("{nm:+.2} N·m tube-heavy ({cw_count}/{rec_cw}×5 kg CW)")
+            let discs = head_e.map_or_else(Vec::new, |h| items::fitted_cw_discs(world, h));
+            let cw_label = format_cw_discs(&discs);
+            let total_cw_kg: f32 = discs.iter().map(|&(m, _)| m).sum();
+            let rec_kg = EqSetup::recommended_cw_kg(tube_mass_kg);
+            let nm = eq.ra_imbalance_nm_discs(tube_mass_kg, &discs);
+            let nm_str = fmt_torque_nm(nm);
+            let payload_tag = format_mount_payload(head_kind, tube_mass_kg);
+            let balance_text = if is_harmonic {
+                if eq_tube.is_some() {
+                    format!("Zero CW ✓ ({payload_tag})")
+                } else {
+                    "Zero CW ✓ (0.00 / 13.5 kg Harmonic — Zero CW Needed!)".to_owned()
+                }
+            } else if eq_tube.is_none() {
+                format!("{cw_label} · {:.1} cm (mount OTA to balance)", eq.cw_pos * 100.0)
+            } else if eq.is_balanced_discs(tube_mass_kg, &discs) {
+                format!("Balanced ✓ ({nm_str} · {cw_label} · {payload_tag})")
+            } else if total_cw_kg + 0.01 < rec_kg && nm > 0.0 {
+                format!("{nm_str} tube-heavy ({cw_label} · rec ~{rec_kg:.1} kg)")
             } else if nm > 0.0 {
-                format!("{nm:+.2} N·m tube-heavy ({cw_count}×5 kg)")
+                format!("{nm_str} tube-heavy ({cw_label})")
             } else {
-                format!("{nm:+.2} N·m counterweight-heavy ({cw_count}×5 kg)")
+                format!("{nm_str} counterweight-heavy ({cw_label})")
             };
             page.set("eq_status_balance", balance_text);
             let eq_has_finder = eq_tube.is_some_and(|t| items::fitted_finder(world, t).is_some());
@@ -1808,19 +1895,27 @@ fn populate_gear_tab(
                 eq_has_diag,
                 eq_has_cam,
             );
+            let dec_nm_str = fmt_torque_nm(dec_nm);
+            let dec_cm_str = fmt_signed_cm(optics.dec_slide_m);
             page.set(
                 "eq_status_dec",
                 if eq_tube.is_none() {
                     "—".to_owned()
                 } else if dec_ok {
-                    format!("Balanced ✓ ({dec_nm:+.2} N·m · {:+.1} cm)", optics.dec_slide_m * 100.0)
+                    format!("Balanced ✓ ({dec_nm_str} · {dec_cm_str})")
                 } else {
-                    format!("{dec_nm:+.2} N·m (A/D slide · {:+.1} cm)", optics.dec_slide_m * 100.0)
+                    format!("{dec_nm_str} (A/D slide · {dec_cm_str})")
                 },
             );
             page.set(
                 "eq_status_clutches",
-                if eq.clutches_locked() { "Locked (sidereal tracking)" } else { "Unlocked (free slew)" },
+                if is_harmonic {
+                    "Self-locking strain-wave (zero backlash · 24°/s GoTo)"
+                } else if eq.clutches_locked() {
+                    "Locked (sidereal tracking)"
+                } else {
+                    "Unlocked (free slew)"
+                },
             );
             let err = eq.polar_error_deg();
             let drift = eq.tracking_drift_magnitude();
@@ -1846,6 +1941,7 @@ fn populate_gear_tab(
             };
             page.set("eq_status_polar", polar_text);
         } else {
+            page.set("eq_status_mount", "Fit EQ or Helios AM5 head on tripod");
             page.set("eq_status_screws", "Fit EQ head on tripod");
             page.set("eq_status_rough_north", "—");
             page.set("eq_status_latitude", "—");
@@ -1855,6 +1951,7 @@ fn populate_gear_tab(
             page.set("eq_status_polar", "—");
         }
     } else {
+        page.set("eq_status_mount", "Tripod in shed");
         page.set("eq_status_level", "Tripod in shed");
         page.set("eq_status_screws", "—");
         page.set("eq_status_rough_north", "—");
@@ -2252,10 +2349,14 @@ fn bearing_for_observer(world: &World) -> Vec3 {
                 && !head_gear.parent.is_none()
                 && let Some(tripod_spot) = world.get::<Spot>(head_gear.parent)
             {
-                if head_gear.kind == PART_EQ_HEAD {
+                if items::is_equatorial_mount(head_gear.kind) {
                     let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
                     let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-                    let rig = items::eq_rig_pose(tripod_spot.at.narrow(), Quat::NONE, eq, dec_slide_m);
+                    let rig = if items::is_harmonic_mount(head_gear.kind) {
+                        items::harmonic_rig_pose(tripod_spot.at.narrow(), Quat::NONE, eq, dec_slide_m)
+                    } else {
+                        items::eq_rig_pose(tripod_spot.at.narrow(), Quat::NONE, eq, dec_slide_m)
+                    };
                     return rig.tube_at;
                 } else if head_gear.kind == PART_ALTAZ_HEAD {
                     return tripod_spot.at.narrow()
@@ -2838,7 +2939,7 @@ impl View for TelescopeView {
                 if controls.struck.contains("remove")
                     && let Some(ItemAction::Remove(ent)) = live_target.secondary
                 {
-                    if world.get::<GearItem>(ent).is_some_and(|g| g.kind == PART_EQ_HEAD)
+                    if world.get::<GearItem>(ent).is_some_and(|g| items::is_equatorial_mount(g.kind))
                         && !fast.can_remove_eq_head()
                     {
                         self.set_toast(
@@ -2977,7 +3078,9 @@ impl View for TelescopeView {
                 .and_then(|e| world.get::<Spot>(e))
                 .map(|s| s.at.narrow() + Vec3::Y * (items::TRIPOD_TOP_HEIGHT + 0.14))
                 .or_else(|| {
-                    items::find_kind(world, PART_EQ_HEAD)
+                    items::active_equatorial_head(world)
+                        .map(|(e, _)| e)
+                        .or_else(|| items::find_kind(world, PART_EQ_HEAD))
                         .and_then(|e| world.get::<Spot>(e))
                         .map(|s| s.at.narrow() + Vec3::Y * 0.14)
                 });
@@ -3020,7 +3123,9 @@ impl View for TelescopeView {
                     .and_then(|e| world.get::<Spot>(e))
                     .map(|s| s.at.narrow() + Vec3::Y * items::TRIPOD_TOP_HEIGHT)
             } else {
-                items::find_kind(world, PART_EQ_HEAD)
+                items::active_equatorial_head(world)
+                    .map(|(e, _)| e)
+                    .or_else(|| items::find_kind(world, PART_EQ_HEAD))
                     .or_else(|| items::find_kind(world, PART_HAND_PAD))
                     .and_then(|e| world.get::<Spot>(e))
                     .map(|s| s.at.narrow() + Vec3::Y * 0.14)
@@ -3047,7 +3152,13 @@ impl View for TelescopeView {
                 .and_then(|e| world.get::<Spot>(e))
                 .map_or(body.at.narrow(), |s| s.at.narrow());
             let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-            let rig = items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m);
+            let is_harmonic =
+                items::active_equatorial_head(world).is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
+            let rig = if is_harmonic {
+                items::harmonic_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m)
+            } else {
+                items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m)
+            };
             let head_fwd = rig.head_turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
             let yaw = atan2(-head_fwd.x, -head_fwd.z);
             let anchor = rig.head_at + Vec3::Y * 0.22;
@@ -3069,11 +3180,21 @@ impl View for TelescopeView {
                 .and_then(|e| world.get::<Spot>(e))
                 .map_or(body.at.narrow(), |s| s.at.narrow());
             let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-            let rig = items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m);
+            let is_harmonic =
+                items::active_equatorial_head(world).is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
+            let rig = if is_harmonic {
+                items::harmonic_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m)
+            } else {
+                items::eq_rig_pose(tripod_at, Quat::NONE, eq, dec_slide_m)
+            };
             let side_sign =
                 if (body.at.narrow() - rig.head_at).dot(rig.head_turn.right()) >= 0.0 { 1.0 } else { -1.0 };
             let side_dir = rig.head_turn.turn(Vec3::X * side_sign).direction_or(Vec3::X);
-            let dial_at = rig.head_at + rig.head_turn.turn(items::EQ_PIVOT + Vec3::X * (0.060 * side_sign));
+            let dial_at = if is_harmonic {
+                items::harmonic_latitude_dial_at(&rig, side_sign, items::HARMONIC_DEFAULT_DIMS)
+            } else {
+                rig.head_at + rig.head_turn.turn(items::EQ_PIVOT + Vec3::X * (0.060 * side_sign))
+            };
             let desired = side_dir * 0.36 + Vec3::Y * 0.015;
             let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(me);
             let cam_pos =
@@ -3085,10 +3206,20 @@ impl View for TelescopeView {
         if aim.view == VIEW_EQ_POLAR {
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
             let axis = eq.polar_axis();
-            let head_at = items::find_kind(world, PART_EQ_HEAD)
-                .and_then(|e| world.get::<Spot>(e))
-                .map_or_else(|| body.at.narrow() + Vec3::Y * 1.1, |s| s.at.narrow());
-            let at = head_at + Vec3::Y * 0.16 + axis * 0.65;
+            let bore_at = if let Some((kind, rig)) = items::live_equatorial_rig_pose(world) {
+                if items::is_harmonic_mount(kind) {
+                    items::harmonic_polar_bore_at(&rig, items::HARMONIC_DEFAULT_DIMS)
+                } else {
+                    rig.head_at + Vec3::Y * 0.16
+                }
+            } else {
+                items::active_equatorial_head(world)
+                    .map(|(e, _)| e)
+                    .or_else(|| items::find_kind(world, PART_EQ_HEAD))
+                    .and_then(|e| world.get::<Spot>(e))
+                    .map_or_else(|| body.at.narrow() + Vec3::Y * 1.1, |s| s.at.narrow() + Vec3::Y * 0.16)
+            };
+            let at = bore_at + axis * 0.65;
             let spot = Spot { at: at.wide(), turn: Quat::facing(axis, Vec3::Y), place: body.place };
             return Some(Camera { spot, field_of_view: POLAR_SCOPE_FOV });
         }
@@ -3633,7 +3764,9 @@ impl View for TelescopeView {
         let grounded = aim.view == 0 && walker.air_time < 0.1;
         let back_door_open = eased_doors[DOOR_BACK_L].max(eased_doors[DOOR_BACK_R]);
         let shed_doors_open = eased_doors[DOOR_SHED_L].max(eased_doors[DOOR_SHED_R]);
-        let mount_rel = items::find_kind(world, PART_EQ_HEAD)
+        let mount_rel = items::active_equatorial_head(world)
+            .map(|(e, _)| e)
+            .or_else(|| items::find_kind(world, PART_EQ_HEAD))
             .or_else(|| items::find_kind(world, PART_LARKSPUR_80))
             .and_then(|e| world.get::<Spot>(e))
             .map(|s| scene.eye.turn.inverse().turn(s.at.narrow() - scene.eye.at.narrow()));
@@ -4481,7 +4614,16 @@ impl View for TelescopeView {
             page.set("pad_lcd_1", lcd[1].as_str());
             page.set("pad_lcd_2", lcd[2].as_str());
             page.set("pad_lcd_3", lcd[3].as_str());
-            page.set("pad_pier_badge", format!("PIER {}", pad.pier_side().label()));
+            let pad_is_harmonic =
+                items::active_equatorial_head(world).is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
+            page.set(
+                "pad_pier_badge",
+                if pad_is_harmonic {
+                    format!("AM5 · Zero CW · PIER {}", pad.pier_side().label())
+                } else {
+                    format!("PIER {}", pad.pier_side().label())
+                },
+            );
             let pad_hint = if optics.goto_unbalanced() || pad.notice() == PadNotice::Unbalanced {
                 "UNBALANCED! Add/slide counterweight on EQ shaft before slewing"
             } else {
@@ -4548,16 +4690,23 @@ impl View for TelescopeView {
         if aim.view == VIEW_EQ_BALANCE {
             self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-            let head_e = items::find_kind(world, PART_EQ_HEAD);
+            let active_eq = items::active_equatorial_head(world);
+            let head_e = active_eq.map(|(e, _)| e).or_else(|| items::find_kind(world, PART_EQ_HEAD));
+            let head_kind = active_eq.map_or(PART_EQ_HEAD, |(_, g)| g.kind);
+            let is_harmonic = items::is_harmonic_mount(head_kind);
             let eq_tube = head_e.and_then(|h| items::fitted_eq_tube(world, h));
             let eq_tube_kind =
                 eq_tube.and_then(|t| world.get::<GearItem>(t)).map_or(PART_LARKSPUR_80, |g| g.kind);
             let ota_name = tube_display_name(eq_tube_kind);
             let tube_mass_kg = eq_tube.map_or(0.0, |t| items::tube_total_mass_kg(world, t));
-            let cw_count = head_e.map_or(1, |h| items::fitted_cw_count(world, h));
-            let rec_cw = if eq_tube.is_some() { EqSetup::recommended_cw_count(tube_mass_kg) } else { 1 };
-            let nm = eq.ra_imbalance_nm(tube_mass_kg, cw_count);
-            let balanced = eq_tube.is_some() && eq.is_balanced(tube_mass_kg, cw_count);
+            let discs = head_e.map_or_else(Vec::new, |h| items::fitted_cw_discs(world, h));
+            let cw_label = format_cw_discs(&discs);
+            let total_cw_kg: f32 = discs.iter().map(|&(m, _)| m).sum();
+            let rec_kg = if eq_tube.is_some() { EqSetup::recommended_cw_kg(tube_mass_kg) } else { 0.0 };
+            let nm = if is_harmonic { 0.0 } else { eq.ra_imbalance_nm_discs(tube_mass_kg, &discs) };
+            let nm_str = fmt_torque_nm(nm);
+            let balanced = eq_tube.is_some() && (is_harmonic || eq.is_balanced_discs(tube_mass_kg, &discs));
+            let overloaded = eq_tube.is_some() && items::is_mount_overloaded(head_kind, tube_mass_kg);
             let has_finder = eq_tube.is_some_and(|t| items::fitted_finder(world, t).is_some());
             let has_barlow = eq_tube.is_some_and(|t| items::fitted_barlow(world, t).is_some());
             let has_ep = eq_tube.is_some_and(|t| items::fitted_eyepiece(world, t).is_some());
@@ -4573,6 +4722,8 @@ impl View for TelescopeView {
                 has_diag,
                 has_cam,
             );
+            let dec_nm_str = fmt_torque_nm(dec_nm);
+            let dec_cm_str = fmt_signed_cm(optics.dec_slide_m);
             let dec_ok = eq_tube.is_some()
                 && optics.is_dec_balanced_full(
                     eq_tube_kind,
@@ -4588,20 +4739,28 @@ impl View for TelescopeView {
             page.set(
                 "eqb_ota",
                 if eq_tube.is_some() {
-                    format!("{ota_name} · {tube_mass_kg:.2} kg")
+                    format!("{ota_name} · {}", format_mount_payload(head_kind, tube_mass_kg))
                 } else {
-                    "No optical tube mounted".to_owned()
+                    format!("No optical tube · {}", format_mount_payload(head_kind, 0.0))
                 },
             );
-            page.set("eqb_cw", format!("{cw_count} × 5 kg ({} kg)", cw_count * 5));
-            let need_more_cw = eq_tube.is_some() && cw_count < rec_cw;
-            page.show("eqb_cw_warn_show", need_more_cw);
+            page.set("eqb_cw", if is_harmonic { "Zero CW Needed (Strain-Wave)" } else { &cw_label });
+            let need_more_cw =
+                !is_harmonic && eq_tube.is_some() && !balanced && total_cw_kg + 0.01 < rec_kg && nm > 0.0;
+            page.show("eqb_cw_warn_show", overloaded || need_more_cw || (!is_harmonic && discs.is_empty()));
             page.set(
                 "eqb_cw_warn",
-                if cw_count == 0 {
-                    format!("Attach {rec_cw} × 5 kg counterweight for {ota_name}")
+                if overloaded {
+                    format!(
+                        "Overloaded: {ota_name} ({tube_mass_kg:.2} kg) exceeds {:.1} kg mount rating",
+                        items::mount_max_payload_kg(head_kind)
+                    )
+                } else if !is_harmonic && discs.is_empty() {
+                    format!("Attach counterweights for {ota_name} (rec ~{rec_kg:.1} kg)")
                 } else if need_more_cw {
-                    format!("2 × 5 kg recommended for {ota_name} ({tube_mass_kg:.1} kg)")
+                    format!(
+                        "Add counterweight disc for {ota_name} ({tube_mass_kg:.2} kg · rec ~{rec_kg:.1} kg)"
+                    )
                 } else {
                     String::new()
                 },
@@ -4611,17 +4770,26 @@ impl View for TelescopeView {
             page.set("eqb_ra_ok", if balanced { "ok" } else { "" });
             page.set(
                 "eqb_ra_val",
-                if eq_tube.is_none() {
+                if is_harmonic {
+                    "Zero CW ✓ (0.00 N·m)".to_owned()
+                } else if eq_tube.is_none() {
                     format!("{:.1} cm", eq.cw_pos * 100.0)
                 } else if balanced {
-                    format!("Balanced ✓ ({nm:+.2} N·m)")
+                    format!("Balanced ✓ ({nm_str})")
                 } else if nm > 0.0 {
-                    format!("{nm:+.2} N·m · Tube-heavy")
+                    format!("{nm_str} · Tube-heavy")
                 } else {
-                    format!("{nm:+.2} N·m · CW-heavy")
+                    format!("{nm_str} · CW-heavy")
                 },
             );
-            page.set("eqb_ra_cm", format!("Shaft {:.1} cm", eq.cw_pos * 100.0));
+            page.set(
+                "eqb_ra_cm",
+                if is_harmonic {
+                    "Helios AM5 · Strain-Wave".to_owned()
+                } else {
+                    format!("Shaft {:.1} cm", eq.cw_pos * 100.0)
+                },
+            );
 
             let dec_pct =
                 if eq_tube.is_some() { (50.0 - (dec_nm / 1.5) * 50.0).clamp(4.0, 96.0) } else { 50.0 };
@@ -4632,46 +4800,66 @@ impl View for TelescopeView {
                 if eq_tube.is_none() {
                     "—".to_owned()
                 } else if dec_ok {
-                    format!("Balanced ✓ ({dec_nm:+.2} N·m)")
+                    format!("Balanced ✓ ({dec_nm_str})")
                 } else if dec_nm > 0.0 {
-                    format!("{dec_nm:+.2} N·m · Nose-heavy")
+                    format!("{dec_nm_str} · Nose-heavy")
                 } else {
-                    format!("{dec_nm:+.2} N·m · Rear-heavy")
+                    format!("{dec_nm_str} · Rear-heavy")
                 },
             );
-            page.set("eqb_dec_cm", format!("Slide {:+.1} cm", optics.dec_slide_m * 100.0));
-            page.set("eqb_clutch", if eq.clutches_locked() { "LOCKED" } else { "UNLOCKED" });
-            page.set("eqb_clutch_mark", if eq.clutches_locked() { "locked" } else { "unlocked" });
+            page.set("eqb_dec_cm", format!("Slide {dec_cm_str}"));
+            page.set(
+                "eqb_clutch",
+                if is_harmonic {
+                    "SELF-LOCKING"
+                } else if eq.clutches_locked() {
+                    "LOCKED"
+                } else {
+                    "UNLOCKED"
+                },
+            );
+            page.set(
+                "eqb_clutch_mark",
+                if is_harmonic || eq.clutches_locked() { "locked" } else { "unlocked" },
+            );
 
             let dec_tag = if eq_tube.is_none() {
                 String::new()
             } else if dec_ok {
-                format!(" · DEC Balanced ✓ ({dec_nm:+.2} N·m)")
+                format!(" · DEC Balanced ✓ ({dec_nm_str})")
             } else {
-                format!(" · DEC {dec_nm:+.2} N·m (A/D slide {:+.1} cm)", optics.dec_slide_m * 100.0)
+                format!(" · DEC {dec_nm_str} (A/D slide {dec_cm_str})")
             };
-            let clutch_hint = if eq.clutches_locked() {
+            let clutch_hint = if is_harmonic {
+                "Strain-wave self-locking ✓"
+            } else if eq.clutches_locked() {
                 "Clutches locked · R unlock to test sag"
             } else {
                 "Clutches unlocked · R lock clutches"
             };
-            let balance_msg = if eq_tube.is_none() {
+            let balance_msg = if is_harmonic {
+                format!("Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW{dec_tag}")
+            } else if eq_tube.is_none() {
                 format!("Counterweight at {:.1} cm (mount OTA to balance)", eq.cw_pos * 100.0)
             } else if balanced {
                 if eq.clutches_locked() {
-                    format!("RA Balanced ✓ ({:.2} N·m){dec_tag} · Clutches locked ✓", nm.abs())
+                    format!("RA Balanced ✓ ({nm_str}){dec_tag} · Clutches locked ✓")
                 } else {
-                    format!("RA Balanced ✓ ({:.2} N·m){dec_tag} · press R to lock clutches", nm.abs())
+                    format!("RA Balanced ✓ ({nm_str}){dec_tag} · press R to lock clutches")
                 }
             } else if need_more_cw && nm > 0.0 {
-                format!("RA {nm:+.2} N·m tube-heavy (add 2nd 5 kg CW){dec_tag} · {clutch_hint}")
+                format!("RA {nm_str} tube-heavy (add CW disc){dec_tag} · {clutch_hint}")
             } else if nm > 0.0 {
-                format!("RA {nm:+.2} N·m tube-heavy (S){dec_tag} · {clutch_hint}")
+                format!("RA {nm_str} tube-heavy (S){dec_tag} · {clutch_hint}")
             } else {
-                format!("RA {nm:+.2} N·m CW-heavy (W){dec_tag} · {clutch_hint}")
+                format!("RA {nm_str} CW-heavy (W){dec_tag} · {clutch_hint}")
             };
             apply_prompt(page, None, false);
-            let balance_note = format!("EQ Balance ({:.1} cm) · {balance_msg}", eq.cw_pos * 100.0);
+            let balance_note = if is_harmonic {
+                balance_msg.clone()
+            } else {
+                format!("EQ Balance ({:.1} cm) · {balance_msg}", eq.cw_pos * 100.0)
+            };
             set_note(
                 page,
                 if menu_open { "" } else { &balance_note },
@@ -4779,13 +4967,21 @@ impl View for TelescopeView {
 
         if in_polar_scope {
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let is_harmonic =
+                items::active_equatorial_head(world).is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
             let (tx, ty) = polar_scope_target_svg(&sky);
             page.set("polar_tx", format!("{tx:.2}px"));
             page.set("polar_ty", format!("{ty:.2}px"));
             page.set("polar_ok", if eq.is_polar_aligned() { "ok" } else { "" });
             let err = eq.polar_error_deg();
             let drift = eq.tracking_drift_magnitude();
-            let clutch_label = if eq.clutches_locked() { "Clutches locked ✓" } else { "Clutches unlocked" };
+            let clutch_label = if is_harmonic {
+                "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+            } else if eq.clutches_locked() {
+                "Clutches locked ✓"
+            } else {
+                "Clutches unlocked"
+            };
             let readout = if eq.at_az_bolt_stop() && !eq.is_polar_aligned() {
                 "Azimuth bolt at ±8° stop — exit (Q) and aim at EQ base to Rough-Align North first!"
                     .to_owned()
@@ -4807,19 +5003,35 @@ impl View for TelescopeView {
             page.set("polar_readout", &readout);
             apply_prompt(page, None, false);
             set_note(page, "", "");
-            set_corner_hints(
-                page,
-                !menu_open,
-                &[
-                    ("WASD", "Fine Az (±8°) / Alt bolts"),
-                    ("Shift", "Micro bolts (0.9°/s)"),
-                    ("R", if eq.clutches_locked() { "Unlock clutches" } else { "Lock clutches" }),
-                    ("Q", "Exit"),
-                ],
-            );
+            if is_harmonic {
+                set_corner_hints(
+                    page,
+                    !menu_open,
+                    &[
+                        ("WASD", "Fine Az (±8°) / Alt bolts"),
+                        ("Shift", "Micro bolts (0.9°/s)"),
+                        ("Q", "Exit"),
+                    ],
+                );
+            } else {
+                set_corner_hints(
+                    page,
+                    !menu_open,
+                    &[
+                        ("WASD", "Fine Az (±8°) / Alt bolts"),
+                        ("Shift", "Micro bolts (0.9°/s)"),
+                        ("R", if eq.clutches_locked() { "Unlock clutches" } else { "Lock clutches" }),
+                        ("Q", "Exit"),
+                    ],
+                );
+            }
             page.set(
                 "hint",
-                format!("Polar Scope · {readout} · WASD fine bolts · Shift micro · R clutches · Q exit"),
+                if is_harmonic {
+                    format!("Polar Scope · {readout} · WASD fine bolts · Shift micro · Q exit")
+                } else {
+                    format!("Polar Scope · {readout} · WASD fine bolts · Shift micro · R clutches · Q exit")
+                },
             );
             return;
         }
@@ -4842,15 +5054,24 @@ impl View for TelescopeView {
                 .and_then(|(te, _, _)| world.get::<GearItem>(te))
                 .map_or_else(|| aim.tube_kind(), |g| g.kind);
             let tube_name = tube_display_name(active_tube_kind);
-            let on_eq_mount = aim.is_eq_mounted()
-                || grab_tube
-                    .and_then(|(te, _, _)| world.get::<GearItem>(te))
-                    .is_some_and(|g| world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD));
-            let eq_locked = on_eq_mount && aim.is_eq_locked();
+            let grab_parent_kind = grab_tube
+                .and_then(|(te, _, _)| world.get::<GearItem>(te))
+                .and_then(|g| world.get::<GearItem>(g.parent))
+                .map(|p| p.kind);
+            let on_harmonic = grab_parent_kind.is_some_and(items::is_harmonic_mount)
+                || (aim.is_eq_mounted()
+                    && items::active_equatorial_head(world)
+                        .is_some_and(|(_, g)| items::is_harmonic_mount(g.kind)));
+            let on_eq_mount = aim.is_eq_mounted() || grab_parent_kind.is_some_and(items::is_equatorial_mount);
+            let eq_locked = on_eq_mount && (on_harmonic || aim.is_eq_locked());
             let clash_warn = on_eq_mount && optics_sim::check_tripod_clash(live_aim.az, live_aim.alt, true);
             let goto_tag = if on_eq_mount && optics.goto_active { " · GoTo slewing" } else { "" };
             let note = if clash_warn {
                 format!("⚠ Tripod leg clash — swing around pier · Alt {alt_deg}° · Az {az_deg}°")
+            } else if on_harmonic {
+                format!(
+                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°"
+                )
             } else if eq_locked {
                 format!(
                     "Clutches locked — press R to unlock for manual rough aim · {tube_name}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°"
@@ -4862,7 +5083,14 @@ impl View for TelescopeView {
             };
             set_note(page, if menu_open { "" } else { &note }, if clash_warn { "warn" } else { "" });
             let has_finder = aim.has_finder != 0;
-            let mut hints = if eq_locked {
+            let mut hints = if on_harmonic {
+                vec![
+                    ("WASD", "Electronic slew"),
+                    ("E", if has_finder { "Finder / Eyepiece" } else { "Eyepiece" }),
+                    ("V", "1× sight"),
+                    ("T", if field_tools.laser_on { "Laser (on)" } else { "Laser" }),
+                ]
+            } else if eq_locked {
                 vec![
                     ("R", "Unlock clutches for manual aim"),
                     ("E", if has_finder { "Finder / Eyepiece" } else { "Eyepiece" }),
@@ -4879,7 +5107,7 @@ impl View for TelescopeView {
                 ]
             };
             if on_eq_mount {
-                if !eq_locked {
+                if !eq_locked && !on_harmonic {
                     hints.push(("R", "Lock clutches"));
                 }
                 if optics.goto_plugged {
@@ -4888,7 +5116,11 @@ impl View for TelescopeView {
             }
             hints.push(("Q", "Release"));
             set_corner_hints(page, !menu_open, &hints);
-            let hint = if eq_locked {
+            let hint = if on_harmonic {
+                format!(
+                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name} · WASD Electronic Slew · E eyepiece · V sight · G GoTo · Q release"
+                )
+            } else if eq_locked {
                 format!(
                     "Grabbing {tube_name} · Clutches locked — press R to unlock for manual rough aim · E eyepiece · V sight · G GoTo · Q release"
                 )
@@ -4911,14 +5143,19 @@ impl View for TelescopeView {
         if aim.view != 0 {
             apply_prompt(page, None, false);
             let active_tube_kind = aim.tube_kind();
-            let on_eq_mount = aim.is_eq_mounted()
-                || world
-                    .only::<Observing>()
-                    .and_then(|r| world.get::<Observing>(r))
-                    .filter(|obs| obs.player == me && !obs.tube.is_none())
-                    .and_then(|obs| world.get::<GearItem>(obs.tube))
-                    .is_some_and(|g| world.get::<GearItem>(g.parent).is_some_and(|p| p.kind == PART_EQ_HEAD));
-            let eq_locked = on_eq_mount && aim.is_eq_locked();
+            let obs_parent_kind = world
+                .only::<Observing>()
+                .and_then(|r| world.get::<Observing>(r))
+                .filter(|obs| obs.player == me && !obs.tube.is_none())
+                .and_then(|obs| world.get::<GearItem>(obs.tube))
+                .and_then(|g| world.get::<GearItem>(g.parent))
+                .map(|p| p.kind);
+            let on_harmonic = obs_parent_kind.is_some_and(items::is_harmonic_mount)
+                || (aim.is_eq_mounted()
+                    && items::active_equatorial_head(world)
+                        .is_some_and(|(_, g)| items::is_harmonic_mount(g.kind)));
+            let on_eq_mount = aim.is_eq_mounted() || obs_parent_kind.is_some_and(items::is_equatorial_mount);
+            let eq_locked = on_eq_mount && (on_harmonic || aim.is_eq_locked());
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
             let filter_tag = match active_filter {
@@ -4926,7 +5163,11 @@ impl View for TelescopeView {
                 FILTER_UHC => " · UHC Nebula",
                 _ => "",
             };
-            let track_tag = if on_eq_mount && optics.goto_active {
+            let track_tag = if on_harmonic && optics.goto_active {
+                " · Helios AM5 GoTo (24°/s)"
+            } else if on_harmonic {
+                " · Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+            } else if on_eq_mount && optics.goto_active {
                 " · GoTo slewing"
             } else if aim.is_tracking() {
                 " · EQ tracking"
@@ -5107,7 +5348,7 @@ impl View for TelescopeView {
                     hints.push(("V", "Return"));
                 }
                 if on_eq_mount {
-                    if aim.view != 1 {
+                    if aim.view != 1 && !on_harmonic {
                         hints.push(("R", if eq_locked { "Unlock clutches" } else { "Lock clutches" }));
                     }
                     if optics.goto_plugged {

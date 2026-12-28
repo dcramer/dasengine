@@ -71,6 +71,8 @@ fn equatorial_kit() {
         ("eq_saddle", [-0.042, 0.033, 0.018], [0.054, 0.126, 0.118]),
         ("cw5", [-0.0725, -0.024, -0.0725], [0.119, 0.024, 0.0725]),
         ("larkspur80", [-0.073, -0.083, -0.344], [0.093, 0.056, 0.390]),
+        ("cw25", [-0.062, -0.017, -0.062], [0.0946, 0.017, 0.062]),
+        ("cw15", [-0.052, -0.014, -0.052], [0.0846, 0.014, 0.052]),
     ];
     assert_eq!(pack.names(), bounds.map(|(name, _, _)| name));
     let finest = |name: &str| &kit.meshes[pack.mesh(name, 0.).unwrap().0 as usize];
@@ -88,7 +90,7 @@ fn equatorial_kit() {
         assert!((low - Vec3::from_array(min)).length() < 0.002, "{name} minimum {low:?}");
         assert!((high - Vec3::from_array(max)).length() < 0.002, "{name} maximum {high:?}");
 
-        if name == "cw5" {
+        if matches!(name, "cw5" | "cw25" | "cw15") {
             let bore = positions.map(|p| p.along_plane(Vec3::Y).length()).reduce(f32::min).unwrap();
             assert!((bore - 0.010).abs() < 0.0001, "expected a 20 mm bore, radius {bore} m");
         }

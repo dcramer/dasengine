@@ -30,10 +30,10 @@ use telescope_shared::{
     inspect_target,
     items::{
         self, BEARING_HEIGHT, GearItem, PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8,
-        PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD,
-        PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32,
+        PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_CW5_2, PART_CW15, PART_CW25, PART_DOB_BASE,
+        PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32,
         PART_EYEPIECE_40, PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD,
-        PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD,
+        PART_HARMONIC_HEAD, PART_LARKSPUR_80, PART_MERIDIAN_8, PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD,
         SHED_WORKBENCH_LASER, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
@@ -193,6 +193,18 @@ fn load_observatory_gear_meshes(game: &mut Game) {
         .unwrap();
     let seat = &mut game.seats[0];
     let pack = seat.view.observatory_gear_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_harmonic_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/harmonic.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.harmonic_pack();
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
@@ -7535,13 +7547,14 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
     load_workshop_meshes(&mut game);
     load_burrow_meshes(&mut game);
     load_observatory_gear_meshes(&mut game);
+    load_harmonic_meshes(&mut game);
     game.steps(6);
     exit_house_to_patio(&mut game);
     walk_patio_to_shed(&mut game);
 
     let yard_solids = telescope_shared::yard::layout();
 
-    // Verify all 25 physical gear parts clear static shed colliders and are directly pickable with E.
+    // Verify all 28 physical gear parts clear static shed colliders and are directly pickable with E.
     let part_stands: [(u32, Vec3); items::PART_COUNT] = [
         (PART_DOB_BASE, Vec3::new(7.40, 0.045, -0.55)),
         (PART_BIG_TUB_8, Vec3::new(9.35, 0.045, -0.70)),
@@ -7568,6 +7581,9 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
         (PART_STAR_DIAGONAL, Vec3::new(9.50, 0.045, 0.37)),
         (PART_CMOS_CAMERA, Vec3::new(9.50, 0.045, 0.35)),
         (PART_CW5_2, Vec3::new(9.10, 0.045, 0.85)),
+        (PART_CW25, Vec3::new(9.20, 0.045, 0.20)),
+        (PART_CW15, Vec3::new(9.35, 0.045, 0.20)),
+        (PART_HARMONIC_HEAD, Vec3::new(7.08, 0.045, -1.75)),
     ];
 
     for (kind, stand_at) in part_stands {
@@ -7601,7 +7617,7 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
 
         // Walk to a clear standing spot, aim at the part, press E to pick it up, then put it back!
         walk_to(&mut game, Vec3::new(8.20, 0.045, -0.50));
-        if kind == PART_ALTAZ_HEAD {
+        if matches!(kind, PART_ALTAZ_HEAD | PART_HARMONIC_HEAD) {
             walk_to(&mut game, Vec3::new(6.85, 0.045, -0.85));
         }
         walk_to(&mut game, stand_at);
@@ -7624,7 +7640,7 @@ fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
             "{} must return cleanly to STATE_HOME with E",
             part.id
         );
-        if kind == PART_ALTAZ_HEAD {
+        if matches!(kind, PART_ALTAZ_HEAD | PART_HARMONIC_HEAD) {
             walk_to(&mut game, Vec3::new(6.85, 0.045, -0.85));
         }
     }
@@ -9037,5 +9053,330 @@ fn wave18_weather_seeing_selector_flows_into_sky_and_planetary_blur() {
     assert_ne!(
         crystal_puffs, poor_puffs,
         "switching Atmosphere from Crystal 0.7\" to Poor 3.4\" must visibly affect high-mag planetary rendering"
+    );
+}
+
+#[test]
+fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    load_harmonic_meshes(&mut game);
+    game.steps(20);
+    exit_house_to_patio(&mut game);
+
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let harmonic = gear_entity(&game, PART_HARMONIC_HEAD);
+    let cw5 = gear_entity(&game, PART_CW5);
+    let cw25 = gear_entity(&game, PART_CW25);
+    let cw15 = gear_entity(&game, PART_CW15);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let lark = gear_entity(&game, PART_LARKSPUR_80);
+    let e32 = gear_entity(&game, PART_EYEPIECE_32);
+    let hand_pad = gear_entity(&game, PART_HAND_PAD);
+
+    // 1. Classic GEM + Meridian 8 balanced with 5.0 + 2.5 kg (7.5 kg): flush stack, 0.00 N·m (NEVER -0.00), GoTo succeeds!
+    let tripod_at = Vec3::new(0.8, 0.035, 0.4);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, tripod_at, 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw5));
+    assert!(items::fit_item(&mut game.host.world, player, cw5, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, cw25));
+    assert!(items::fit_item(&mut game.host.world, player, cw25, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, meridian));
+    assert!(items::pick_up(&mut game.host.world, player, hand_pad));
+    assert!(items::fit_item(&mut game.host.world, player, hand_pad, tripod));
+
+    let mer_mass = items::tube_total_mass_kg(&game.host.world, meridian);
+    let discs_75 = items::fitted_cw_discs(&game.host.world, eq_head);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        // Nudge tiny negative residual (~-0.0015 N·m < 0.005) to verify -0.00 N·m normalization!
+        eq.set_cw_pos(EqSetup::ideal_cw_pos_discs(mer_mass, &discs_75) + 0.00002);
+        eq.lock_clutches();
+    }
+    {
+        let root = game.host.world.only::<GotoPad>().unwrap();
+        let mut pad = game.host.world.get_mut::<GotoPad>(root).unwrap();
+        pad.allow_unaligned_goto = true;
+        let mut ft = game.host.world.get_mut::<FieldTools>(root).unwrap();
+        let (m45_idx, _) = guide::find_target("M45").unwrap();
+        ft.select_target(Some(m45_idx));
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+
+    // Check flush rendered spacing between 5 kg (id 11) and 2.5 kg (id 31): 0.5*(48+34) = 41 mm!
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let cw5_b = scene.bodies.iter().find(|b| b.id == named("equipment", 11)).expect("cw5 rendered");
+        let cw25_b = scene.bodies.iter().find(|b| b.id == named("equipment", 31)).expect("cw25 rendered");
+        let sep_mm = cw5_b.at.distance(cw25_b.at) * 1000.0;
+        assert!((sep_mm - 41.0).abs() < 1.0, "5.0 + 2.5 kg CW spacing must be 41.0 mm, got {sep_mm:.2} mm");
+    }
+
+    // Enter VIEW_EQ_BALANCE and verify 5 + 2.5 kg HUD, payload rating, and ZERO `-0.00 N·m`!
+    walk_to(&mut game, tripod_at + Vec3::new(1.15, 0.0, 0.0));
+    let cw5_world = gear_state(&game, PART_CW5).1.at.narrow();
+    press_e_at(&mut game, cw5_world, "slide counterweight (balance)");
+    assert_eq!(aim(&game).view, VIEW_EQ_BALANCE);
+    assert_eq!(game.seats[0].page.value("eq_balance"), "1");
+    assert!(
+        game.seats[0].page.value("eqb_cw").contains("5 + 2.5 kg (7.5 kg)"),
+        "expected 5 + 2.5 kg (7.5 kg), got {:?}",
+        game.seats[0].page.value("eqb_cw")
+    );
+    assert!(
+        game.seats[0].page.value("eqb_ota").contains("/ 7.5 kg GEM"),
+        "expected GEM payload rating, got {:?}",
+        game.seats[0].page.value("eqb_ota")
+    );
+    let ra_val = game.seats[0].page.value("eqb_ra_val");
+    let dec_val = game.seats[0].page.value("eqb_dec_val");
+    let bal_note = game.seats[0].page.value("note_text");
+    assert!(ra_val.contains("0.00 N·m"), "expected clean 0.00 N·m RA display, got {ra_val:?}");
+    assert!(!ra_val.contains("-0.00"), "RA display must NEVER show -0.00 N·m: {ra_val:?}");
+    assert!(!dec_val.contains("-0.00"), "DEC display must NEVER show -0.00 N·m: {dec_val:?}");
+    assert!(!bal_note.contains("-0.00"), "balance note must NEVER show -0.00 N·m: {bal_note:?}");
+    walk(&mut game, "KeyQ", 8);
+
+    // GoTo succeeds cleanly on Meridian 8 with 5.0 + 2.5 kg!
+    game.seats[0].press("KeyG");
+    game.steps(18);
+    if goto_pad(&game).screen() == PadScreen::MeridianFlipPrompt {
+        pad_click(&mut game, "pad_enter");
+    }
+    assert!(
+        rig_optics(&game).goto_active || rig_optics(&game).goto_status == GOTO_ARRIVED,
+        "Meridian 8 balanced with 5.0 + 2.5 kg must allow GoTo, status={}",
+        rig_optics(&game).goto_status
+    );
+    if aim(&game).view == VIEW_PAD {
+        pad_click(&mut game, "pad_close");
+    }
+
+    // 2. Classic GEM + Larkspur 80 balanced cleanly with 2.5 + 1.5 kg (4.0 kg)!
+    assert!(items::remove_item(&mut game.host.world, player, e32));
+    assert!(items::put_home(&mut game.host.world, player, e32));
+    assert!(items::remove_item(&mut game.host.world, player, meridian));
+    assert!(items::put_home(&mut game.host.world, player, meridian));
+    assert!(items::remove_item(&mut game.host.world, player, cw5));
+    assert!(items::put_home(&mut game.host.world, player, cw5));
+    assert!(items::pick_up(&mut game.host.world, player, cw15));
+    assert!(items::fit_item(&mut game.host.world, player, cw15, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, lark));
+    assert!(items::fit_item(&mut game.host.world, player, lark, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, lark));
+    let lark_mass = items::tube_total_mass_kg(&game.host.world, lark);
+    let discs_40 = items::fitted_cw_discs(&game.host.world, eq_head);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.set_cw_pos(EqSetup::ideal_cw_pos_discs(lark_mass, &discs_40));
+        eq.lock_clutches();
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+    assert!(eq_host(&game).is_balanced_discs(lark_mass, &discs_40));
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let cw25_b = scene.bodies.iter().find(|b| b.id == named("equipment", 31)).expect("cw25 rendered");
+        let cw15_b = scene.bodies.iter().find(|b| b.id == named("equipment", 32)).expect("cw15 rendered");
+        let sep_mm = cw25_b.at.distance(cw15_b.at) * 1000.0;
+        assert!((sep_mm - 31.0).abs() < 1.0, "2.5 + 1.5 kg CW spacing must be 31.0 mm, got {sep_mm:.2} mm");
+    }
+    let cw25_world = gear_state(&game, PART_CW25).1.at.narrow();
+    press_e_at(&mut game, cw25_world, "slide counterweight (balance)");
+    assert_eq!(aim(&game).view, VIEW_EQ_BALANCE);
+    assert!(
+        game.seats[0].page.value("eqb_cw").contains("2.5 + 1.5 kg (4.0 kg)"),
+        "expected 2.5 + 1.5 kg (4.0 kg), got {:?}",
+        game.seats[0].page.value("eqb_cw")
+    );
+    assert!(game.seats[0].page.value("eqb_ra_val").contains("0.00 N·m"));
+    assert!(!game.seats[0].page.value("eqb_ra_val").contains("-0.00"));
+    walk(&mut game, "KeyQ", 8);
+
+    // 3. Helios AM5 Harmonic Mount + Meridian 8 + Hand Pad with ZERO counterweights!
+    assert!(items::remove_item(&mut game.host.world, player, e32));
+    assert!(items::put_home(&mut game.host.world, player, e32));
+    assert!(items::remove_item(&mut game.host.world, player, lark));
+    assert!(items::put_home(&mut game.host.world, player, lark));
+    assert!(items::remove_item(&mut game.host.world, player, cw25));
+    assert!(items::put_home(&mut game.host.world, player, cw25));
+    assert!(items::remove_item(&mut game.host.world, player, cw15));
+    assert!(items::put_home(&mut game.host.world, player, cw15));
+    {
+        let fast_e = items::rig_fasteners_entity(&game.host.world).unwrap();
+        let mut fast = game.host.world.get_mut::<RigFasteners>(fast_e).unwrap();
+        for id in FastenerId::PIER_BOLTS {
+            fast.set_immediate(id, false);
+        }
+    }
+    assert!(items::remove_item(&mut game.host.world, player, eq_head));
+    assert!(items::put_home(&mut game.host.world, player, eq_head));
+
+    // Mount Helios AM5 onto Steel Tripod, tighten all 4 pier bolts, run 3-stage polar alignment,
+    // then mount Meridian 8 + 32 mm EP (0 CWs!).
+    assert!(items::pick_up(&mut game.host.world, player, harmonic));
+    assert!(items::fit_item(&mut game.host.world, player, harmonic, tripod));
+    {
+        let fast_e = items::rig_fasteners_entity(&game.host.world).unwrap();
+        let mut fast = game.host.world.get_mut::<RigFasteners>(fast_e).unwrap();
+        for id in FastenerId::PIER_BOLTS {
+            fast.set_immediate(id, true);
+        }
+    }
+    assert_eq!(items::fitted_cw_count(&game.host.world, harmonic), 0);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 12.0;
+        eq.polar_alt_err_deg = -4.0;
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+
+    // 3-stage polar alignment works on Helios AM5 (Stage 1 Aim, Stage 2 Tilt, Stage 3 Polar Scope)!
+    let rig_h = items::live_harmonic_rig_pose(&game.host.world).expect("live harmonic rig");
+    walk_to(&mut game, tripod_at + Vec3::new(1.05, 0.0, 0.25));
+    let az_base = items::harmonic_azimuth_base_at(&rig_h, items::HARMONIC_DEFAULT_DIMS);
+    press_e_at(&mut game, az_base, "rough-align North");
+    assert_eq!(aim(&game).view, VIEW_EQ_AIM);
+    walk(&mut game, "KeyQ", 8);
+
+    let lat_dial = items::harmonic_latitude_dial_at(&rig_h, 1.0, items::HARMONIC_DEFAULT_DIMS);
+    press_e_at(&mut game, lat_dial, "set latitude on side dial");
+    assert_eq!(aim(&game).view, VIEW_EQ_TILT);
+    walk(&mut game, "KeyQ", 8);
+
+    walk_to(&mut game, tripod_at + Vec3::new(1.05, 0.0, 1.05));
+    walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.05));
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(12);
+    let rig_h2 = items::live_harmonic_rig_pose(&game.host.world).expect("live harmonic rig");
+    let polar_bore = items::harmonic_polar_bore_at(&rig_h2, items::HARMONIC_DEFAULT_DIMS);
+    press_e_at(&mut game, polar_bore, "polar scope");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    assert!(
+        game.seats[0].page.value("polar_readout").contains("Helios AM5"),
+        "Polar scope readout should badge Helios AM5, got {:?}",
+        game.seats[0].page.value("polar_readout")
+    );
+    walk(&mut game, "KeyQ", 8);
+
+    // Mount Meridian 8 + 32 mm EP on Helios AM5 with ZERO counterweights!
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, harmonic));
+    assert!(items::pick_up(&mut game.host.world, player, e32));
+    assert!(items::fit_item(&mut game.host.world, player, e32, meridian));
+    assert_eq!(items::fitted_cw_count(&game.host.world, harmonic), 0);
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(24);
+
+    // All 4 articulated Helios AM5 meshes render & Meridian 8 seats 0.00 mm flush on +0.092*DEC!
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        for id in [33_u64, 34, 35, 36] {
+            assert!(
+                scene.bodies.iter().any(|b| b.id == named("equipment", id)),
+                "Helios AM5 articulated mesh id {id} must render"
+            );
+        }
+        let saddle_b = scene.bodies.iter().find(|b| b.id == named("equipment", 36)).unwrap();
+        let m8_b = scene.bodies.iter().find(|b| b.id == named("equipment", 22)).expect("meridian8 missing");
+        let expected_seat =
+            saddle_b.at + saddle_b.turn.turn(items::eq_dec_axis() * items::HARMONIC_SADDLE_BED_Y);
+        let gap_mm = m8_b.at.distance(expected_seat) * 1000.0;
+        assert!(gap_mm < 1.0, "Meridian 8 must seat 0.00 mm flush on harmonic_saddle: gap {gap_mm:.3} mm");
+    }
+
+    // Field Guide EQ Mount Status badges Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW!
+    game.seats[0].press("Tab");
+    game.steps(10);
+    assert!(
+        game.seats[0]
+            .page
+            .value("eq_status_mount")
+            .contains("Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"),
+        "expected Helios AM5 Field Guide badge, got {:?}",
+        game.seats[0].page.value("eq_status_mount")
+    );
+    game.seats[0].press("Tab");
+    game.steps(8);
+
+    // GoTo & tracking succeed with 0 counterweights on Helios AM5!
+    game.seats[0].press("KeyG");
+    game.steps(18);
+    if goto_pad(&game).screen() == PadScreen::MeridianFlipPrompt {
+        pad_click(&mut game, "pad_enter");
+    }
+    assert!(
+        rig_optics(&game).goto_active || rig_optics(&game).goto_status == GOTO_ARRIVED,
+        "Helios AM5 with Meridian 8 and 0 CWs must execute GoTo cleanly, status={}",
+        rig_optics(&game).goto_status
+    );
+    if aim(&game).view == VIEW_PAD {
+        pad_click(&mut game, "pad_close");
+    }
+    // Let GoTo arrive and settle into tracking.
+    for _ in 0..40 {
+        if !rig_optics(&game).goto_active {
+            break;
+        }
+        game.steps(15);
+    }
+
+    // Motorized EQ optics lockout holds on Helios AM5 (mouse drag ignored, WASD electronic slew works, badge visible)!
+    let e32_world = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    let mer_world = gear_state(&game, PART_MERIDIAN_8).1.at.narrow();
+    let back_dir = (e32_world - mer_world).along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(&mut game, Vec3::new(e32_world.x, tripod_at.y, e32_world.z) + back_dir * 0.90);
+    let e32_world = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    press_e_at(&mut game, e32_world, "look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).is_eq_mounted() && aim(&game).is_eq_locked());
+    assert!(
+        game.seats[0].page.value("note_text").contains("Helios AM5"),
+        "eyepiece note must badge Helios AM5, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+    let az0 = aim(&game).az;
+    let alt0 = aim(&game).alt;
+    for _ in 0..8 {
+        game.seats[0].turn(0.25, 0.12);
+        game.steps(2);
+    }
+    assert!(
+        optics_sim::shortest_angle_diff(az0, aim(&game).az).abs() < 0.008
+            && (aim(&game).alt - alt0).abs() < 0.008,
+        "motorized Helios AM5 eyepiece must ignore mouse drag"
+    );
+    let az_before = aim(&game).az;
+    hold(&mut game, &["KeyD"], 36);
+    assert!(
+        optics_sim::shortest_angle_diff(az_before, aim(&game).az).abs() > 0.003,
+        "WASD electronic slew must move Helios AM5 cleanly"
     );
 }

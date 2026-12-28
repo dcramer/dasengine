@@ -431,12 +431,12 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (form::CYLINDER, false),
         [[0.104, 0.028, 0.104], [0.0, 0.0, 0.0], [10.020, 0.059, 0.850], [0.22, -0.22, -0.48]],
     ),
-    // Strain-wave harmonic equatorial mount resting dead-center on the north west walnut mount bench.
+    // Strain-wave harmonic equatorial mount resting dead-center on the labelled north-west HARMONIC pad.
     make_part(
         (PART_HARMONIC_HEAD, "harmonic_head", "Helios AM5 Harmonic Mount"),
         [5.5, 0.08, 0.28, 24.0],
         (form::BOX, true),
-        [[0.200, 0.310, 0.220], [0.0, 0.155, 0.0], [6.850, 0.567038, -2.594], [0.0, -0.28, -0.74]],
+        [[0.200, 0.310, 0.220], [0.0, 0.155, 0.0], [7.080, 0.567038, -2.594], [0.0, -0.28, -0.74]],
     ),
 ];
 
@@ -816,14 +816,25 @@ pub struct HarmonicDimensions {
     pub lat_dial_x_m: f32,
 }
 
-/// Default Helios AM5 strain-wave harmonic mount dimensions (compact, low-profile, zero CW shaft).
+/// Exact `Astra 19A` `harmonic.pack` latitude pivot origin in `harmonic_head`-local metres.
+pub const HARMONIC_PIVOT: Vec3 = Vec3::new(0.0, 0.135, 0.0);
+/// Exact `Astra 19A` `harmonic.pack` RA/DEC cross offset from `HARMONIC_PIVOT` (`eq_ra_axis() * 0.116`).
+#[allow(clippy::excessive_precision)]
+pub const HARMONIC_RA_OFFSET: Vec3 = Vec3::new(0.0, 0.074_563_363, -0.088_861_155);
+/// Exact `Astra 19A` `harmonic.pack` RA-to-DEC bearing seam offset along `+DEC` (`eq_dec_axis() * 0.064`).
+#[allow(clippy::excessive_precision)]
+pub const HARMONIC_DEC_OFFSET: Vec3 = Vec3::new(0.0, 0.049_026_844, 0.041_138_407);
+/// Exact `Astra 19A` `harmonic.pack` Vixen dovetail saddle bed height along `+DEC` from the cross (metres).
+pub const HARMONIC_SADDLE_BED_Y: f32 = 0.092;
+
+/// Default Helios AM5 strain-wave harmonic mount dimensions matched to `Astra 19A` `harmonic.pack` (`0.005 mm`).
 pub const HARMONIC_DEFAULT_DIMS: HarmonicDimensions = HarmonicDimensions {
-    pivot: Vec3::new(0.0, 0.118, 0.0),
-    ra_offset_m: 0.095,
-    saddle_offset_m: 0.145,
-    polar_bore_offset_m: 0.068,
-    az_base_y_m: 0.056,
-    lat_dial_x_m: 0.062,
+    pivot: HARMONIC_PIVOT,
+    ra_offset_m: 0.116,
+    saddle_offset_m: HARMONIC_SADDLE_BED_Y,
+    polar_bore_offset_m: 0.055,
+    az_base_y_m: 0.040,
+    lat_dial_x_m: 0.064,
 };
 
 /// World-space hotspot center on the lower harmonic azimuth base (Stage 1 `VIEW_EQ_AIM`).
