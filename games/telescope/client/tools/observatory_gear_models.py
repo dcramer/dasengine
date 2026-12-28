@@ -33,7 +33,7 @@ if "bpy" in sys.modules:
     sys.path.insert(0, str(HERE.parent))
     from house_furniture import studio, textures
     from workshop_models import prepare
-    from burrow_models import preview_plate
+    from burrow_models import inspect_plate, preview_plate
 else:
     from PIL import Image, ImageDraw
     from accessories_models import band, disk, knurl, paint_grip, panel, words
@@ -484,6 +484,8 @@ def preview(out, name):
             scene.camera.rotation_euler = offset.to_track_quat("Z", "Y").to_euler()
             scene.render.filepath = str(path)
             bpy.ops.render.render(write_still=True)
+    if name == "meridian8":
+        inspect_plate(PREVIEW, name, 146, -214.5, 260)
 
 
 def build(out, render):

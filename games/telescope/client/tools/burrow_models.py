@@ -58,12 +58,14 @@ else:
         "oxide": ("1c202b", .38, .65),
         "emerald": ("10c48a", .24, .73),
         "cast": ("414650", .5, .49),
-        "corrector_teal": ("13272b", .10, 0),
-        "corrector_plum": ("251c2c", .10, 0),
+        "corrector_teal": ("183e43", .08, 0),
+        "corrector_plum": ("392742", .08, 0),
+        "edge_teal": ("285b5c", .12, .45),
+        "edge_plum": ("544263", .12, .45),
         "gasket": ("17191d", .73, 0),
         "retainer": ("191c22", .56, .58),
-        "primary_teal": ("384e53", .22, .94),
-        "primary_indigo": ("48455e", .22, .94),
+        "primary_teal": ("60858a", .17, .88),
+        "primary_indigo": ("786987", .17, .88),
         "optic": ("ffffff", .09, .48),
         "engraved": ("ffffff", .32, .75),
     })
@@ -90,11 +92,15 @@ def chamber(m, p, aperture, front, rear, hub, shade, mirror):
     stop = aperture*.22
     lip = rear-aperture*.07
     outside = aperture+7
-    m.turn(p, Z, [(0, 0), (stop, 0, "flock"), (stop, rear, "black"),
-                  (aperture, lip, mirror), (bore, lip, "oxide"), (bore, 8, "flock"),
-                  (aperture+.5, 4, "black"), (bore, 1, "oxide"),
-                  (bore, front*.58, "flock"), (aperture+.5, front*.58-3, "black"),
-                  (bore, front*.58-6, "oxide"), (bore, front, "flock"),
+    # Return the liner towards the corrector through three knife edges.
+    # The blackened bevel faces the observer, the undercut faces the mirror.
+    ribs = []
+    for depth in (rear*.46, front*.21, front*.66):
+        ribs.extend([(bore, depth+4, "flock"), (aperture, depth+1, "oxide"),
+                     (aperture, depth, "black"), (bore, depth-3, "cast")])
+    m.turn(p, Z, [(0, rear*.5), (stop-2, rear*.5, "flock"), (stop-2, 0, "flock"),
+                  (stop, 0, "black"), (stop, rear, "oxide"), (aperture, lip, mirror),
+                  (bore, lip, "black"), *ribs, (bore, front, "flock"),
                   (outside, front, "black"), (outside, rear+12, "flock"),
                   (0, rear+12, "flock")], 32)
     # Project the polished surfaces in mm. At 16 texels/mm even the
@@ -102,28 +108,36 @@ def chamber(m, p, aperture, front, rear, hub, shade, mirror):
     centre = p+Z*(rear-aperture/.14)
     m.faces[mirror] = [(q, (centre-q).unit(), polish_uv(q-p)) for q, _, _ in m.faces[mirror]]
     # Extend the secondary shade under the silver spot or Fastar cell.
-    m.turn(p, Z, [(0, shade), (hub, shade, "flock"), (hub+3, shade+hub, "oxide"),
-                  (hub+2, shade+hub+1, "black"), (0, shade+hub+1, "flock")], 24)
+    m.turn(p, Z, [(0, shade), (hub, shade, "flock"), (hub+3, shade+hub, "black"),
+                  (hub+5, shade+hub+1, "cast"), (hub+5, shade+hub+3, "oxide"),
+                  (0, shade+hub+3, "flock")], 24)
 
 
 def polish_uv(q, scale=8):
     return 256+scale*q[0], 256-scale*q[1]
 
 
-# The importer thresholds transparency per pixel. Use the dark return of
-# the coated optics as one continuous dielectric, with no coverage mask.
-SMOOTH = ("primary_teal", "primary_indigo", "aluminium", "corrector_teal",
-          "corrector_plum", "gasket", "retainer")
+# Blender and glTF see a thin glossy film. DAS thresholds even BLEND at
+# 0.5, so leave the pupil uniformly clear at every mip. Carry the coating
+# colour on the primary and the solid ground margin, never a dither mask.
+FILM = ("corrector_teal", "corrector_plum")
+OPACITY = 51
+SMOOTH = (*FILM, "primary_teal", "primary_indigo", "aluminium", "edge_teal",
+          "edge_plum", "gasket", "retainer")
 
 
 def plate(out):
+    Image.new("RGBA", (4, 4), (255, 255, 255, OPACITY)).save(out/"film.png")
     Image.new("RGB", (4, 4), "white").save(out/"polish.png")
 
 
 def plate_material(doc, mat):
     if mat["name"] not in SMOOTH:
         return
-    image = dict(uri="polish.png")
+    film = mat["name"] in FILM
+    if film:
+        mat.update(alphaMode="BLEND", doubleSided=False)
+    image = dict(uri="film.png" if film else "polish.png")
     if image not in doc["images"]:
         doc["textures"].append(dict(source=len(doc["images"])))
         doc["images"].append(image)
@@ -141,6 +155,38 @@ def preview_plate():
         inputs = tree.nodes["Principled BSDF"].inputs
         for socket in ("Normal", "Roughness", "Base Color"):
             tree.links.remove(inputs[socket].links[0])
+        if name in FILM:
+            # Only the incident surface carries the film.
+            facing = tree.nodes.new("ShaderNodeNewGeometry")
+            opacity = tree.nodes.new("ShaderNodeMath")
+            opacity.operation = "MULTIPLY_ADD"
+            opacity.inputs[1].default_value = -OPACITY/255
+            opacity.inputs[2].default_value = OPACITY/255
+            tree.links.new(facing.outputs["Backfacing"], opacity.inputs[0])
+            tree.links.new(opacity.outputs[0], inputs["Alpha"])
+
+
+def inspect_plate(folder, name, height, front, width):
+    """Axial perspective and oblique orthographic views. Preserve alpha for a green-screen leak test."""
+    scene = bpy.context.scene
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.resolution_x = scene.render.resolution_y = 768
+    scene.cycles.samples = 32
+    camera = scene.camera
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = width*.001
+    target = Vector((0, front, height))*.001
+    for angle in (0, 8, -16, 30):
+        direction = Vector((sin(radians(angle)), -cos(radians(angle)), 0))
+        camera.data.type = "ORTHO" if angle else "PERSP"
+        distance = 1 if angle else camera.data.ortho_scale*camera.data.lens/camera.data.sensor_width
+        camera.location = target+direction*distance
+        camera.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+        scene.render.filepath = str(folder/f"{name}_plate_{angle}.png")
+        bpy.ops.render.render(write_still=True)
+    camera.data.type = "PERSP"
+    scene.render.film_transparent = False
 
 
 def retaining_lip(aperture, edge):
@@ -169,13 +215,11 @@ def corrector(m, p, aperture, curvature, edge, spot):
     Positive curvature is concave. Continue 2 mm under the retainer."""
     sides = 64
     glass = "corrector_teal" if spot else "corrector_plum"
-    # Fewer radial steps suffice on the nearly flat Schmidt plate.
-    # Its denser UVs keep the shader grain below a texel and preserve
-    # the importer's distant rail and cell bounds after simplification.
+    margin = "edge_teal" if spot else "edge_plum"
+    # Keep a continuous 1.5 mm polished annulus inside the shared seal.
     scale = 8 if spot else 14
-    rings = ([0, 10, 19, 20, 26, 33, 40, 47, 53, 59, 62, aperture]
-             if spot else [30+i*(aperture-30)/6 for i in range(7)])
-    rings.append(aperture+2)
+    rings = [0, 10, 19, 20, 33, 53] if spot else [30, 55, 80]
+    rings.extend([aperture-1.5, aperture, aperture+2])
 
     def sample(i, r):
         a = tau*(i % sides)/sides
@@ -196,7 +240,7 @@ def corrector(m, p, aperture, curvature, edge, spot):
             elif r == 20:
                 m.face("oxide", points, normals)
             else:
-                m.face(glass, points, normals, coords)
+                m.face(margin if r >= aperture else glass, points, normals, coords)
 
         # Close the ground edge and back. Both ends of the edge are
         # buried in the seat. The rear faces away from the observer.
@@ -598,6 +642,8 @@ def preview(out, name):
             scene.camera.rotation_euler = offset.to_track_quat("Z", "Y").to_euler()
             scene.render.filepath = str(path)
             bpy.ops.render.render(write_still=True)
+    if name == "burrow127":
+        inspect_plate(PREVIEW, name, 100, -182.5, 164)
 
 
 def check_clearance(out):
