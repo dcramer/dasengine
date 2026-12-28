@@ -137,6 +137,10 @@ pub const GOTO_UNBALANCED: u8 = 5;
 
 pub const GOTO_SLEW_RATE_DEG_S: f32 = 8.0;
 pub const GOTO_SLEW_RATE_RAD_S: f32 = GOTO_SLEW_RATE_DEG_S * DEG;
+/// Fast GoTo slew speed on the classic German Equatorial mount (`18.0°/s`).
+pub const EQ_GOTO_SLEW_RATE_DEG_S: f32 = 18.0;
+/// Faster zero-backlash GoTo slew speed on the strain-wave harmonic equatorial mount (`24.0°/s`).
+pub const HARMONIC_GOTO_SLEW_RATE_DEG_S: f32 = 24.0;
 pub const GOTO_ARRIVE_TOL_RAD: f32 = 1e-4;
 pub const GOTO_MIN_ALT_RAD: f32 = -4.0 * DEG;
 pub const GOTO_MAX_ALT_RAD: f32 = 89.5 * DEG;
@@ -941,8 +945,14 @@ impl RigOptics {
         self.goto_status == GOTO_ABORTED
     }
 
-    /// Advances an active GoTo slew by `dt` seconds at `8°/s` along the shortest azimuth arc.
-    pub fn step_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
+    /// Advances an active GoTo slew by `dt` seconds at `rate_deg_s` along the shortest azimuth arc.
+    pub fn step_slew_with_rate(
+        &mut self,
+        current_az: f32,
+        current_alt: f32,
+        dt: f32,
+        rate_deg_s: f32,
+    ) -> (f32, f32, bool) {
         let az = current_az.rem_euclid(TAU);
         if !self.goto_active || !self.goto_plugged || dt <= 0.0 {
             return (az, current_alt, false);
@@ -950,7 +960,7 @@ impl RigOptics {
         let d_az = shortest_angle_diff(az, self.goto_target_az);
         let d_alt = self.goto_target_alt - current_alt;
         let dist = (d_az * d_az + d_alt * d_alt).sqrt();
-        let max_step = GOTO_SLEW_RATE_RAD_S * dt;
+        let max_step = rate_deg_s.max(0.1) * DEG * dt;
         if dist <= max_step || dist <= GOTO_ARRIVE_TOL_RAD {
             self.goto_active = false;
             self.goto_status = GOTO_ARRIVED;
@@ -960,6 +970,11 @@ impl RigOptics {
         let new_az = (az + d_az * frac).rem_euclid(TAU);
         let new_alt = (current_alt + d_alt * frac).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
         (new_az, new_alt, false)
+    }
+
+    /// Advances an active GoTo slew by `dt` seconds at `8°/s` along the shortest azimuth arc.
+    pub fn step_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
+        self.step_slew_with_rate(current_az, current_alt, dt, GOTO_SLEW_RATE_DEG_S)
     }
 
     /// Concise observatory optics status readout for the HUD or Field Guide.

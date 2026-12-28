@@ -45,7 +45,16 @@ pub const PART_EYEPIECE_6: u32 = 21;
 pub const PART_STAR_DIAGONAL: u32 = 22;
 pub const PART_CMOS_CAMERA: u32 = 23;
 pub const PART_CW5_2: u32 = 24;
-pub const PART_COUNT: usize = 25;
+pub const PART_CW25: u32 = 25;
+pub const PART_CW15: u32 = 26;
+pub const PART_HARMONIC_HEAD: u32 = 27;
+pub const PART_COUNT: usize = 28;
+
+/// Rated optical payload capacities (kg) for each telescope mount head/base.
+pub const ALTAZ_MAX_PAYLOAD_KG: f32 = 6.5;
+pub const EQ_MAX_PAYLOAD_KG: f32 = 7.5;
+pub const HARMONIC_MAX_PAYLOAD_KG: f32 = 13.5;
+pub const DOB_MAX_PAYLOAD_KG: f32 = 12.0;
 
 /// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
 pub const CAP_ON: u32 = 1;
@@ -309,7 +318,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (PART_CW5, "cw5", "5 kg counterweight"),
         [5.0, 0.08, 0.20, 24.0],
         (form::CYLINDER, false),
-        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.550, 0.0689959, 0.850], [0.22, -0.22, -0.48]],
+        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.420, 0.069, 0.850], [0.22, -0.22, -0.48]],
     ),
     make_part_turned(
         (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm f/7.5 refractor"),
@@ -403,12 +412,31 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (form::CYLINDER, false),
         [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.435, 0.8979965, 0.565], [0.22, -0.18, -0.48]],
     ),
-    // Second 5 kg counterweight resting beside the floor counterweight cradle (clear of cradle rail & workbench leg).
+    // Standard 4-disc counterweight kit resting cleanly along the z = 0.85 floor counterweight tray.
     make_part(
         (PART_CW5_2, "cw5_2", "5 kg counterweight #2"),
         [5.0, 0.08, 0.20, 24.0],
         (form::CYLINDER, false),
-        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.820, 0.0689959, 0.850], [0.22, -0.22, -0.48]],
+        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.640, 0.069, 0.850], [0.22, -0.22, -0.48]],
+    ),
+    make_part(
+        (PART_CW25, "cw25", "2.5 kg counterweight"),
+        [2.5, 0.08, 0.19, 24.0],
+        (form::CYLINDER, false),
+        [[0.124, 0.034, 0.124], [0.0, 0.0, 0.0], [9.840, 0.062, 0.850], [0.22, -0.22, -0.48]],
+    ),
+    make_part(
+        (PART_CW15, "cw15", "1.5 kg counterweight"),
+        [1.5, 0.08, 0.18, 24.0],
+        (form::CYLINDER, false),
+        [[0.104, 0.028, 0.104], [0.0, 0.0, 0.0], [10.020, 0.059, 0.850], [0.22, -0.22, -0.48]],
+    ),
+    // Strain-wave harmonic equatorial mount resting dead-center on the north west walnut mount bench.
+    make_part(
+        (PART_HARMONIC_HEAD, "harmonic_head", "Helios AM5 Harmonic Mount"),
+        [5.5, 0.08, 0.28, 24.0],
+        (form::BOX, true),
+        [[0.200, 0.310, 0.220], [0.0, 0.155, 0.0], [6.850, 0.567038, -2.594], [0.0, -0.28, -0.74]],
     ),
 ];
 
@@ -488,16 +516,64 @@ pub const fn filter_code(kind: u32) -> u8 {
     }
 }
 
-/// True for 5 kg equatorial counterweights (`PART_CW5` or `PART_CW5_2`).
+/// True for any counterweight disc in the standard 4-disc kit (`5.0`, `5.0`, `2.5`, `1.5 kg`).
 pub const fn is_counterweight(kind: u32) -> bool {
-    matches!(kind, PART_CW5 | PART_CW5_2)
+    matches!(kind, PART_CW5 | PART_CW5_2 | PART_CW25 | PART_CW15)
+}
+
+/// Mass in kilograms of a counterweight disc (`5.0`, `2.5`, or `1.5 kg`, `0.0` for non-counterweights).
+pub const fn cw_mass_kg(kind: u32) -> f32 {
+    match kind {
+        PART_CW5 | PART_CW5_2 => eq_sim::CW5_MASS_KG,
+        PART_CW25 => eq_sim::CW25_MASS_KG,
+        PART_CW15 => eq_sim::CW15_MASS_KG,
+        _ => 0.0,
+    }
+}
+
+/// Axial thickness in metres of a counterweight disc along the bar (`0.048`, `0.034`, or `0.028 m`).
+pub const fn cw_thickness_m(kind: u32) -> f32 {
+    match kind {
+        PART_CW5 | PART_CW5_2 => eq_sim::CW5_THICKNESS_M,
+        PART_CW25 => eq_sim::CW25_THICKNESS_M,
+        PART_CW15 => eq_sim::CW15_THICKNESS_M,
+        _ => 0.0,
+    }
+}
+
+/// Maximum rated optical payload capacity in kilograms for a telescope mount head/base.
+pub const fn mount_max_payload_kg(mount_kind: u32) -> f32 {
+    match mount_kind {
+        PART_ALTAZ_HEAD => ALTAZ_MAX_PAYLOAD_KG,
+        PART_EQ_HEAD => EQ_MAX_PAYLOAD_KG,
+        PART_HARMONIC_HEAD => HARMONIC_MAX_PAYLOAD_KG,
+        PART_DOB_BASE => DOB_MAX_PAYLOAD_KG,
+        _ => 0.0,
+    }
+}
+
+/// True when `payload_mass_kg` exceeds `mount_max_payload_kg(mount_kind)`.
+pub fn is_mount_overloaded(mount_kind: u32, payload_mass_kg: f32) -> bool {
+    let limit = mount_max_payload_kg(mount_kind);
+    limit > 0.0 && payload_mass_kg > limit
+}
+
+/// True for equatorial mounts (`PART_EQ_HEAD` classic GEM and `PART_HARMONIC_HEAD` strain-wave harmonic).
+pub const fn is_equatorial_mount(kind: u32) -> bool {
+    matches!(kind, PART_EQ_HEAD | PART_HARMONIC_HEAD)
+}
+
+/// True for the zero-counterweight strain-wave harmonic equatorial mount (`PART_HARMONIC_HEAD`).
+pub const fn is_harmonic_mount(kind: u32) -> bool {
+    kind == PART_HARMONIC_HEAD
 }
 
 pub const fn is_tube(kind: u32) -> bool {
     matches!(kind, PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
 }
 
-/// True for optical tubes carrying a Vixen dovetail rail compatible with `PART_EQ_HEAD`.
+/// True for optical tubes carrying a Vixen dovetail rail compatible with equatorial mounts
+/// (`PART_EQ_HEAD` and `PART_HARMONIC_HEAD`).
 pub const fn is_eq_tube(kind: u32) -> bool {
     matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
 }
@@ -722,9 +798,116 @@ pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_sli
     }
 }
 
-/// Live articulated `EqRigPose` for the fitted EQ head in `world`, if mounted on the tripod.
-pub fn live_eq_rig_pose(world: &World) -> Option<EqRigPose> {
-    let head_e = find_kind(world, PART_EQ_HEAD)?;
+/// Geometric dimensions for the strain-wave harmonic equatorial mount (`PART_HARMONIC_HEAD`),
+/// parameterized so `harmonic.pack` mesh dimensions can be matched to `0.00 mm`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HarmonicDimensions {
+    /// Latitude pivot origin in `harmonic_head`-local metres (above tripod flange).
+    pub pivot: Vec3,
+    /// Distance from `pivot` to the RA/DEC axis intersection along the nominal 40° polar axis (metres).
+    pub ra_offset_m: f32,
+    /// Distance from the RA/DEC intersection to the Vixen dovetail saddle bed along `+DEC` (metres).
+    pub saddle_offset_m: f32,
+    /// Distance from `pivot` along `-RA` to the rear polar alignment reference bore (metres).
+    pub polar_bore_offset_m: f32,
+    /// Azimuth base hotspot height above `harmonic_head` origin (metres).
+    pub az_base_y_m: f32,
+    /// Lateral half-width to the engraved side latitude dial (metres).
+    pub lat_dial_x_m: f32,
+}
+
+/// Default Helios AM5 strain-wave harmonic mount dimensions (compact, low-profile, zero CW shaft).
+pub const HARMONIC_DEFAULT_DIMS: HarmonicDimensions = HarmonicDimensions {
+    pivot: Vec3::new(0.0, 0.118, 0.0),
+    ra_offset_m: 0.095,
+    saddle_offset_m: 0.145,
+    polar_bore_offset_m: 0.068,
+    az_base_y_m: 0.056,
+    lat_dial_x_m: 0.062,
+};
+
+/// World-space hotspot center on the lower harmonic azimuth base (Stage 1 `VIEW_EQ_AIM`).
+pub fn harmonic_azimuth_base_at(rig: &EqRigPose, dims: HarmonicDimensions) -> Vec3 {
+    rig.head_at + rig.head_turn.turn(Vec3::new(0.0, dims.az_base_y_m, 0.0))
+}
+
+/// World-space hotspot center on the harmonic side latitude dial (`side = ±1.0`, Stage 2 `VIEW_EQ_TILT`).
+pub fn harmonic_latitude_dial_at(rig: &EqRigPose, side: f32, dims: HarmonicDimensions) -> Vec3 {
+    rig.head_at + rig.head_turn.turn(dims.pivot + Vec3::X * (dims.lat_dial_x_m * side))
+}
+
+/// World-space hotspot center on the rear polar alignment bore of the harmonic mount (Stage 3 `VIEW_EQ_POLAR`).
+pub fn harmonic_polar_bore_at(rig: &EqRigPose, dims: HarmonicDimensions) -> Vec3 {
+    rig.cradle_at + rig.cradle_turn.turn(-eq_ra_axis() * dims.polar_bore_offset_m)
+}
+
+/// Compute connected world-space transforms for all articulated strain-wave harmonic equatorial
+/// sub-assemblies using explicit `dims` (parameterizable to match `harmonic.pack` to `0.00 mm`).
+pub fn harmonic_rig_pose_with_dims(
+    tripod_at: Vec3,
+    tripod_base_turn: Quat,
+    eq: EqSetup,
+    dec_slide_m: f32,
+    dims: HarmonicDimensions,
+) -> EqRigPose {
+    let eq_tilt = (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
+        * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
+    .normalized();
+    let eq_polar_az = Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG);
+    let tripod_turn = (eq_tilt * tripod_base_turn).normalized();
+
+    let head_at = tripod_at + eq_tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT);
+    let head_turn = (eq_tilt * eq_polar_az).normalized();
+
+    let lat_tilt = Quat::around(Vec3::X, (eq.latitude_deg() - 40.0) * eq_sim::DEG);
+    let cradle_at = head_at + head_turn.turn(dims.pivot);
+    let cradle_turn = (head_turn * lat_tilt).normalized();
+
+    let ra_rot = Quat::around(eq_ra_axis(), eq.ra_angle_rad);
+    let ra_at = cradle_at + cradle_turn.turn(eq_ra_axis() * dims.ra_offset_m);
+    let ra_turn = (cradle_turn * ra_rot).normalized();
+
+    let dec_rot = Quat::around(eq_dec_axis(), eq.dec_angle_rad);
+    let saddle_at = ra_at;
+    let saddle_turn = (ra_turn * dec_rot).normalized();
+
+    let park = eq_park_turn();
+    let tube_turn = (saddle_turn * park).normalized();
+    let saddle_bed = saddle_at + saddle_turn.turn(eq_dec_axis() * dims.saddle_offset_m);
+    let tube_at = saddle_bed + tube_turn.up() * VIXEN_RAIL_OFFSET_Y + tube_turn.forward() * dec_slide_m;
+
+    EqRigPose {
+        tripod_at,
+        tripod_turn,
+        head_at,
+        head_turn,
+        cradle_at,
+        cradle_turn,
+        ra_at,
+        ra_turn,
+        saddle_at,
+        saddle_turn,
+        cw5_at: ra_at,
+        cw5_turn: (ra_turn * park).normalized(),
+        tube_at,
+        tube_turn,
+    }
+}
+
+/// Compute connected world-space transforms for the Helios AM5 strain-wave harmonic mount
+/// using `HARMONIC_DEFAULT_DIMS`.
+pub fn harmonic_rig_pose(
+    tripod_at: Vec3,
+    tripod_base_turn: Quat,
+    eq: EqSetup,
+    dec_slide_m: f32,
+) -> EqRigPose {
+    harmonic_rig_pose_with_dims(tripod_at, tripod_base_turn, eq, dec_slide_m, HARMONIC_DEFAULT_DIMS)
+}
+
+/// Live articulated `EqRigPose` for the fitted strain-wave harmonic head in `world`, if mounted.
+pub fn live_harmonic_rig_pose(world: &World) -> Option<EqRigPose> {
+    let head_e = find_kind(world, PART_HARMONIC_HEAD)?;
     let head_item = world.get::<GearItem>(head_e)?;
     if head_item.state != STATE_FITTED || head_item.parent.is_none() {
         return None;
@@ -733,7 +916,33 @@ pub fn live_eq_rig_pose(world: &World) -> Option<EqRigPose> {
     let tripod_item = world.get::<GearItem>(head_item.parent)?;
     let eq = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
     let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-    Some(eq_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m))
+    Some(harmonic_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m))
+}
+
+/// Live articulated `(mount_kind, EqRigPose)` for whichever equatorial head (`PART_EQ_HEAD` or
+/// `PART_HARMONIC_HEAD`) is currently fitted onto the tripod in `world`.
+pub fn live_equatorial_rig_pose(world: &World) -> Option<(u32, EqRigPose)> {
+    if let Some(head_e) = find_kind(world, PART_EQ_HEAD)
+        && let Some(head_item) = world.get::<GearItem>(head_e)
+        && head_item.state == STATE_FITTED
+        && !head_item.parent.is_none()
+        && let Some(tripod_spot) = world.get::<Spot>(head_item.parent)
+        && let Some(tripod_item) = world.get::<GearItem>(head_item.parent)
+    {
+        let eq = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+        let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+        return Some((
+            PART_EQ_HEAD,
+            eq_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m),
+        ));
+    }
+    live_harmonic_rig_pose(world).map(|rig| (PART_HARMONIC_HEAD, rig))
+}
+
+/// Live articulated `EqRigPose` for the fitted equatorial head (`PART_EQ_HEAD` or `PART_HARMONIC_HEAD`)
+/// in `world`, if mounted on the tripod.
+pub fn live_eq_rig_pose(world: &World) -> Option<EqRigPose> {
+    live_equatorial_rig_pose(world).map(|(_, rig)| rig)
 }
 
 /// Solve exact German Equatorial `(ra_angle_rad, dec_angle_rad)` so that
@@ -1047,28 +1256,80 @@ pub fn fitted_eq_head(world: &World, tripod: Entity) -> Option<Entity> {
     fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_EQ_HEAD).map(|(e, _)| e)
 }
 
+pub fn fitted_harmonic_head(world: &World, tripod: Entity) -> Option<Entity> {
+    fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_HARMONIC_HEAD).map(|(e, _)| e)
+}
+
+pub fn fitted_equatorial_head(world: &World, tripod: Entity) -> Option<Entity> {
+    fitted_children(world, tripod).into_iter().find(|(_, g)| is_equatorial_mount(g.kind)).map(|(e, _)| e)
+}
+
 pub fn fitted_altaz_head(world: &World, tripod: Entity) -> Option<Entity> {
     fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_ALTAZ_HEAD).map(|(e, _)| e)
 }
 
-/// Ordered list of all 5 kg counterweight entities currently fitted onto `eq_head` (`0`, `1`, or `2`).
-pub fn fitted_cws(world: &World, eq_head: Entity) -> Vec<Entity> {
-    let mut cws: Vec<(u32, Entity)> = fitted_children(world, eq_head)
-        .into_iter()
-        .filter(|(_, g)| is_counterweight(g.kind))
-        .map(|(e, g)| (g.kind, e))
-        .collect();
-    cws.sort_unstable();
-    cws.into_iter().map(|(_, e)| e).collect()
+/// Returns whichever equatorial head (`PART_EQ_HEAD` or `PART_HARMONIC_HEAD`) is currently
+/// fitted onto a tripod in `world`.
+pub fn active_equatorial_head(world: &World) -> Option<(Entity, GearItem)> {
+    for kind in [PART_EQ_HEAD, PART_HARMONIC_HEAD] {
+        if let Some(head) = find_kind(world, kind)
+            && let Some(gear) = world.get::<GearItem>(head).copied()
+            && gear.state == STATE_FITTED
+            && !gear.parent.is_none()
+        {
+            return Some((head, gear));
+        }
+    }
+    None
 }
 
-/// Number of 5 kg counterweight discs currently fitted onto `eq_head` (`0`, `1`, or `2`).
+/// Ordered list of all counterweight entities currently fitted onto `eq_head` (`0..=3`),
+/// sorted heaviest-first closest to the EQ head (`5.0 -> 5.0 -> 2.5 -> 1.5 kg`).
+pub fn fitted_cws(world: &World, eq_head: Entity) -> Vec<Entity> {
+    let mut cws: Vec<(i32, u32, Entity)> = fitted_children(world, eq_head)
+        .into_iter()
+        .filter(|(_, g)| is_counterweight(g.kind))
+        .map(|(e, g)| (-((cw_mass_kg(g.kind) * 100.0) as i32), g.kind, e))
+        .collect();
+    cws.sort_unstable();
+    cws.into_iter().map(|(_, _, e)| e).collect()
+}
+
+/// Ordered `(mass_kg, thickness_m)` stack for all counterweights fitted on `eq_head`
+/// (heaviest-first, matching `fitted_cws`).
+pub fn fitted_cw_discs(world: &World, eq_head: Entity) -> Vec<(f32, f32)> {
+    fitted_cws(world, eq_head)
+        .into_iter()
+        .filter_map(|e| world.get::<GearItem>(e).map(|g| (cw_mass_kg(g.kind), cw_thickness_m(g.kind))))
+        .collect()
+}
+
+/// Total counterweight mass in kilograms currently mounted on `eq_head`.
+pub fn fitted_cw_total_kg(world: &World, eq_head: Entity) -> f32 {
+    fitted_cw_discs(world, eq_head).iter().map(|&(m, _)| m).sum()
+}
+
+/// Number of counterweight discs currently fitted onto `eq_head` (`0..=3`).
 pub fn fitted_cw_count(world: &World, eq_head: Entity) -> u32 {
     fitted_cws(world, eq_head).len() as u32
 }
 
 pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
     fitted_cws(world, eq_head).into_iter().next()
+}
+
+/// Cumulative center-to-center offsets along the counterweight bar for stacked `(mass_kg, thickness_m)`
+/// discs seated flush with zero overlap (`offset[0] = 0.0`, `offset[i] = offset[i-1] + 0.5 * (t_{i-1} + t_i)`).
+pub fn cw_stack_offsets_m(discs: &[(f32, f32)]) -> Vec<f32> {
+    let mut out = Vec::with_capacity(discs.len());
+    let mut offset = 0.0_f32;
+    for (i, &(_, thick_m)) in discs.iter().enumerate() {
+        if i > 0 {
+            offset += 0.5 * (discs[i - 1].1.max(0.0) + thick_m.max(0.0));
+        }
+        out.push(offset);
+    }
+    out
 }
 
 pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
@@ -1091,9 +1352,10 @@ pub fn fitted_camera(world: &World, tube: Entity) -> Option<Entity> {
     fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_CMOS_CAMERA).map(|(e, _)| e)
 }
 
-/// Returns the optical tube currently mounted on `PART_EQ_HEAD`, if any (`Larkspur 80`, `Burrow 127`, or `Meridian 8`).
+/// Returns the optical tube currently mounted on an equatorial head (`PART_EQ_HEAD` or
+/// `PART_HARMONIC_HEAD`), if any (`Larkspur 80`, `Burrow 127`, or `Meridian 8`).
 pub fn active_eq_tube(world: &World) -> Option<(Entity, GearItem)> {
-    let head = find_kind(world, PART_EQ_HEAD)?;
+    let (head, _) = active_equatorial_head(world)?;
     let tube = fitted_eq_tube(world, head)?;
     let gear = world.get::<GearItem>(tube).copied()?;
     (gear.state == STATE_FITTED).then_some((tube, gear))
@@ -1215,19 +1477,9 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
     let mut poses = std::array::from_fn(|i| FastenerPose::hidden(FastenerId::ALL[i]));
     let fast = rig_fasteners(world).unwrap_or_default();
 
-    let mut eq_rig: Option<EqRigPose> = None;
-    if let Some(head_e) = find_kind(world, PART_EQ_HEAD)
-        && let Some(head_item) = world.get::<GearItem>(head_e)
-        && head_item.state == STATE_FITTED
-        && !head_item.parent.is_none()
-        && let Some(tripod_spot) = world.get::<Spot>(head_item.parent)
-        && let Some(tripod_item) = world.get::<GearItem>(head_item.parent)
-    {
-        let eq = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-        let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-        let rig =
-            eq_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m);
-        eq_rig = Some(rig);
+    let mut eq_rig: Option<(u32, EqRigPose)> = None;
+    if let Some((head_kind, rig)) = live_equatorial_rig_pose(world) {
+        eq_rig = Some((head_kind, rig));
 
         for id in FastenerId::PIER_BOLTS {
             let (anchor, axis) = fastener_local_anchor(id);
@@ -1239,17 +1491,19 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
             poses[id.as_u8() as usize] =
                 fasteners::compute_pose(id, rig.saddle_at, rig.saddle_turn, anchor, axis, fast.get(id));
         }
-        {
-            let id = FastenerId::ClutchRa;
-            let (anchor, axis) = fastener_local_anchor(id);
-            poses[id.as_u8() as usize] =
-                fasteners::compute_pose(id, rig.cradle_at, rig.cradle_turn, anchor, axis, fast.get(id));
-        }
-        {
-            let id = FastenerId::ClutchDec;
-            let (anchor, axis) = fastener_local_anchor(id);
-            poses[id.as_u8() as usize] =
-                fasteners::compute_pose(id, rig.ra_at, rig.ra_turn, anchor, axis, fast.get(id));
+        if head_kind == PART_EQ_HEAD {
+            {
+                let id = FastenerId::ClutchRa;
+                let (anchor, axis) = fastener_local_anchor(id);
+                poses[id.as_u8() as usize] =
+                    fasteners::compute_pose(id, rig.cradle_at, rig.cradle_turn, anchor, axis, fast.get(id));
+            }
+            {
+                let id = FastenerId::ClutchDec;
+                let (anchor, axis) = fastener_local_anchor(id);
+                poses[id.as_u8() as usize] =
+                    fasteners::compute_pose(id, rig.ra_at, rig.ra_turn, anchor, axis, fast.get(id));
+            }
         }
     }
 
@@ -1259,7 +1513,8 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
         && let Some(cw_item) = world.get::<GearItem>(cw_e)
         && cw_item.state == STATE_FITTED
         && let Some((cw_at, cw_turn)) = eq_rig
-            .map(|r| (r.cw5_at, r.cw5_turn))
+            .filter(|(k, _)| *k == PART_EQ_HEAD)
+            .map(|(_, r)| (r.cw5_at, r.cw5_turn))
             .or_else(|| world.get::<Spot>(cw_e).map(|s| (s.at.narrow(), s.turn)))
     {
         let id = FastenerId::CwLock;
@@ -1288,10 +1543,10 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
         && lark_item.state == STATE_FITTED
         && let Some((lark_at, lark_turn)) = (world
             .get::<GearItem>(lark_item.parent)
-            .is_some_and(|p| p.kind == PART_EQ_HEAD)
+            .is_some_and(|p| is_equatorial_mount(p.kind))
             .then_some(eq_rig)
             .flatten()
-            .map(|r| (r.tube_at, r.tube_turn)))
+            .map(|(_, r)| (r.tube_at, r.tube_turn)))
         .or_else(|| world.get::<Spot>(lark_e).map(|s| (s.at.narrow(), s.turn)))
     {
         let id = FastenerId::LarkFocuserLock;
@@ -1463,12 +1718,28 @@ pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
 
 pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
     let Some(item) = world.get::<GearItem>(tube) else { return false };
-    is_eq_tube(item.kind)
-        && item.state == STATE_FITTED
-        && !item.parent.is_none()
-        && world.get::<GearItem>(item.parent).is_some_and(|p| p.kind == PART_EQ_HEAD)
-        && fitted_cw_count(world, item.parent)
-            >= EqSetup::recommended_cw_count(tube_total_mass_kg(world, tube))
+    if !(is_eq_tube(item.kind) && item.state == STATE_FITTED && !item.parent.is_none()) {
+        return false;
+    }
+    let Some(parent_kind) = world.get::<GearItem>(item.parent).map(|p| p.kind) else {
+        return false;
+    };
+    let mass_kg = tube_total_mass_kg(world, tube);
+    if is_mount_overloaded(parent_kind, mass_kg) {
+        return false;
+    }
+    if is_harmonic_mount(parent_kind) {
+        return true;
+    }
+    if parent_kind != PART_EQ_HEAD {
+        return false;
+    }
+    let discs = fitted_cw_discs(world, item.parent);
+    if discs.is_empty() {
+        return false;
+    }
+    let probe = EqSetup { cw_pos: eq_sim::CW_MAX_POS_M, ..EqSetup::default() };
+    probe.ra_imbalance_nm_discs(mass_kg, &discs) <= eq_sim::BALANCE_TOLERANCE_NM
 }
 
 pub fn can_grab(world: &World, tube: Entity) -> bool {
@@ -1627,6 +1898,8 @@ fn is_small_accessory(kind: u32) -> bool {
             | PART_BAHTINOV
             | PART_CW5
             | PART_CW5_2
+            | PART_CW25
+            | PART_CW15
             | PART_FILTER_MOON
             | PART_FILTER_UHC
             | PART_HAND_PAD
@@ -1670,20 +1943,20 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && !cap_on(parent)
                 && fitted_bahtinov(world, entity).is_none()
         }
-        PART_EQ_HEAD | PART_ALTAZ_HEAD => {
+        PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD => {
             parent.kind == PART_TRIPOD
                 && (parent.state == STATE_FITTED || (parent.state == STATE_LOOSE && spot.turn.up().y >= 0.85))
-                && fitted_eq_head(world, entity).is_none()
+                && fitted_equatorial_head(world, entity).is_none()
                 && fitted_altaz_head(world, entity).is_none()
         }
         k if is_counterweight(k) => {
             parent.kind == PART_EQ_HEAD
                 && parent.state == STATE_FITTED
                 && !has_child_of_kind(world, entity, k)
-                && fitted_cw_count(world, entity) < 2
+                && (fitted_cw_count(world, entity) as usize) < eq_sim::MAX_CW_STACK
         }
         k if is_eq_tube(k) => {
-            (parent.kind == PART_EQ_HEAD
+            (is_equatorial_mount(parent.kind)
                 && parent.state == STATE_FITTED
                 && fitted_eq_tube(world, entity).is_none())
                 || (is_altaz_tube(k)
@@ -1697,17 +1970,19 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && fitted_filter(world, entity).is_none()
         }
         PART_HAND_PAD => {
-            let tripod =
-                if parent.kind == PART_EQ_HEAD && parent.state == STATE_FITTED && !parent.parent.is_none() {
-                    Some(parent.parent)
-                } else if parent.kind == PART_TRIPOD
-                    && parent.state == STATE_FITTED
-                    && fitted_eq_head(world, entity).is_some()
-                {
-                    Some(entity)
-                } else {
-                    None
-                };
+            let tripod = if is_equatorial_mount(parent.kind)
+                && parent.state == STATE_FITTED
+                && !parent.parent.is_none()
+            {
+                Some(parent.parent)
+            } else if parent.kind == PART_TRIPOD
+                && parent.state == STATE_FITTED
+                && fitted_equatorial_head(world, entity).is_some()
+            {
+                Some(entity)
+            } else {
+                None
+            };
             tripod.is_some_and(|t| fitted_hand_pad(world, t).is_none())
         }
         _ => false,
@@ -1924,11 +2199,16 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             let perp = (delta - ray * delta.dot(ray)).length();
             consider(&mut best, along, perp, is_small_accessory(item.kind), Pick::Item(*entity, *item));
         }
-        if item.kind == PART_EQ_HEAD
+        if is_equatorial_mount(item.kind)
             && item.state == STATE_FITTED
-            && let Some(rig) = live_eq_rig_pose(world)
+            && let Some((live_kind, rig)) = live_equatorial_rig_pose(world)
+            && live_kind == item.kind
         {
-            let az_pos = eq_azimuth_base_at(&rig);
+            let az_pos = if is_harmonic_mount(item.kind) {
+                harmonic_azimuth_base_at(&rig, HARMONIC_DEFAULT_DIMS)
+            } else {
+                eq_azimuth_base_at(&rig)
+            };
             if let Some(along) = ray_obb_reach(
                 origin,
                 ray,
@@ -1944,7 +2224,11 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 consider(&mut best, along, perp, true, Pick::EqRoughNorth(*entity));
             }
             for side in [-1.0_f32, 1.0_f32] {
-                let dial_pos = eq_latitude_dial_at(&rig, side);
+                let dial_pos = if is_harmonic_mount(item.kind) {
+                    harmonic_latitude_dial_at(&rig, side, HARMONIC_DEFAULT_DIMS)
+                } else {
+                    eq_latitude_dial_at(&rig, side)
+                };
                 let side_n = rig.head_turn.turn(Vec3::X * side);
                 if (origin - dial_pos).dot(side_n) > 0.0
                     && let Some(along) = ray_obb_reach(
@@ -1963,7 +2247,11 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     consider(&mut best, along, perp, true, Pick::EqLatitude(*entity));
                 }
             }
-            let bore_pos = eq_polar_bore_at(&rig);
+            let bore_pos = if is_harmonic_mount(item.kind) {
+                harmonic_polar_bore_at(&rig, HARMONIC_DEFAULT_DIMS)
+            } else {
+                eq_polar_bore_at(&rig)
+            };
             let bore_turn = (rig.cradle_turn * eq_park_turn()).normalized();
             if let Some(along) = ray_obb_reach(
                 origin,
@@ -2060,7 +2348,7 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 }
                 PART_TRIPOD => (
                     Some(ItemAction::LevelTripod(entity)),
-                    (fitted_eq_head(world, entity).is_none()
+                    (fitted_equatorial_head(world, entity).is_none()
                         && fitted_altaz_head(world, entity).is_none()
                         && fitted_hand_pad(world, entity).is_none())
                     .then_some(ItemAction::Remove(entity)),
@@ -2072,7 +2360,7 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
                     }
                 }
-                PART_EQ_HEAD => {
+                PART_EQ_HEAD | PART_HARMONIC_HEAD => {
                     let primary = match eq_setup(world) {
                         Some(eq) if eq.polar_az_err_deg.abs() > eq_sim::POLAR_BOLT_AZ_LIMIT_DEG => {
                             ItemAction::RoughNorth(entity)
@@ -2087,7 +2375,7 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         fitted_children(world, entity).is_empty().then_some(ItemAction::Remove(entity)),
                     )
                 }
-                PART_CW5 | PART_CW5_2 => {
+                k if is_counterweight(k) => {
                     (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity)))
                 }
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 => (
@@ -2242,14 +2530,16 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
             PART_DOB_BASE => has_child_of_kind(world, item, PART_BIG_TUB_8),
             PART_TRIPOD => {
                 has_child_of_kind(world, item, PART_EQ_HEAD)
+                    || has_child_of_kind(world, item, PART_HARMONIC_HEAD)
                     || has_child_of_kind(world, item, PART_ALTAZ_HEAD)
                     || has_child_of_kind(world, item, PART_HAND_PAD)
             }
-            PART_EQ_HEAD | PART_ALTAZ_HEAD => !fitted_children(world, item).is_empty(),
+            PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD => !fitted_children(world, item).is_empty(),
             _ => false,
         };
     let blocked_by_bolts = gear.state == STATE_FITTED
-        && ((gear.kind == PART_EQ_HEAD && rig_fasteners(world).is_some_and(|f| !f.can_remove_eq_head()))
+        && ((is_equatorial_mount(gear.kind)
+            && rig_fasteners(world).is_some_and(|f| !f.can_remove_eq_head()))
             || (gear.kind == PART_ALTAZ_HEAD
                 && rig_fasteners(world).is_some_and(|f| !f.can_remove_altaz_head())));
     if gear.state == STATE_CARRIED || blocked_by_children || blocked_by_bolts {
@@ -2257,7 +2547,7 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     }
     let was_fitted_eq_tube = is_eq_tube(gear.kind)
         && gear.state == STATE_FITTED
-        && world.get::<GearItem>(gear.parent).is_some_and(|p| p.kind == PART_EQ_HEAD);
+        && world.get::<GearItem>(gear.parent).is_some_and(|p| is_equatorial_mount(p.kind));
     let was_fitted_filter_parent = (is_filter(gear.kind) && gear.state == STATE_FITTED)
         .then(|| world.get::<GearItem>(gear.parent).map(|p| p.kind))
         .flatten();
@@ -2392,7 +2682,10 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     {
         return false;
     }
-    if (gear.kind == PART_BIG_TUB_8 || gear.kind == PART_EQ_HEAD || gear.kind == PART_ALTAZ_HEAD)
+    if (gear.kind == PART_BIG_TUB_8
+        || gear.kind == PART_EQ_HEAD
+        || gear.kind == PART_HARMONIC_HEAD
+        || gear.kind == PART_ALTAZ_HEAD)
         && parent_gear.state == STATE_LOOSE
     {
         let fwd = parent_spot.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
@@ -2402,7 +2695,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         world.insert(parent, parent_gear);
         world.insert(parent, Spot { turn: Quat::around(Vec3::Y, -parent_gear.az), ..parent_spot });
         make_kinematic(world, parent);
-        if gear.kind == PART_EQ_HEAD {
+        if is_equatorial_mount(gear.kind) {
             world.insert(parent, EqSetup::placed_at(parent_spot.at.narrow()));
         }
     }
@@ -2414,11 +2707,14 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             fast.reset_for_part_mounted(PART_ALTAZ_HEAD);
         }
-    } else if gear.kind == PART_EQ_HEAD {
+    } else if is_equatorial_mount(gear.kind) {
         if let Some(eq_e) = eq_setup_entity(world)
             && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
         {
             eq.set_rough_unaligned();
+            if is_harmonic_mount(gear.kind) {
+                eq.lock_clutches();
+            }
         }
         if let Some(opt_e) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
@@ -2430,7 +2726,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         if let Some(fast_e) = rig_fasteners_entity(world)
             && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
         {
-            fast.reset_for_part_mounted(PART_EQ_HEAD);
+            fast.reset_for_part_mounted(gear.kind);
         }
     } else if is_counterweight(gear.kind) {
         if let Some(fast_e) = rig_fasteners_entity(world)
@@ -2445,7 +2741,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             optics.fit_finder(seed);
         }
-    } else if is_eq_tube(gear.kind) && parent_gear.kind == PART_EQ_HEAD {
+    } else if is_eq_tube(gear.kind) && is_equatorial_mount(parent_gear.kind) {
         let seed = u64::from(world.tick.max(1));
         let loose_slip = if let Some(opt_e) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
@@ -2476,7 +2772,11 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             if let Some((d_az, d_alt)) = loose_slip {
                 eq.adjust_polar_deg(d_az, d_alt);
             }
-            let rig = eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0);
+            let rig = if is_harmonic_mount(parent_gear.kind) {
+                harmonic_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0)
+            } else {
+                eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0)
+            };
             let (az, alt) = crate::sky::angles(rig.tube_turn.forward());
             parked_az = az;
             parked_alt = alt;
@@ -2511,7 +2811,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             pad.plug(true);
         }
     }
-    let resolved_parent = if gear.kind == PART_HAND_PAD && parent_gear.kind == PART_EQ_HEAD {
+    let resolved_parent = if gear.kind == PART_HAND_PAD && is_equatorial_mount(parent_gear.kind) {
         parent_gear.parent
     } else {
         parent
@@ -2669,26 +2969,30 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(tube, Spot { at: bearing, turn: pointing(item.az, item.alt), place: base_spot.place });
     }
 
-    // 2. Articulated German Equatorial rig: Tripod -> EQHead -> eq_ra (CW5) -> eq_saddle (Larkspur80) + HandPad.
+    // 2. Articulated Equatorial rigs: Tripod -> EQHead / HarmonicHead -> stacked CWs + Vixen OTA + HandPad.
     let eq_val = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
     let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-    let mut eq_poses: Vec<(Entity, Entity, EqRigPose)> = Vec::new();
+    let mut eq_poses: Vec<(Entity, Entity, EqRigPose, EqRigPose)> = Vec::new();
     for (tripod, tripod_spot, item) in all_gear(world) {
         if item.kind != PART_TRIPOD || item.state != STATE_FITTED {
             continue;
         }
         let base_turn = Quat::around(Vec3::Y, -item.az);
-        let rig = eq_rig_pose(tripod_spot.at.narrow(), base_turn, eq_val, dec_slide_m);
-        world.insert(tripod, Spot { at: tripod_spot.at, turn: rig.tripod_turn, place: tripod_spot.place });
-        eq_poses.push((tripod, tripod_spot.place, rig));
+        let gem_rig = eq_rig_pose(tripod_spot.at.narrow(), base_turn, eq_val, dec_slide_m);
+        let harm_rig = harmonic_rig_pose(tripod_spot.at.narrow(), base_turn, eq_val, dec_slide_m);
+        world
+            .insert(tripod, Spot { at: tripod_spot.at, turn: gem_rig.tripod_turn, place: tripod_spot.place });
+        eq_poses.push((tripod, tripod_spot.place, gem_rig, harm_rig));
     }
     for (head, _, item) in all_gear(world) {
-        if item.kind != PART_EQ_HEAD || item.state != STATE_FITTED || item.parent.is_none() {
+        if !is_equatorial_mount(item.kind) || item.state != STATE_FITTED || item.parent.is_none() {
             continue;
         }
-        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == item.parent) else {
+        let Some(&(_, place, gem_rig, harm_rig)) = eq_poses.iter().find(|(t, _, _, _)| *t == item.parent)
+        else {
             continue;
         };
+        let rig = if is_harmonic_mount(item.kind) { harm_rig } else { gem_rig };
         world.insert(head, Spot { at: rig.head_at.wide(), turn: rig.head_turn, place });
     }
     for (child, _, item) in all_gear(world) {
@@ -2699,16 +3003,22 @@ pub fn sync_fitted_transforms(world: &mut World) {
             continue;
         }
         let Some(head_gear) = world.get::<GearItem>(item.parent).copied() else { continue };
-        if head_gear.kind != PART_EQ_HEAD {
+        if !is_equatorial_mount(head_gear.kind) {
             continue;
         }
-        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == head_gear.parent) else {
+        let Some(&(_, place, gem_rig, harm_rig)) =
+            eq_poses.iter().find(|(t, _, _, _)| *t == head_gear.parent)
+        else {
             continue;
         };
+        let rig = if is_harmonic_mount(head_gear.kind) { harm_rig } else { gem_rig };
         if is_counterweight(item.kind) {
-            let slot_idx =
-                fitted_cws(world, item.parent).iter().position(|&e| e == child).unwrap_or(0) as f32;
-            let cw_at = rig.cw5_at - rig.ra_turn.turn(eq_dec_axis() * (slot_idx * eq_sim::CW5_THICKNESS_M));
+            let cws = fitted_cws(world, item.parent);
+            let discs = fitted_cw_discs(world, item.parent);
+            let offsets = cw_stack_offsets_m(&discs);
+            let slot_idx = cws.iter().position(|&e| e == child).unwrap_or(0);
+            let offset_m = offsets.get(slot_idx).copied().unwrap_or(0.0);
+            let cw_at = rig.cw5_at - rig.ra_turn.turn(eq_dec_axis() * offset_m);
             world.insert(child, Spot { at: cw_at.wide(), turn: rig.cw5_turn, place });
         } else {
             let seat_at = rig.tube_at - rig.tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
@@ -2720,7 +3030,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
         if item.kind != PART_HAND_PAD || item.state != STATE_FITTED || item.parent.is_none() {
             continue;
         }
-        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == item.parent) else {
+        let Some(&(_, place, rig, _)) = eq_poses.iter().find(|(t, _, _, _)| *t == item.parent) else {
             continue;
         };
         let (clamp_at, clamp_turn) = eq_pad_cradle(rig.tripod_at, rig.tripod_turn);

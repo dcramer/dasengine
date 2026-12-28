@@ -326,7 +326,9 @@ impl LessonProgress {
 
         let eq = items::eq_setup(world);
         let tripod_level = tripod_outdoors && eq.is_some_and(|e| e.is_level());
-        let eq_head = tripod.and_then(|t| items::fitted_eq_head(world, t));
+        let eq_head = tripod.and_then(|t| items::fitted_equatorial_head(world, t));
+        let eq_head_kind = eq_head.and_then(|h| world.get::<GearItem>(h)).map(|g| g.kind);
+        let is_harmonic = eq_head_kind.is_some_and(items::is_harmonic_mount);
         let eq_head_fitted = tripod_fitted && eq_head.is_some();
         let eq_pier_bolts_tight = eq_head_fitted
             && items::rig_fasteners(world).map_or_else(
@@ -335,20 +337,24 @@ impl LessonProgress {
             );
         let eq_rough_north_set = eq_head_fitted && eq.is_some_and(|e| e.is_rough_north_set());
         let eq_latitude_set = eq_head_fitted && eq.is_some_and(|e| e.is_latitude_set());
-        let eq_cw_count = eq_head.map_or(0, |h| items::fitted_cw_count(world, h));
-        let eq_cw5_fitted = eq_cw_count > 0;
+        let eq_cw_discs = eq_head.map(|h| items::fitted_cw_discs(world, h)).unwrap_or_default();
+        let eq_cw5_fitted = is_harmonic || !eq_cw_discs.is_empty();
 
         let eq_tube = eq_head.and_then(|h| items::fitted_eq_tube(world, h));
         let larkspur_fitted = eq_head_fitted && eq_tube.is_some();
         let larkspur_has_eyepiece = eq_tube.is_some_and(|l| items::fitted_eyepiece(world, l).is_some());
 
         let eq_balanced = match (eq, eq_tube) {
+            (Some(_), Some(tube)) if larkspur_fitted && is_harmonic => {
+                !items::is_mount_overloaded(items::PART_HARMONIC_HEAD, items::tube_total_mass_kg(world, tube))
+            }
             (Some(eq_state), Some(tube)) if larkspur_fitted && eq_cw5_fitted => {
-                eq_state.is_balanced(items::tube_total_mass_kg(world, tube), eq_cw_count)
+                eq_state.is_balanced_discs(items::tube_total_mass_kg(world, tube), &eq_cw_discs)
             }
             _ => false,
         };
-        let eq_clutches_locked = larkspur_fitted && eq.is_some_and(|e| e.is_tracking_engaged());
+        let eq_clutches_locked =
+            larkspur_fitted && (is_harmonic || eq.is_some_and(|e| e.is_tracking_engaged()));
         let eq_polar_error_deg = eq.map_or(180.0, |e| e.polar_error_deg());
 
         // Auto-logbook progress.

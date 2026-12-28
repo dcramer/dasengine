@@ -43,17 +43,26 @@ pub const CW_SHAFT_LENGTH_M: f32 = 0.32;
 pub const CW_SHAFT_MASS_KG: f32 = 0.55;
 pub const CW5_MASS_KG: f32 = 5.0;
 pub const CW5_THICKNESS_M: f32 = 0.048;
+pub const CW25_MASS_KG: f32 = 2.5;
+pub const CW25_THICKNESS_M: f32 = 0.034;
+pub const CW15_MASS_KG: f32 = 1.5;
+pub const CW15_THICKNESS_M: f32 = 0.028;
+/// Maximum number of counterweight discs that may be stacked on `PART_EQ_HEAD`'s bar.
+pub const MAX_CW_STACK: usize = 3;
 /// Bare mass of `PART_LARKSPUR_80` (matches `items.rs`) and effective OTA saddle lever arm.
-/// Tuned so 80–127 mm OTAs (3.2–4.6 kg) balance mid-shaft with 1 × 5 kg counterweight, while
-/// the heavy 8" SCT (`Meridian 8`, 5.7–6.6+ kg) genuinely requires 2 × 5 kg discs.
+/// Tuned so 80–127 mm OTAs (3.2–4.6 kg) balance mid-shaft with 1 × 5 kg or 2.5 + 1.5 kg, while
+/// the heavy 8" SCT (`Meridian 8`, 5.7–6.8+ kg) genuinely requires 5.0 + 2.5 kg or 2 × 5.0 kg.
 pub const LARKSPUR_MASS_KG: f32 = 3.2;
 pub const TUBE_LEVER_ARM_M: f32 = 0.28;
 pub const BALANCE_TOLERANCE_NM: f32 = 0.35;
 /// Torque threshold above which the mount is considered severely unbalanced and GoTo/tracking reject.
 pub const SEVERE_IMBALANCE_NM: f32 = 2.0;
-/// Maximum angular speed for smooth joint-space meridian flip slew (`18°/s`).
+/// Maximum angular speed for smooth joint-space meridian flip slew on classic GEM (`18°/s`).
 pub const MERIDIAN_FLIP_MAX_RATE_DEG_S: f32 = 18.0;
 pub const MERIDIAN_FLIP_MAX_RATE_RAD_S: f32 = MERIDIAN_FLIP_MAX_RATE_DEG_S * DEG;
+/// Maximum angular speed for smooth joint-space meridian flip slew on strain-wave harmonic mount (`24°/s`).
+pub const HARMONIC_MERIDIAN_FLIP_MAX_RATE_DEG_S: f32 = 24.0;
+pub const HARMONIC_MERIDIAN_FLIP_MAX_RATE_RAD_S: f32 = HARMONIC_MERIDIAN_FLIP_MAX_RATE_DEG_S * DEG;
 /// Smooth acceleration/deceleration ramp duration for joint-space meridian flips (seconds).
 pub const MERIDIAN_FLIP_RAMP_S: f32 = 0.5;
 pub const RA_STOP_RAD: f32 = 105.0 * DEG;
@@ -219,16 +228,78 @@ impl EqSetup {
         self.set_cw_pos(self.cw_pos + delta_m)
     }
 
-    /// Exact counterweight position in `0.05..=0.30` m that zeroes RA torque for `tube_mass_kg`
-    /// and `cw_count` 5 kg discs (accounting for counterweight shaft mass).
-    pub fn ideal_cw_pos(tube_mass_kg: f32, cw_count: u32) -> f32 {
-        if cw_count == 0 {
+    /// Exact counterweight position in `0.05..=0.25` m that zeroes RA torque for `tube_mass_kg`
+    /// and a stack of arbitrary `(mass_kg, thickness_m)` discs seated flush along the shaft.
+    pub fn ideal_cw_pos_discs(tube_mass_kg: f32, discs: &[(f32, f32)]) -> f32 {
+        if discs.is_empty() {
+            return CW_MIN_POS_M;
+        }
+        let mut total_mass = 0.0_f32;
+        let mut offset = 0.0_f32;
+        let mut offset_moment = 0.0_f32;
+        for (i, &(mass_kg, thick_m)) in discs.iter().enumerate() {
+            let m = mass_kg.max(0.0);
+            if i > 0 {
+                offset += 0.5 * (discs[i - 1].1.max(0.0) + thick_m.max(0.0));
+            }
+            total_mass += m;
+            offset_moment += m * offset;
+        }
+        if total_mass <= 1e-6 {
             return CW_MIN_POS_M;
         }
         let shaft_moment = CW_SHAFT_MASS_KG * (CW_SHAFT_LENGTH_M * 0.5);
         let needed_kg_m = tube_mass_kg.max(0.0) * TUBE_LEVER_ARM_M - shaft_moment;
-        let stack_offset = 0.5 * (cw_count - 1) as f32 * CW5_THICKNESS_M;
-        (needed_kg_m / (cw_count as f32 * CW5_MASS_KG) - stack_offset).clamp(CW_MIN_POS_M, CW_MAX_POS_M)
+        ((needed_kg_m - offset_moment) / total_mass).clamp(CW_MIN_POS_M, CW_MAX_POS_M)
+    }
+
+    /// Exact counterweight position in `0.05..=0.25` m that zeroes RA torque for `tube_mass_kg`
+    /// and `cw_count` 5 kg discs (accounting for counterweight shaft mass).
+    pub fn ideal_cw_pos(tube_mass_kg: f32, cw_count: u32) -> f32 {
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        Self::ideal_cw_pos_discs(tube_mass_kg, &CW5_STACK[..count])
+    }
+
+    /// Recommended total counterweight mass in kg from the standard 4-disc kit
+    /// (`1.5 / 2.5 / 5.0 / 5.0 kg`, up to 3 stacked discs) that balances `tube_mass_kg`
+    /// within the counterweight bar travel.
+    pub fn recommended_cw_kg(tube_mass_kg: f32) -> f32 {
+        if tube_mass_kg <= 0.0 {
+            return 0.0;
+        }
+        const STANDARD_STACKS: [&[(f32, f32)]; 10] = [
+            &[(CW15_MASS_KG, CW15_THICKNESS_M)],
+            &[(CW25_MASS_KG, CW25_THICKNESS_M)],
+            &[(CW25_MASS_KG, CW25_THICKNESS_M), (CW15_MASS_KG, CW15_THICKNESS_M)],
+            &[(CW5_MASS_KG, CW5_THICKNESS_M)],
+            &[(CW5_MASS_KG, CW5_THICKNESS_M), (CW15_MASS_KG, CW15_THICKNESS_M)],
+            &[(CW5_MASS_KG, CW5_THICKNESS_M), (CW25_MASS_KG, CW25_THICKNESS_M)],
+            &[
+                (CW5_MASS_KG, CW5_THICKNESS_M),
+                (CW25_MASS_KG, CW25_THICKNESS_M),
+                (CW15_MASS_KG, CW15_THICKNESS_M),
+            ],
+            &[(CW5_MASS_KG, CW5_THICKNESS_M), (CW5_MASS_KG, CW5_THICKNESS_M)],
+            &[
+                (CW5_MASS_KG, CW5_THICKNESS_M),
+                (CW5_MASS_KG, CW5_THICKNESS_M),
+                (CW15_MASS_KG, CW15_THICKNESS_M),
+            ],
+            &[
+                (CW5_MASS_KG, CW5_THICKNESS_M),
+                (CW5_MASS_KG, CW5_THICKNESS_M),
+                (CW25_MASS_KG, CW25_THICKNESS_M),
+            ],
+        ];
+        let probe = Self { cw_pos: CW_MAX_POS_M, ..Self::default() };
+        for stack in STANDARD_STACKS {
+            if probe.ra_imbalance_nm_discs(tube_mass_kg, stack) <= BALANCE_TOLERANCE_NM {
+                return stack.iter().map(|&(m, _)| m).sum();
+            }
+        }
+        let shaft_moment = CW_SHAFT_MASS_KG * (CW_SHAFT_LENGTH_M * 0.5);
+        ((tube_mass_kg * TUBE_LEVER_ARM_M - shaft_moment) / CW_MAX_POS_M).max(0.0)
     }
 
     /// Recommended number of 5 kg counterweight discs (`1` for light/medium OTAs, `2` for heavy
@@ -238,38 +309,76 @@ impl EqSetup {
         if probe.ra_imbalance_nm(tube_mass_kg, 1) > BALANCE_TOLERANCE_NM { 2 } else { 1 }
     }
 
+    /// True when the mount has zero counterweights or multi-disc RA torque imbalance exceeds `±2.0 N·m`.
+    /// GoTo slewing and sidereal tracking refuse to operate while severely unbalanced.
+    pub fn is_severely_unbalanced_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> bool {
+        discs.is_empty() || self.ra_imbalance_nm_discs(tube_mass_kg, discs).abs() > SEVERE_IMBALANCE_NM
+    }
+
     /// True when the mount has zero counterweights or RA torque imbalance exceeds `±2.0 N·m`.
     /// GoTo slewing and sidereal tracking refuse to operate while severely unbalanced.
     pub fn is_severely_unbalanced(&self, tube_mass_kg: f32, cw_count: u32) -> bool {
-        cw_count == 0 || self.ra_imbalance_nm(tube_mass_kg, cw_count).abs() > SEVERE_IMBALANCE_NM
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.is_severely_unbalanced_discs(tube_mass_kg, &CW5_STACK[..count])
     }
 
-    /// Net RA axis torque imbalance in `N·m` (`> 0` tube-heavy, `< 0` counterweight-heavy).
-    pub fn ra_imbalance_nm(&self, tube_mass_kg: f32, cw_count: u32) -> f32 {
+    /// Net RA axis torque imbalance in `N·m` (`> 0` tube-heavy, `< 0` counterweight-heavy) for
+    /// stacked counterweight discs `(mass_kg, thickness_m)` seated flush along the shaft.
+    pub fn ra_imbalance_nm_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> f32 {
         let tube_moment = tube_mass_kg.max(0.0) * TUBE_LEVER_ARM_M;
         let mut cw_moment = CW_SHAFT_MASS_KG * (CW_SHAFT_LENGTH_M * 0.5);
-        for i in 0..cw_count {
-            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_SHAFT_LENGTH_M);
-            cw_moment += CW5_MASS_KG * pos;
+        let mut offset = 0.0_f32;
+        for (i, &(mass_kg, thick_m)) in discs.iter().enumerate() {
+            if i > 0 {
+                offset += 0.5 * (discs[i - 1].1.max(0.0) + thick_m.max(0.0));
+            }
+            let pos = (self.cw_pos + offset).min(CW_SHAFT_LENGTH_M);
+            cw_moment += mass_kg.max(0.0) * pos;
         }
         (tube_moment - cw_moment) * GRAVITY_M_S2
     }
 
+    /// Net RA axis torque imbalance in `N·m` (`> 0` tube-heavy, `< 0` counterweight-heavy).
+    pub fn ra_imbalance_nm(&self, tube_mass_kg: f32, cw_count: u32) -> f32 {
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.ra_imbalance_nm_discs(tube_mass_kg, &CW5_STACK[..count])
+    }
+
+    /// True when multi-disc RA torque imbalance is within `±0.35 N·m`.
+    pub fn is_balanced_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> bool {
+        self.ra_imbalance_nm_discs(tube_mass_kg, discs).abs() <= BALANCE_TOLERANCE_NM
+    }
+
     /// True when RA torque imbalance is within `±0.35 N·m`.
     pub fn is_balanced(&self, tube_mass_kg: f32, cw_count: u32) -> bool {
-        self.ra_imbalance_nm(tube_mass_kg, cw_count).abs() <= BALANCE_TOLERANCE_NM
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.is_balanced_discs(tube_mass_kg, &CW5_STACK[..count])
+    }
+
+    /// Effective moment of inertia about the RA axis in `kg·m²` for stacked `(mass_kg, thickness_m)` discs.
+    pub fn ra_inertia_kg_m2_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> f32 {
+        let tube_i = tube_mass_kg.max(0.0) * TUBE_LEVER_ARM_M * TUBE_LEVER_ARM_M;
+        let shaft_i = CW_SHAFT_MASS_KG * CW_SHAFT_LENGTH_M * CW_SHAFT_LENGTH_M / 3.0;
+        let mut cw_i = 0.0_f32;
+        let mut offset = 0.0_f32;
+        for (i, &(mass_kg, thick_m)) in discs.iter().enumerate() {
+            if i > 0 {
+                offset += 0.5 * (discs[i - 1].1.max(0.0) + thick_m.max(0.0));
+            }
+            let pos = (self.cw_pos + offset).min(CW_SHAFT_LENGTH_M);
+            cw_i += mass_kg.max(0.0) * pos * pos;
+        }
+        RA_HEAD_INERTIA_KG_M2 + tube_i + shaft_i + cw_i
     }
 
     /// Effective moment of inertia about the RA axis in `kg·m²`.
     pub fn ra_inertia_kg_m2(&self, tube_mass_kg: f32, cw_count: u32) -> f32 {
-        let tube_i = tube_mass_kg.max(0.0) * TUBE_LEVER_ARM_M * TUBE_LEVER_ARM_M;
-        let shaft_i = CW_SHAFT_MASS_KG * CW_SHAFT_LENGTH_M * CW_SHAFT_LENGTH_M / 3.0;
-        let mut cw_i = 0.0;
-        for i in 0..cw_count {
-            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_SHAFT_LENGTH_M);
-            cw_i += CW5_MASS_KG * pos * pos;
-        }
-        RA_HEAD_INERTIA_KG_M2 + tube_i + shaft_i + cw_i
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.ra_inertia_kg_m2_discs(tube_mass_kg, &CW5_STACK[..count])
     }
 
     /// Effective moment of inertia about the DEC axis in `kg·m²` (saddle casting + optical tube).
@@ -278,10 +387,11 @@ impl EqSetup {
     }
 
     /// Advances unlocked RA 2nd-order rigid-body pendulum dynamics (`α = τ_net / I`) by `dt`
-    /// seconds and returns `Δra_angle_rad`. Models bearing stiction, smooth kinetic friction,
-    /// viscous oil damping, gravity torque `τ_imb * cos(lat) * cos(ra)`, and cushioned stop
-    /// deceleration near `±RA_STOP_RAD`. When `ra_locked` is `true`, holds steady (`ra_vel_rad_s = 0`).
-    pub fn tick_balance_drift(&mut self, dt: f32, tube_mass_kg: f32, cw_count: u32) -> f32 {
+    /// seconds for arbitrary stacked `(mass_kg, thickness_m)` discs and returns `Δra_angle_rad`.
+    /// Models bearing stiction, smooth kinetic friction, viscous oil damping, gravity torque
+    /// `τ_imb * cos(lat) * cos(ra)`, and cushioned stop deceleration near `±RA_STOP_RAD`.
+    /// When `ra_locked` is `true`, holds steady (`ra_vel_rad_s = 0`).
+    pub fn tick_balance_drift_discs(&mut self, dt: f32, tube_mass_kg: f32, discs: &[(f32, f32)]) -> f32 {
         if dt <= 0.0 {
             return 0.0;
         }
@@ -290,8 +400,8 @@ impl EqSetup {
             return 0.0;
         }
         let start = self.ra_angle_rad;
-        let imbalance = self.ra_imbalance_nm(tube_mass_kg, cw_count);
-        let inertia = self.ra_inertia_kg_m2(tube_mass_kg, cw_count);
+        let imbalance = self.ra_imbalance_nm_discs(tube_mass_kg, discs);
+        let inertia = self.ra_inertia_kg_m2_discs(tube_mass_kg, discs);
         let cos_lat = cos(SITE_LAT_DEG * DEG);
         let steps = ((dt / MAX_SUBSTEP_S).ceil() as u32).max(1);
         let h = dt / steps as f32;
@@ -331,6 +441,14 @@ impl EqSetup {
             }
         }
         self.ra_angle_rad - start
+    }
+
+    /// Advances unlocked RA 2nd-order rigid-body pendulum dynamics (`α = τ_net / I`) by `dt`
+    /// seconds for `cw_count` 5 kg discs and returns `Δra_angle_rad`.
+    pub fn tick_balance_drift(&mut self, dt: f32, tube_mass_kg: f32, cw_count: u32) -> f32 {
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.tick_balance_drift_discs(dt, tube_mass_kg, &CW5_STACK[..count])
     }
 
     /// Advances unlocked DEC 2nd-order rigid-body rotational dynamics (`α = τ_net / I`) using
@@ -629,13 +747,63 @@ impl EqSetup {
 
     // ---- 5. HUD / Field Guide status summary ---------------------------------------------------
 
-    /// True when all four setup steps (level, balance, saddle & clutches, polar alignment) are done.
-    pub fn is_setup_complete(&self, tube_mass_kg: f32, cw_count: u32) -> bool {
+    /// True when all four setup steps (level, balance, saddle & clutches, polar alignment) are done
+    /// for stacked counterweight discs `(mass_kg, thickness_m)`.
+    pub fn is_setup_complete_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> bool {
         self.is_level()
-            && self.is_balanced(tube_mass_kg, cw_count)
+            && self.is_balanced_discs(tube_mass_kg, discs)
             && self.saddle_locked
             && self.clutches_locked()
             && self.is_polar_aligned()
+    }
+
+    /// True when all four setup steps (level, balance, saddle & clutches, polar alignment) are done.
+    pub fn is_setup_complete(&self, tube_mass_kg: f32, cw_count: u32) -> bool {
+        const CW5_STACK: [(f32, f32); 8] = [(CW5_MASS_KG, CW5_THICKNESS_M); 8];
+        let count = (cw_count as usize).min(CW5_STACK.len());
+        self.is_setup_complete_discs(tube_mass_kg, &CW5_STACK[..count])
+    }
+
+    /// Concise status readout or actionable next setup step for stacked `(mass_kg, thickness_m)` discs.
+    pub fn setup_status_discs(&self, tube_mass_kg: f32, discs: &[(f32, f32)]) -> String {
+        if !self.is_level() {
+            return format!("Level tripod — bubble off by {:.1}°", self.tilt_deg());
+        }
+        if !self.is_balanced_discs(tube_mass_kg, discs) {
+            let nm = self.ra_imbalance_nm_discs(tube_mass_kg, discs);
+            if discs.is_empty() && nm > 0.0 {
+                let rec = Self::recommended_cw_kg(tube_mass_kg);
+                return format!("Add counterweight ({rec:.1} kg rec.) — tube-heavy (+{nm:.1} N·m)");
+            }
+            let total_kg: f32 = discs.iter().map(|&(m, _)| m).sum();
+            let rec = Self::recommended_cw_kg(tube_mass_kg);
+            if total_kg + 1e-3 < rec && nm > 0.0 && self.cw_pos >= CW_MAX_POS_M - 0.01 {
+                return format!("Add more counterweight ({rec:.1} kg rec.) — tube-heavy (+{nm:.1} N·m)");
+            }
+            return if nm > 0.0 {
+                format!("Slide counterweight out — tube-heavy (+{nm:.1} N·m)")
+            } else {
+                format!("Slide counterweight in — counterweight-heavy ({nm:.1} N·m)")
+            };
+        }
+        if !self.saddle_locked {
+            return "Lock dovetail saddle clamp".into();
+        }
+        if !self.clutches_locked() {
+            return match (self.ra_locked, self.dec_locked) {
+                (false, false) => "Lock RA & Dec clutches to engage tracking".into(),
+                (false, true) => "Lock RA clutch to engage sidereal tracking".into(),
+                (true, false) => "Lock Dec clutch to steady the tube".into(),
+                (true, true) => unreachable!(),
+            };
+        }
+        let polar_err = self.polar_error_deg();
+        if !self.is_polar_aligned() {
+            return format!(
+                "Polar align mount — error {polar_err:.2}° (aim for < {POLAR_ALIGN_TOLERANCE_DEG:.2}°)"
+            );
+        }
+        format!("Level ✓ · Balanced ✓ · Clutches locked · Polar error {polar_err:.2}°")
     }
 
     /// Concise status readout or actionable next setup step for the HUD and Field Guide.
@@ -682,30 +850,50 @@ impl EqSetup {
 }
 
 /// Total duration in seconds for a smooth S-curve joint-space meridian flip from
-/// `(start_ra, start_dec)` to `(target_ra, target_dec)` capped at `<= 18°/s`.
-pub fn meridian_flip_duration_s(start_ra: f32, start_dec: f32, target_ra: f32, target_dec: f32) -> f32 {
+/// `(start_ra, start_dec)` to `(target_ra, target_dec)` capped at `max_rate_deg_s`.
+pub fn meridian_flip_duration_with_rate_s(
+    start_ra: f32,
+    start_dec: f32,
+    target_ra: f32,
+    target_dec: f32,
+    max_rate_deg_s: f32,
+) -> f32 {
     let d_ra = target_ra - start_ra;
     let d_dec = target_dec - start_dec;
     let dist = (d_ra * d_ra + d_dec * d_dec).sqrt();
     if dist < 1e-6 {
         return 0.0;
     }
-    if dist <= MERIDIAN_FLIP_MAX_RATE_RAD_S * MERIDIAN_FLIP_RAMP_S {
-        (dist * (PI * 0.5) / MERIDIAN_FLIP_MAX_RATE_RAD_S).max(0.25)
+    let v = (max_rate_deg_s.max(1.0)) * DEG;
+    if dist <= v * MERIDIAN_FLIP_RAMP_S {
+        (dist * (PI * 0.5) / v).max(0.25)
     } else {
-        MERIDIAN_FLIP_RAMP_S + dist / MERIDIAN_FLIP_MAX_RATE_RAD_S
+        MERIDIAN_FLIP_RAMP_S + dist / v
     }
 }
 
+/// Total duration in seconds for a smooth S-curve joint-space meridian flip from
+/// `(start_ra, start_dec)` to `(target_ra, target_dec)` capped at `<= 18°/s`.
+pub fn meridian_flip_duration_s(start_ra: f32, start_dec: f32, target_ra: f32, target_dec: f32) -> f32 {
+    meridian_flip_duration_with_rate_s(
+        start_ra,
+        start_dec,
+        target_ra,
+        target_dec,
+        MERIDIAN_FLIP_MAX_RATE_DEG_S,
+    )
+}
+
 /// Evaluates continuous joint-space `(ra_rad, dec_rad, arrived)` at `elapsed_s` along a smooth
-/// velocity-ramped meridian flip (`<= 18°/s`, zero `±π` wrap discontinuity).
-pub fn sample_meridian_flip(
+/// velocity-ramped meridian flip capped at `max_rate_deg_s` (zero `±π` wrap discontinuity).
+pub fn sample_meridian_flip_with_rate(
     start_ra: f32,
     start_dec: f32,
     target_ra: f32,
     target_dec: f32,
     elapsed_s: f32,
     duration_s: f32,
+    max_rate_deg_s: f32,
 ) -> (f32, f32, bool) {
     if duration_s <= 1e-6 || elapsed_s >= duration_s {
         return (target_ra, target_dec, true);
@@ -717,7 +905,7 @@ pub fn sample_meridian_flip(
     if dist < 1e-6 {
         return (target_ra, target_dec, true);
     }
-    let v = MERIDIAN_FLIP_MAX_RATE_RAD_S;
+    let v = (max_rate_deg_s.max(1.0)) * DEG;
     let r = MERIDIAN_FLIP_RAMP_S;
     let s = if dist <= v * r {
         let frac = (t / duration_s).clamp(0.0, 1.0);
@@ -735,4 +923,25 @@ pub fn sample_meridian_flip(
         (traveled / dist).clamp(0.0, 1.0)
     };
     (start_ra + d_ra * s, start_dec + d_dec * s, false)
+}
+
+/// Evaluates continuous joint-space `(ra_rad, dec_rad, arrived)` at `elapsed_s` along a smooth
+/// velocity-ramped meridian flip (`<= 18°/s`, zero `±π` wrap discontinuity).
+pub fn sample_meridian_flip(
+    start_ra: f32,
+    start_dec: f32,
+    target_ra: f32,
+    target_dec: f32,
+    elapsed_s: f32,
+    duration_s: f32,
+) -> (f32, f32, bool) {
+    sample_meridian_flip_with_rate(
+        start_ra,
+        start_dec,
+        target_ra,
+        target_dec,
+        elapsed_s,
+        duration_s,
+        MERIDIAN_FLIP_MAX_RATE_DEG_S,
+    )
 }

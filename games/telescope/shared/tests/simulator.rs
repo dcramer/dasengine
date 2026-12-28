@@ -86,7 +86,7 @@ fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
         (PART_BAHTINOV, 0.22, Vec3::new(10.790, 0.8719965, 0.370)),
         (PART_TRIPOD, 6.8, Vec3::new(8.550, 0.045, 0.950)),
         (PART_EQ_HEAD, 7.5, Vec3::new(8.350, 0.1447139, -1.850)),
-        (PART_CW5, 5.0, Vec3::new(9.550, 0.0689959, 0.850)),
+        (PART_CW5, 5.0, Vec3::new(9.420, 0.069, 0.850)),
         (PART_LARKSPUR_80, 3.2, Vec3::new(10.500, 0.9419965, 0.930)),
         (PART_FILTER_MOON, 0.03, Vec3::new(10.500, 0.9825012, -1.820)),
         (PART_FILTER_UHC, 0.03, Vec3::new(10.500, 0.9825012, -1.580)),

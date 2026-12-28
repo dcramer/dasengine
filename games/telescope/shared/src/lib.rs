@@ -100,9 +100,11 @@ pub const AIM_BURROW: u32 = 1 << 8;
 pub const AIM_MERIDIAN: u32 = 1 << 9;
 pub const AIM_DIAGONAL: u32 = 1 << 10;
 pub const AIM_CMOS: u32 = 1 << 11;
-/// Set whenever the observed/grabbed optical tube is mounted on `PART_EQ_HEAD`.
+/// Set whenever the observed/grabbed optical tube is mounted on an equatorial mount
+/// (`PART_EQ_HEAD` or `PART_HARMONIC_HEAD`).
 pub const AIM_EQ_MOUNTED: u32 = 1 << 12;
-/// Set whenever the observed/grabbed EQ-mounted tube has its RA & Dec clutches locked.
+/// Set whenever the observed/grabbed equatorial-mounted tube has its RA & Dec clutches locked
+/// (always set for self-locking `PART_HARMONIC_HEAD`).
 pub const AIM_EQ_LOCKED: u32 = 1 << 13;
 
 /// Motorized EQ handset slew rate in optics views (`0.6°/s` normal, `0.08°/s` Shift-fine).

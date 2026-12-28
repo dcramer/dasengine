@@ -64,6 +64,9 @@ pub const PART_BURROW_127: u32 = 15;
 pub const PART_MERIDIAN_8: u32 = 16;
 pub const PART_ALTAZ_HEAD: u32 = 17;
 pub const PART_CW5_2: u32 = 24;
+pub const PART_CW25: u32 = 25;
+pub const PART_CW15: u32 = 26;
+pub const PART_HARMONIC_HEAD: u32 = 27;
 
 /// Quarter-turn progress crossings that emit a rhythmic ratchet/thread tick sound.
 const TICK_MARKS: [f32; 3] = [0.25, 0.50, 0.75];
@@ -580,8 +583,10 @@ impl RigFasteners {
 
     /// Resets fasteners associated with a newly mounted physical part (`items::PART_*`):
     /// - `PART_EQ_HEAD (8)`: backs all 4 pier bolts out to `0.0` ready to tighten and unlocks RA/DEC clutches.
-    /// - `PART_CW5 (9)`: backs `CwLock` out to `0.0` ready to slide & lock.
-    /// - `PART_LARKSPUR_80 (10)`: backs `SaddleFront` and `SaddleRear` out to `0.0` ready to clamp.
+    /// - `PART_HARMONIC_HEAD (27)`: backs all 4 pier bolts out to `0.0` ready to tighten and engages
+    ///   self-locking strain-wave RA/DEC clutches (`1.0`).
+    /// - `PART_CW5 / CW5_2 / CW25 / CW15`: backs `CwLock` out to `0.0` ready to slide & lock.
+    /// - `PART_LARKSPUR_80 (10)` / `PART_MERIDIAN_8 (16)`: backs `SaddleFront` and `SaddleRear` out to `0.0`.
     /// - `PART_ALTAZ_HEAD (17)`: backs `AltAzPierBolt` and `AltAzTensionKnob` out to `0.0`.
     /// - `PART_BURROW_127 (15)`: backs `AltAzSaddleKnob` out to `0.0` ready to clamp.
     pub fn reset_for_part_mounted(&mut self, kind: u32) {
@@ -594,7 +599,15 @@ impl RigFasteners {
                     self.set_immediate(id, false);
                 }
             }
-            PART_CW5 | PART_CW5_2 => {
+            PART_HARMONIC_HEAD => {
+                for id in FastenerId::PIER_BOLTS {
+                    self.set_immediate(id, false);
+                }
+                for id in FastenerId::CLUTCHES {
+                    self.set_immediate(id, true);
+                }
+            }
+            PART_CW5 | PART_CW5_2 | PART_CW25 | PART_CW15 => {
                 self.set_immediate(FastenerId::CwLock, false);
             }
             PART_LARKSPUR_80 | PART_MERIDIAN_8 => {

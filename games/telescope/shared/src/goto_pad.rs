@@ -1347,9 +1347,15 @@ impl GotoPad {
         PadAction::MeridianFlip { new_pier, az_rad: self.slew_cmd_az_rad, alt_rad: self.slew_cmd_alt_rad }
     }
 
-    /// Advances an active GoTo slew by `dt` seconds along the shortest azimuth arc.
+    /// Advances an active GoTo slew by `dt` seconds at `max_rate_deg_s` along the shortest azimuth arc.
     /// Returns `(new_az_rad, new_alt_rad, arrived)`.
-    pub fn tick_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
+    pub fn tick_slew_with_rate(
+        &mut self,
+        current_az: f32,
+        current_alt: f32,
+        dt: f32,
+        max_rate_deg_s: f32,
+    ) -> (f32, f32, bool) {
         let az = current_az.rem_euclid(TAU);
         if !self.slewing || !self.plugged_in || dt <= 0.0 {
             return (az, current_alt, false);
@@ -1357,7 +1363,7 @@ impl GotoPad {
         let d_az = shortest_angle_diff(az, self.slew_cmd_az_rad);
         let d_alt = self.slew_cmd_alt_rad - current_alt;
         let dist = (d_az * d_az + d_alt * d_alt).sqrt();
-        let max_step = SLEW_RATE_MAX_DEG_S * DEG * dt;
+        let max_step = max_rate_deg_s.max(0.1) * DEG * dt;
         if dist <= max_step || dist <= GOTO_ARRIVE_TOL_RAD {
             self.slewing = false;
             self.slew_remaining_deg = 0.0;
@@ -1379,6 +1385,12 @@ impl GotoPad {
         let dst_dir = world_from_az_alt(self.slew_cmd_az_rad, self.slew_cmd_alt_rad);
         self.slew_remaining_deg = angular_separation_deg(cur_dir, dst_dir);
         (new_az, new_alt, false)
+    }
+
+    /// Advances an active GoTo slew by `dt` seconds along the shortest azimuth arc.
+    /// Returns `(new_az_rad, new_alt_rad, arrived)`.
+    pub fn tick_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
+        self.tick_slew_with_rate(current_az, current_alt, dt, SLEW_RATE_MAX_DEG_S)
     }
 
     /// Checks whether sidereal tracking at `(current_az, current_alt)` has carried the tube past
