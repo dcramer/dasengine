@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 use telescope_shared::astro_cam::{SensorMode, TargetSpectralClass};
 #[cfg(test)]
 use telescope_shared::sky::SIDEREAL;
-use telescope_shared::sky::{AXES, DEG, Optic, SkyState, angles, equatorial, night_light};
+use telescope_shared::sky::{AXES, DEG, Optic, SkyState, TIME_SCALE, angles, equatorial, night_light};
 use telescope_shared::sky_events;
 
 const ARCSEC: f32 = DEG / 3600.;
@@ -986,6 +986,49 @@ impl Field {
         }
     }
 
+    // Only visible, resolved bodies should engage the full-frame lens pass.
+    // Cameras are included in is_eyepiece(). Apply image motion before
+    // drawing limb fringes or cloning the globe for Saturn's rings.
+    fn disc_optics(&self, scene: &mut Scene, disc: &mut Body, elapsed: f64, lit: f32) {
+        let power = self.optic.power();
+        if !self.optic.is_eyepiece() || power < 80. {
+            return;
+        }
+        let seeing = self.params.seeing_arcsec.max(0.);
+        let radius = disc_blur_arcsec(power, self.optic.aperture_mm(), seeing);
+        scene.look.blur = scene.look.blur.max(radius * ARCSEC / (2. * self.slope));
+
+        if power >= 120. && seeing > 0. {
+            // The sky clock is accelerated. Keep the waves in real Hz and
+            // reduce phase before narrowing to preserve motion late at night.
+            let seconds = elapsed / f64::from(TIME_SCALE);
+            let wave = |hz: f64| sin(TAU * (seconds * hz).fract() as f32);
+            let x = 0.65 * wave(2.7) + 0.35 * wave(5.9);
+            let y = 0.72 * wave(3.4) - 0.28 * wave(6.3);
+            // Each axis stays within 0.18 FWHM. Ease in at high power,
+            // keeping even very low targets within a pixel of their true place.
+            let fraction = 0.12 + 0.06 * smooth((power - 120.) / 80.);
+            let amplitude =
+                (fraction * seeing * ARCSEC).min(1.4 * self.slope / HEIGHT) * smooth(seeing / 1.6);
+            disc.at += (self.right * x + self.up * y) * (BODY_DISTANCE * amplitude);
+        }
+
+        let haze = self.params.dew_haze.clamp(0., 1.);
+        if haze > 0. {
+            // Scatter a little of the transmitted light into a broad veil.
+            // Put it in front of the mesh so it also fills dark surface detail.
+            scene.puffs.push(Puff {
+                kind: PuffKind::Point,
+                at: disc.at * 0.98,
+                size: disc.scale.x * 4.5,
+                color: disc.tint,
+                glow: disc.glow * lit * 0.03 * haze,
+                ..Puff::default()
+            });
+            disc.glow *= 1. - 0.10 * haze;
+        }
+    }
+
     // Resolved discs mask light at their centres. Spread the spectrum along
     // the limb instead, accounting for the projected flattening of the giants.
     fn limb(&self, scene: &mut Scene, disc: &Body, axes: Vec3, violet: f32, sun: Option<Vec3>) {
@@ -1091,6 +1134,21 @@ impl Field {
         }
         core.glow *= 1. - fraction;
     }
+}
+
+fn disc_blur_arcsec(power: f32, aperture_mm: f32, seeing: f32) -> f32 {
+    // Airy core FWHM at 550 nm is ~116″ / D(mm). Add independent widths
+    // in quadrature. The renderer samples a uniform disc (sigma = R/2),
+    // so match a Gaussian seeing profile with R = 2 FWHM / 2.355.
+    // At empty magnification (1.5–2× per mm) broaden the effective
+    // diffraction width toward the Rayleigh limit of 138″ / D.
+    let empty = smooth((power / aperture_mm - 1.5) / 0.5);
+    let airy = (116. + 22. * empty) / aperture_mm;
+    let fwhm = (seeing * seeing + airy * airy).sqrt();
+    // Ease in the lens pass as the core becomes visible. Broad seeing
+    // discs become apparent sooner than sub-2″ detail.
+    let visibility = smooth((power - 80.) / 210. * (fwhm / 2.).max(1.));
+    (2. / 2.355) * fwhm * visibility
 }
 
 fn smooth(value: f32) -> f32 {
@@ -1600,15 +1658,27 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
         cloud(scene, offset(maia, delta), 4.5 - 2. * t, 0.009 * (1. - 0.8 * t));
     }
 
-    // NGC 1435. Three long grazing sightlines through the dust sheet
-    // cross much shorter torn folds. Integrate along each fibre in units
-    // of its local width so a thin edge never breaks into beads.
+    // NGC 1435. Diffuse patches between the folds, displaced from the
+    // bright edges where we look through the sheet almost edge-on.
+    for (along, side, radius, peak) in [
+        (2.3, -1.4, 3.4, 0.015),
+        (4.1, -2.6, 4.8, 0.010),
+        (5.6, 1.9, 5.3, 0.012),
+        (6.8, 3.1, 2.8, 0.006),
+        (8.5, -1.6, 6.7, 0.009),
+        (11.9, -3.4, 4.3, 0.005),
+    ] {
+        cloud(scene, offset(merope, fan * along + across * side), radius, peak);
+    }
+
+    // Fan the edges out at different angles. Integrate along each fibre
+    // in units of its local width so a thin edge never breaks into beads.
     let mut rng = Random::new(1435);
     for i in 0..29 {
-        let (side, start, length, pitch, radius, peak) = match i {
-            0 => (-0.92, -0.72, 19.08, -0.036, 0.23, 0.017),
-            1 => (0.53, 0.24, 13.8, 0.126, 0.31, 0.014),
-            2 => (-2.6, 2.1, 13.6, -0.16, 0.19, 0.009),
+        let (side, start, length, angle, radius, peak) = match i {
+            0 => (-0.91, -0.72, 19.08, -10., 0.29, 0.014),
+            1 => (0.58, 1.34, 10.1, 21., 0.52, 0.010),
+            2 => (-3.6, 2.6, 6.2, 13., 0.19, 0.009),
             _ => {
                 let start = rng.between(-1.4, 12.);
                 let length = 0.8 + 7.6 * rng.unit() * rng.unit();
@@ -1616,28 +1686,29 @@ fn draw_pleiades_nebulosity(scene: &mut Scene, sky: &SkyState, field: &Field) {
                     rng.between(-4.2, 3.7),
                     start,
                     length.min(17.5 - start),
-                    rng.between(-0.32, 0.29),
+                    rng.between(-25., 23.),
                     rng.between(0.26, 1.4),
                     rng.between(0.003, 0.019),
                 )
             }
         };
+        let pitch = tan(angle * DEG);
         let phase = rng.unit() * TAU;
-        let bend = rng.between(-0.47, 0.35);
+        let bend = rng.between(-0.47, 0.35) * length.min(12.) / 4.5;
         let gap = rng.between(0.18, 0.84);
         let mut along = 0.03;
         while along < length {
             let t = along / length;
             let x = side
                 + pitch * along
-                + bend * sin(4. * t)
+                + bend * sin(5.8 * t + phase)
                 + 0.09 * sin(1.2 * along + phase)
                 + 0.024 * cos(3.7 * along - phase);
-            let width = radius * (0.88 + 0.24 * sin(7. * t + phase) + 0.11 * cos(2.8 * along));
+            let width = radius * (0.78 + 0.45 * t + 0.24 * sin(7. * t + phase) + 0.11 * cos(2.8 * along));
             let density = 0.74 + 0.21 * sin(13. * t + phase) + 0.13 * cos(4.1 * along - phase);
             let tear = smooth((t - gap).abs() * 7.);
             let fade = smooth(9. * t) * smooth(5. * (1. - t)) * (1. - 0.51 * t);
-            let light = 1.45 * peak * density * fade * if i < 3 { 0.48 + 0.52 * tear } else { tear };
+            let light = 1.45 * peak * density * fade * tear;
             let delta = fan * (start + along) + across * x;
             cloud(scene, offset(merope, delta), width, light);
             along += 0.21 * width;
@@ -1794,7 +1865,14 @@ fn lunar_mesh(phase: f32) -> &'static str {
     }
 }
 
-fn draw_galilean(scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32, elapsed: f64, resolved: bool) {
+fn draw_galilean(
+    scene: &mut Scene,
+    sky: &SkyState,
+    field: &Field,
+    limit: f32,
+    elapsed: f64,
+    globe: Option<Vec3>,
+) {
     let jupiter = sky.body(4).0;
     let radius = sky.radius(4);
     // Even Callisto stays within 27 radii of Jupiter. Include the
@@ -1813,13 +1891,13 @@ fn draw_galilean(scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32, e
         let depth = x * c + y * s;
         let offset = (dir - jupiter).along_plane(jupiter) / radius;
         let moon = offset * (1. + depth * radius) + jupiter * depth;
-        if resolved
+        if let Some(centre) = globe
             && field.optic.power() >= 100.
             && let Some(hit) = jovian_shadow(moon, sun, -jupiter, pole)
         {
             // A small opaque sphere in front of the globe masks the bands.
             let distance = BODY_DISTANCE - 0.1;
-            let at = (jupiter + hit.along_plane(jupiter) * radius) * distance;
+            let at = (centre + hit.along_plane(jupiter) * radius) * distance;
             // The umbra contracts by the apparent solar radius (~0.051°)
             // per unit of travel. Include the pixel response at high power.
             let umbra = km / 71492. - moon.distance(hit) * 0.00089;
@@ -1846,7 +1924,7 @@ fn draw_galilean(scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32, e
         if stops <= -0.75 {
             continue;
         }
-        let distance = if resolved && depth < 0. && offset.length() < 1.1 {
+        let distance = if globe.is_some() && depth < 0. && offset.length() < 1.1 {
             BODY_DISTANCE - 0.5
         } else {
             SATELLITE_DISTANCE
@@ -2393,7 +2471,7 @@ impl Catalogue {
             let [x, y, z] = sky.axes;
             let up = x * AXES[0].y + y * AXES[1].y + z * AXES[2].y;
             let gain = if field.optic.is_naked_eye() { 2. } else { 0.48 };
-            let disc = Body {
+            let mut disc = Body {
                 id: named("lunar disc", 0),
                 mesh,
                 at: sky.moon * BODY_DISTANCE,
@@ -2405,15 +2483,15 @@ impl Catalogue {
                 casts: false,
                 ..Body::default()
             };
-            if field.optic.is_eyepiece()
-                && field.params.optic_design == OPTIC_ACHROMAT
-                && field.overlaps(sky.moon, sky.radius(0))
-            {
-                field.limb(scene, &disc, Vec3::new(1., 1., 1.), 0.24, Some(sky.sun));
+            if field.overlaps(sky.moon, sky.radius(0)) {
+                field.disc_optics(scene, &mut disc, elapsed, sky.phase);
+                if field.optic.is_eyepiece() && field.params.optic_design == OPTIC_ACHROMAT {
+                    field.limb(scene, &disc, Vec3::new(1., 1., 1.), 0.24, Some(sky.sun));
+                }
             }
             scene.bodies.push(disc);
         }
-        let mut jupiter_resolved = false;
+        let mut jupiter_globe = None;
         for (i, bv) in [0.9, 0.65, 1.45, 0.85, 1., 0.1, 0.].into_iter().enumerate() {
             let index = i + 1;
             let (dir, mag) = sky.body(index);
@@ -2456,6 +2534,7 @@ impl Catalogue {
                             // Leave headroom for the cloud deck's shading near the terminator.
                             disc.glow *= 0.52;
                         }
+                        field.disc_optics(scene, &mut disc, elapsed, 0.5 * (1. - sun.dot(dir)));
                         if optical {
                             field.limb(scene, &disc, Vec3::new(1., 1., 1.), field.violet(mag, bv), Some(sun));
                         }
@@ -2469,14 +2548,18 @@ impl Catalogue {
                             Vec3::new(0.30, 0.52, 0.98)
                         };
                         disc.glow *= if index == 6 { 0.68 } else { 0.48 };
+                        field.disc_optics(scene, &mut disc, elapsed, 1.);
                     }
                     _ => {
                         let Some(mesh) = self.sky.mesh(name, 0.) else {
                             scene.puffs.push(core);
                             continue;
                         };
-                        jupiter_resolved |= index == 4;
                         disc.mesh = mesh;
+                        field.disc_optics(scene, &mut disc, elapsed, 1.);
+                        if index == 4 {
+                            jupiter_globe = Some(disc.at / BODY_DISTANCE);
+                        }
                         if index == 5
                             && let Some(mesh) = self.sky.mesh("rings", 0.)
                         {
@@ -2518,7 +2601,7 @@ impl Catalogue {
             }
         }
         if !field.optic.is_naked_eye() {
-            draw_galilean(scene, sky, field, limit, elapsed, jupiter_resolved);
+            draw_galilean(scene, sky, field, limit, elapsed, jupiter_globe);
             for (dir, mag, bv) in saturn_moons(sky, elapsed) {
                 let stops = limit - mag - extinction(dir.y);
                 if dir.y > 0. && field.contains(dir, 0.) && stops > -0.75 {
@@ -2882,6 +2965,113 @@ mod tests {
         let mut card = NoCard::default();
         while catalogue.moon.take_one(&mut card).unwrap() {}
         while catalogue.sky.take_one(&mut card).unwrap() {}
+    }
+
+    #[test]
+    fn mars_softens_with_seeing_and_power_while_the_half_moon_stays_crisp() {
+        use telescope_shared::items::{PART_BURROW_127, PART_EYEPIECE_6, PART_MERIDIAN_8};
+
+        let catalogue = load();
+        load_solar_system(&catalogue);
+        let mut sky = SkyState::epoch();
+        sky.phase = 0.5;
+        let blur_px = |dir, name, optic: Optic, seeing_arcsec| {
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let params = SkyRenderParams { seeing_arcsec, ..Default::default() };
+            catalogue.draw_extended(&mut scene, optic, &sky, 0., false, params);
+            assert!(scene.bodies.iter().any(|body| body.id == named(name, 0)));
+            scene.look.blur * HEIGHT
+        };
+        let barlow = |tube_kind| Optic::Custom {
+            tube_kind,
+            eyepiece_kind: PART_EYEPIECE_6,
+            barlow: true,
+            diagonal: false,
+        };
+        let mars = sky.body(3).0;
+        let conditions = [0.7, 1.2, 1.6, 2.1, 3.4];
+        let mut previous = [0.; 5];
+        for optic in [Optic::Plossl9, Optic::Plossl9Barlow, barlow(PART_BURROW_127), barlow(PART_MERIDIAN_8)]
+        {
+            let radii = conditions.map(|seeing| blur_px(mars, "mars", optic, seeing));
+            println!("Mars {:.1}× blur radii {radii:.3?} px", optic.power());
+            assert!(radii.windows(2).all(|pair| pair[0] < pair[1]));
+            assert!(radii.iter().zip(previous).all(|(&new, old)| new > old));
+            if optic == Optic::Plossl9Barlow {
+                assert!(radii[1] > 0.7 && radii[2] < 2. && radii[4] > 2.5);
+                // No stock 4.5 mm eyepiece. Project the same 203 mm tube
+                // at twice the 9 mm Barlow power as well as testing real trains.
+                let power = 2. * optic.power();
+                let pixels = HEIGHT * ARCSEC * power / (2. * tan(31. * DEG));
+                let high = conditions.map(|s| disc_blur_arcsec(power, optic.aperture_mm(), s) * pixels);
+                println!("Mars {power:.1}× projected blur radii {high:.3?} px");
+                assert!(high.windows(2).all(|pair| pair[0] < pair[1]));
+                assert!(high.iter().zip(radii).all(|(&new, old)| new > old));
+            }
+            previous = radii;
+        }
+        assert_eq!(blur_px(mars, "mars", Optic::PlosslBarlow, 3.4), 0.);
+        assert!(
+            blur_px(mars, "mars", Optic::Larkspur9Barlow, 0.) > blur_px(mars, "mars", Optic::Plossl9, 0.)
+        );
+        for seeing in [0.7, 1.2] {
+            let radius = blur_px(sky.moon, "lunar disc", Optic::Plossl9, seeing);
+            println!("Half Moon 133× at {seeing}″ blur radius {radius:.3} px");
+            assert!(radius <= 0.15);
+        }
+        assert!(blur_px(sky.moon, "lunar disc", Optic::Plossl9Barlow, 3.4) > 2.5);
+    }
+
+    #[test]
+    fn resolved_discs_shimmer_together_with_their_limbs_and_scatter_light_in_dew() {
+        use telescope_shared::items::PART_MERIDIAN_8;
+
+        fn body<'a>(scene: &'a Scene, name: &str) -> &'a Body {
+            scene.bodies.iter().find(|b| b.id == named(name, 0)).unwrap()
+        }
+
+        let catalogue = load();
+        load_solar_system(&catalogue);
+        let sky = SkyState::epoch();
+        let draw = |dir, optic: Optic, seeing_arcsec, dew_haze, elapsed| {
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let params = SkyRenderParams { seeing_arcsec, dew_haze, ..Default::default() };
+            let field = Field::with_params(scene.eye, optic, params);
+            catalogue.bodies(&mut scene, &sky, &field, 15., elapsed);
+            scene
+        };
+        let optic = Optic::Camera { tube_kind: PART_MERIDIAN_8, barlow: true };
+        let saturn = sky.body(5).0;
+        let frame = |time| draw(saturn, optic, 3.4, 0., time);
+        let first = frame(0.);
+        let second = frame(0.3);
+        let shifted = body(&second, "saturn").at;
+        assert_eq!(shifted, body(&frame(0.3), "saturn").at);
+        assert_eq!(shifted, body(&second, "rings").at);
+        let movement = shifted.distance(body(&first, "saturn").at) / (BODY_DISTANCE * ARCSEC);
+        assert!(movement > 0.1 && movement <= 0.28 * 3.4);
+        assert!(first.look.blur * HEIGHT > 2.);
+        let calm = draw(saturn, optic, 0.7, 0., 0.3);
+        assert!(body(&calm, "saturn").at.distance(saturn * BODY_DISTANCE) < 0.08 * BODY_DISTANCE * ARCSEC);
+
+        for (dir, name) in [(sky.moon, "lunar disc"), (sky.body(4).0, "jupiter")] {
+            let clear = draw(dir, optic, 2.1, 0., 0.3);
+            let damp = draw(dir, optic, 2.1, 1., 0.3);
+            let disc = body(&damp, name);
+            let dry = body(&clear, name).glow;
+            assert!(disc.glow < dry && disc.glow > 0.8 * dry);
+            assert!(damp.puffs.iter().any(|p| {
+                p.size > disc.scale.x
+                    && p.at.length() < BODY_DISTANCE
+                    && p.glow > 0.
+                    && p.at.direction_or(dir).distance(dir) < disc.scale.x / BODY_DISTANCE
+            }));
+            assert!(disc.at.distance(dir * BODY_DISTANCE) > 0.);
+        }
+        // The Moon can be loaded while outside the field. Leave unrelated views alone.
+        let empty = draw(pointing(0., 80. * DEG).forward(), optic, 3.4, 1., 0.);
+        assert_eq!(empty.look.blur, 0.);
+        assert!(empty.puffs.is_empty());
     }
 
     #[test]
