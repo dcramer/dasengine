@@ -41,30 +41,39 @@ def portrait(picture):
     y, x = np.mgrid[:1024, :1024]
     cheeks = np.exp(-((abs(x-512)-89)/51)**2-((y-342)/46)**2)
     pixels[:, :, :3] += cheeks[:, :, None] * [12, 4, 1]
-    socket = np.exp(-((abs(x-512)-67)/52)**4-((y-265)/26)**2)
-    soft = np.asarray(picture.filter(ImageFilter.GaussianBlur(1.1)), dtype=float)
-    pixels += .65 * socket[:, :, None] * (soft-pixels)
-    pixels[:, :, :3] += socket[:, :, None] * [9, 6, 4]
+    # Strengthen the scan's own hair, lid and lip contours at the
+    # spatial scale that survives reflection filtering. Leave pores alone.
+    u = abs(x-512)
+    brow = np.exp(-((u-74)/42)**4-((y-254)/11)**2)
+    lid = np.exp(-((u-74)/34)**4-((y-281)/12)**2)
+    nose = np.exp(-(u/38)**4-((y-359)/14)**2)
+    mouth = np.exp(-(u/55)**4-((y-413)/17)**2)
+    low = np.asarray(picture.filter(ImageFilter.GaussianBlur(6)), dtype=float)
+    contrast = .48*brow + .64*lid + .45*nose + .52*mouth
+    pixels += contrast[:, :, None] * np.clip(pixels-low, -32, 32)
 
-    # Warm brown fibres, shaded by the upper lid. Replace both reflections
-    # baked into the scan with a single window and a smaller bounce below.
-    patch = pixels[930:980, 245:295, :3]
-    dy, dx = np.mgrid[-25:25, -25:25]
-    r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
-    fibre = 6*np.sin(19*a+.24*r) + 9*np.sin(31*a-.21*r) + 4*np.cos(47*a)
-    amber = np.exp(-((r-10)/4)**2)
-    value = (57 + fibre + 22*amber + 1.55*dy)
-    iris = value[:, :, None] * [1.17, .80, .53]
-    for edge, tint in [(r-6.8, [16, 12, 11]), (14.4-r, [36, 26, 22])]:
-        iris += np.clip(.5-edge, 0, 1)[:, :, None] * (tint-iris)
-    patch += np.clip(18-r, 0, 1)[:, :, None] * (iris-patch)
-    for cx, cy, width, tint in [(-5, -6, 3.5, [255, 251, 231]), (6, 4, 1.6, [167, 164, 142])]:
-        spot = np.exp(-((dx-cx)**2+(dy-cy)**2)/width**2)
-        patch += np.minimum(1., 1.5*spot[:, :, None]) * (tint-patch)
     result = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
-    # Spend the empty corner below the hair on twice the eye texel density.
+    # Paint at the final texel density in the free corner below the hair.
     island = result.crop((206, 891, 334, 1019)).resize((256, 256), Image.Resampling.LANCZOS)
-    result.paste(island, (752, 752))
+    eye = np.array(island, dtype=float)
+    patch = eye[:, :, :3]
+    dy, dx = np.mgrid[-128:128, -128:128] + .5
+    # Centre the pupil in the visible opening below the upper lid.
+    dy -= 6
+    r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
+    fibre = 7*np.sin(19*a+.12*r) + 9*np.sin(31*a-.1*r) + 4*np.cos(47*a)
+    amber = np.exp(-((r-21)/8)**2)
+    value = 81 + fibre + 30*amber + .85*dy
+    iris = value[:, :, None] * [1.13, .84, .59]
+    # Dark-adapted pupil, narrow limbal ring and an offset corneal
+    # reflection. Leave a full dark core even in the 256px mirror mip.
+    for edge, tint in [(r-16, [7, 6, 7]), (31-r, [32, 24, 21])]:
+        iris += np.clip(.5-edge, 0, 1)[:, :, None] * (tint-iris)
+    patch += np.clip(36-r, 0, 1)[:, :, None] * (iris-patch)
+    for cx, cy, radius, tint in [(-12, -7, 5.8, [255, 255, 255]), (13, 9, 2.6, [192, 188, 174])]:
+        spot = np.clip(radius+.5-np.hypot(dx-cx, dy-cy), 0, 1)
+        patch += spot[:, :, None] * (tint-patch)
+    result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (752, 752))
     return result
 
 

@@ -697,7 +697,7 @@ def marker_board(out):
 
 
 BAY_LABELS = ("DOB BASE", "EQ MOUNT", "TRIPOD", "ALT-AZ", "BURROW 127", "MERIDIAN 8",
-              "RED-DOT", "90° DIAGONAL", "CMOS CAMERA", "BAHTINOV MASK", "LARKSPUR 80")
+              "RED-DOT", "90° DIAGONAL", "CMOS CAMERA", "BAHTINOV MASK", "LARKSPUR 80", "HARMONIC")
 
 # Rows run north to south along the bench. Each entry sets the label,
 # optical axis, cell boundary and minimum bore radius in metres.
@@ -1037,6 +1037,55 @@ def roof(x, y, z, length, run, rise, shed):
         block("walnut", (x, peak-.102, z), (length, .2, .085))
 
 
+def inlaid_top(emit, material, at, size, bevel, bounds):
+    """Cut one rectangular seat out of the upper panel, keeping its grain."""
+    left, right, back, front = bounds
+    def cut(mat, points, uv):
+        if not all(p[Y] == at[Y]+size[Y]/2 for p in points):
+            emit(mat, points, uv)
+            return
+        a, b = extent(points)[X]
+        c, d = extent(points)[Z]
+        assert a < left < right < b and c < back < front < d
+        for x0, x1, z0, z1 in ((a, left, c, d), (right, b, c, d),
+                               (left, right, c, back), (left, right, front, d)):
+            patch, coords = [], []
+            for x, y, z in points:
+                u, v = x0 if x == a else x1, z0 if z == c else z1
+                patch.append((u, y, v))
+                weights = [((u-a if px == b else b-u)/(b-a)) *
+                           ((v-c if pz == d else d-v)/(d-c)) for px, _, pz in points]
+                coords.append(tuple(sum(w*t for w, t in zip(weights, axis)) for axis in zip(*uv)))
+            emit(mat, patch, coords)
+    board(cut, material, at, size, bevel)
+
+
+def counterweight_tray(e):
+    # The slab and the bearing faces are both at 45 mm. Rout the
+    # finger grooves down into the oak around each rubber insert.
+    for left, x, right, radius in ((9.31, 9.42, 9.53, .078), (9.53, 9.64, 9.74, .078),
+                                   (9.74, 9.84, 9.93, .066), (9.93, 10.02, 10.09, .055)):
+        def panel(mat, points):
+            uv = [(.4+(z-.85)/tile["oak"], .5+(u-9.7)/tile["oak"]) for u, y, z in points]
+            face(e, mat, [(u-8.6, y-.005, z+.7) for u, y, z in points], (0, 1, 0), uv)
+
+        # Include the four corners in the outer loop to meet the adjacent cells exactly.
+        corners = [(left, .732), (right, .732), (right, .968), (left, .968)]
+        edge, angles = [], []
+        for (u, v), (a, b) in pairwise(corners+corners[:1]):
+            for j in range(16):
+                px, pz = u+(a-u)*j/16, v+(b-v)*j/16
+                edge.append((px, .045, pz))
+                angles.append(atan2(pz-.85, px-x))
+        for mat, delta, y in (("oak", .012, .045), ("brass", .009, .045),
+                              ("walnut", .005, .038), ("rubber", 0, .045)):
+            ring = [(x+(radius+delta)*cos(a), y, .85+(radius+delta)*sin(a)) for a in angles]
+            for j in range(len(edge)):
+                panel(mat, [edge[j-1], edge[j], ring[j], ring[j-1]])
+            edge = ring
+        panel("rubber", ring)
+
+
 def shed():
     # Print the labels first, then the mats, then the slab. trim_contacts
     # cuts the earlier faces out of the later ones, leaving one flush plane.
@@ -1050,7 +1099,9 @@ def shed():
                 e(mat, [(x-8.6+sign*u, .04, z+.7-sign*v) for u, v, _ in vertices], uv)
             print_face(up, "labels", (0, .09-d/2, 0), .48, .08, bay_tag(name))
             print_face(up, "labels", ZERO, w, d, (777, 313, 1015, 551))
-        board(e, "slab", ZERO, (5.2, .08, 5), .006)
+        inlaid_top(e, "slab", ZERO, (5.2, .08, 5), .006,
+                   (9.31-8.6, 10.09-8.6, .732+.7, .968+.7))
+        counterweight_tray(e)
     block("deck", (11.17, 1.35, -.7), (.06, 2.7, 5))
     for i in range(6):
         block("oak", (11.1, 1.37, -3.08+i*.95), (.08, 2.65, .053), .003)
@@ -1250,8 +1301,18 @@ def workbench():
                 board(e, "oak", (s*.327, .238, t*.319), (.061, .476, .061), .004)
                 for y in (.053, .42):
                     drum(e, "iron", (s*.327, y, t*.35), .009, .005, Z, 8)
-            board(e, "walnut", (0, .499, 0), (.72, .046, .705), .005)
-            if x == 7.68:
+            if x == 6.85:
+                # Inset the felt flush at y=.567. Leave the two walnut
+                # tables and the full lift envelope over each unchanged.
+                inlaid_top(e, "walnut", (0, .499, 0), (.72, .046, .705), .005,
+                           (.108, .352, -.14, .14))
+                inlaid_top(e, "oak", (.23, .515, 0), (.244, .014, .28), 0,
+                           (.119, .341, -.129, .129))
+                board(e, "well", (.23, .518, 0), (.222, .008, .258))
+                board(e, "brass", (.18, .414, .328), (.224, .05, .006), .002)
+                print_face(e, "labels", (.18, .414, .332), .206, .036, bay_tag("HARMONIC"))
+            else:
+                board(e, "walnut", (0, .499, 0), (.72, .046, .705), .005)
                 print_face(e, "labels", (0, .296, .327), .256, .044, bay_tag("ALT-AZ"))
 
 
@@ -1276,9 +1337,13 @@ def storage():
             board(e, "rubber", (0, .00125, 0), (w, .0025, d), .001)
             top_label(e, (.04-w/2, .0025, 0), min(.24, d-.02), bay_tag(name))
 
-    # Single open-ended shoe with clearance on the right for the knob.
+    # Opposed stops retain each original side rail's envelope. Keep
+    # the entire disc and clamp screw path between their inside faces.
     for x in (9.45, 9.69):
-        block("oak", (x, .072, .85), (.026, .054, .236), .004)
+        with solid((x, .045, .85)) as e:
+            for sign in SIGNS:
+                board(e, "oak", (0, .027, sign*.106), (.026, .054, .024), .003)
+                board(e, "rubber", (0, .028, sign*.092), (.022, .046, .004), .001)
     block("oak", (9.57, .072, .982), (.266, .054, .028), .004)
 
     # Two continuous wall cleats. Dovetails bear on the arms at
@@ -2278,16 +2343,18 @@ def bulb_shell(origin, yaw):
                (-138, 28.4), (-133, 32.6), (-128, 35.6), (-123, 37.6), (-118, 38.7),
                (-113, 39), (-108, 38.6), (-103, 37.4), (-98, 35.3), (-93, 32.1),
                (-88, 28.2), (-83, 24), (-78, 20.4), (-74, 18.5), (-70, 18)]
-    # Split the curved belly with cubic midpoints. Keep the extremal
-    # rings exactly on the low and wide marks of the existing fixture.
-    knots = profile
-    profile = []
-    for i, (a, b) in enumerate(pairwise(knots)):
-        profile.append(a)
-        if 1 <= i <= 12:
-            profile.append(tuple((9*(x+y)-before-after)/16
-                                 for before, x, y, after in zip(knots[i-1], a, b, knots[i+2])))
-    profile.append(knots[-1])
+    # Uniform Catmull-Rom interpolation through the measured radii.
+    # Spend two extra rings per span on the shoulder and easing into
+    # the socket. Mirror the last handle to end on a vertical tangent.
+    knots = profile + [(-66, 18.5)]
+    profile = [knots[0]]
+    for i in range(1, len(knots)-2):
+        steps = 3 if i >= 12 else 2
+        for j in range(steps):
+            t = j/steps
+            profile.append(tuple(b + .5*t*((c-a) + t*((2*a-5*b+4*c-d) + t*(3*(b-c)+d-a)))
+                                 for a, b, c, d in zip(*knots[i-1:i+3])))
+    profile.append(knots[-2])
     sides = 64
     # The collider is the original decagonal bulb's local bounding box.
     width = cos(pi/10)
@@ -2394,6 +2461,10 @@ if __name__ == "__main__":
     packed = finest_only(output/"yard.pack")
     base = output/"architecture.pack"
     base.write_bytes(packed)
+    # Finish against a fresh batch just like the standalone --finish
+    # path. The architecture export above orders its batches explicitly.
+    batches = defaultdict(lambda: defaultdict(list))
+    rng.seed(41)
     yard_finish(base, output)
     print("Audited yard.pack:", (CLIENT/"assets/yard.pack").stat().st_size, "bytes")
     layout()

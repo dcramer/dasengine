@@ -231,31 +231,46 @@ use std::io::{Read, Write};
 // before the prop-specific world turns, preserving the contact anchors.
 fn ease_digits(take: &mut Take) {
     let changes: &[(usize, [f32; 3])] = if take.name.ends_with(".dob") {
+        // Let the nails trail the contact patches. Lower the fingertips
+        // onto the knurl with the middle and ring pads side by side.
         &[
-            (8, [-0.0178,-0.0196,0.0135]), (9, [-0.0352,0.0275,0.0095]), (10, [0.0024,0.0464,-0.0046]),
-            (11, [-0.0131,-0.0183,-0.0052]), (12, [-0.037,0.0162,0.0118]), (13, [-0.0052,0.0448,-0.0045]),
-            (14, [0.0016,0.009,-0.0142]), (15, [0.0203,0.0045,0.0169]), (16, [0.0093,0.0229,-0.0277]),
-            (17, [0.0011,-0.008,0.0047]), (18, [-0.0055,-0.002,0.0135]), (19, [-0.0059,0.0153,-0.0121]),
+            (8, [-0.03743, -0.07660, -0.06132]), (9, [-0.05440, 0.03617, 0.07666]), (10, [0.14030, 0.10153, -0.23681]),
+            (11, [-0.11471, -0.03185, -0.09180]), (12, [-0.02760, -0.02273, 0.15276]), (13, [0.01351, 0.13028, -0.54716]),
+            (14, [0.11073, -0.25236, -0.09281]), (15, [-0.28476, -0.05118, 0.13680]), (16, [0.06714, 0.01752, -0.14222]),
+            (17, [-0.04547, 0.01344, 0.03220]), (18, [-0.00270, 0.00478, 0.10015]), (19, [0.07612, 0.10038, -0.24803]),
         ]
     } else if take.name.ends_with(".e32") {
         // Lower the thumb from its root and let the pad flatten back at the tip.
         &[(26, [-0.041,0.,-0.006]), (27, [-0.037,0.,0.008]), (28, [0.056,0.008,0.])]
     } else { return };
     let end = (take.moments-1) as f32;
+    let load: Vec<_> = (0..take.moments).map(|i| {
+        let frame = i as f32;
+        let strength = if take.name.starts_with("reach.") {
+            (frame - end + 14.) / 14.
+        } else if take.name == "put.e32" {
+            // The eyepiece seats on frame 20. Release the added
+            // load over the approach, returning to the scanned pad.
+            1. - frame/20.
+        } else if take.name.starts_with("put.") {
+            (end - frame) / 22.
+        } else { 1. }.clamp(0.,1.);
+        strength*strength*(3.-2.*strength)
+    }).collect();
+    if take.name.ends_with(".dob") {
+        // Let the palm arch under load. Set the four knuckles back
+        // together in hand space so the pads can reach with less curl.
+        let arch = Vec3::new(-0.00257, 0.00384, 0.00038);
+        for joint in [8, 11, 14, 17] {
+            assert!(!take.shifts.iter().any(|(i,_)| *i == joint));
+            take.shifts.push((joint, load.iter().map(|&w| arch*w).collect()));
+        }
+    }
     for &(joint, axis) in changes {
         let v = Vec3::from_array(axis);
-        let keys = (0..take.moments).map(|i| {
+        let keys = load.iter().enumerate().map(|(i,&w)| {
             let frame = i as f32;
-            let strength = if take.name.starts_with("reach.") {
-                (frame - end + 14.) / 14.
-            } else if take.name == "put.e32" {
-                // The eyepiece seats on frame 20. Release the added
-                // load over the approach, returning to the scanned pad.
-                1. - frame/20.
-            } else if take.name.starts_with("put.") {
-                (end - frame) / 22.
-            } else { 1. }.clamp(0.,1.);
-            let turn = Quat::around(v.direction_or(Vec3::X), v.length()*strength*strength*(3.-2.*strength));
+            let turn = Quat::around(v.direction_or(Vec3::X), v.length()*w);
             small_turn(take.turn(joint, frame/das_asset::PER_SECOND) * turn)
         }).collect();
         take.turns[joint] = keys;
@@ -308,7 +323,7 @@ fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
         let flex = if at[0] > 0. {
             (depth-0.032+0.08*(at[2]+0.070)+0.05*(at[0]-0.580))/0.016
         } else {
-            (depth-0.037)/0.017
+            (depth-0.032)/0.011
         };
         let flex = flex.clamp(0.,1.);
         let flex = flex*flex*(3.-2.*flex);
@@ -375,11 +390,40 @@ fn round_palm(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone]) {
             pos[i] = prev[i].blend(mean, blend[i]);
         }
     }
+    // When the tube rolls onto the left palm, even the next row of
+    // triangles folds back over the cuff. Limit the flare on the little
+    // finger side after smoothing so long edges stay under the return.
+    let axis = Vec3::new(-0.633, -0.680, -0.369).direction_or(Vec3::Y);
+    for (p, &amount) in pos.iter_mut().zip(&blend) {
+        if amount == 0. || p.x > 0. { continue; }
+        let d = *p - Vec3::new(-0.5553, 0.9881, -0.0764);
+        let depth = d.dot(axis);
+        let radial = d - axis * depth;
+        let radius = radial.length();
+        let side = ((p.z + 0.089)/0.022).clamp(0.,1.);
+        let limit = 0.0215 + (depth - 0.031).max(0.)*0.82;
+        if radius > limit {
+            *p -= radial * (side*(radius-limit)/radius);
+        }
+    }
     // A shallow seat in the heel where the brass case bears on the palm.
     for p in &mut pos {
         let r = p.distance(Vec3::new(-0.563,0.941,-0.093))/0.011;
         let w = (1.-r*r).max(0.);
         *p += Vec3::new(-0.00052,0.00056,0.00008)*(w*w);
+    }
+    // Compress the thumb pulp over a broad contact patch. The two
+    // chains have mirrored bind frames, including the distal pad.
+    for (p, amount) in pos.iter_mut().zip(&mut blend) {
+        let side = p.x.signum();
+        let centre = Vec3::new(side*0.56716, 0.91357, -0.15098);
+        let d = *p - centre;
+        let w = (1. - d.dot(d)/0.000144).max(0.);
+        if w > 0. {
+            let compression = if side > 0. { 0.00076 } else { 0.00052 };
+            *p += Vec3::new(-side*0.91, -0.19, 0.37) * (compression*w*w);
+            *amount = amount.max(0.5*w);
+        }
     }
     // Share the new surface normals across the split seams as well.
     let mut normals = vec![Vec3::ZERO; pos.len()];
@@ -417,7 +461,7 @@ fn even_lip(points: &mut [u8]) {
                 f32::from_le_bytes(p[4*k..4*k+4].try_into().unwrap())));
             if at.x*side < 0. { continue; }
             let d = at-wrist;
-            if d.dot(axis)>0.0275 { lip.push((das_math::atan2(d.dot(v),d.dot(u)),p)); }
+            if d.dot(axis)>0.0295 { lip.push((das_math::atan2(d.dot(v),d.dot(u)),p)); }
         }
         lip.sort_by(|a,b| a.0.total_cmp(&b.0));
         assert_eq!(lip.len(),96,"Reimport the full 96-stitch cuff");
@@ -425,7 +469,7 @@ fn even_lip(points: &mut [u8]) {
         let phase = lip.iter().enumerate().map(|(i,(a,_))| a-step*i as f32).sum::<f32>()/lip.len() as f32;
         for (i,(_,p)) in lip.into_iter().enumerate() {
             let (s,c) = das_math::sin_cos(phase+step*i as f32);
-            let at = wrist+axis*0.028+(u*c+v*s)*0.0254;
+            let at = wrist+axis*0.030+(u*c+v*s)*0.0262;
             for (dst,x) in p[..12].chunks_exact_mut(4).zip(at.to_array()) {
                 dst.copy_from_slice(&x.to_le_bytes());
             }
@@ -457,8 +501,8 @@ fn main() {
                         // broad folds, attenuate the scan's baked lighting.
                         if y >= 0.836 && (x < 0.25 || x > 0.75) {
                             let shade = ((r-175.)*0.10).clamp(-5., 7.);
-                            let flush = ((y-0.90)*36.).clamp(0., 2.);
-                            color[j] = [169.+shade, 151.+shade-flush, 136.+shade-flush,
+                            let flush = ((y-0.90)*18.).clamp(0., 1.);
+                            color[j] = [158.+shade, 157.+shade-flush, 150.+shade-flush,
                                         93.-shade*0.2].map(|v| v as u8);
                             slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
                         } else {
@@ -490,9 +534,9 @@ fn main() {
                         // Keep wrist and cuff rigid on ForeTwist1 through the
                         // return, then blend out before the thumb knuckle.
                         let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
-                        if hand && t > -0.046 && t < -0.006 {
-                            let blend = ((t+0.046)/0.016).clamp(0.,1.);
-                            let tuck = (r-0.0235).max(0.)*blend/r;
+                        if hand && t > -0.048 && t < -0.006 {
+                            let blend = ((t+0.048)/0.014).clamp(0.,1.);
+                            let tuck = (r-0.0215).max(0.)*blend/r;
                             for k in 0..3 {
                                 let point = at[k] - radial[k]*tuck;
                                 v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
@@ -510,14 +554,14 @@ fn main() {
                             let liner = rib && t < -0.014 && r < 0.020;
                             for k in 0..3 {
                                 // Blend down the scan's deep flutes, retaining the rolled lip.
-                                // The 96-section lip ends 28 mm past the wrist.
+                                // The 96-section lip ends 30 mm past the wrist.
                                 // Return the dark lining to 6 mm, inside the
                                 // start of the skin at 9 mm, on the same bone.
                                 let hem = ((0.010-t)/0.022).clamp(0.,1.);
-                                let depth = if liner { 0.010 } else { -0.010*hem };
+                                let depth = if liner { 0.010 } else { -0.0122*hem };
                                 let mut point = at[k] - radial[k]*taper + axis[k]*depth;
                                 if knit {
-                                    point += radial[k] * (0.032 + 0.043*t - r) * 0.76 / r;
+                                    point += radial[k] * (0.033 + 0.043*t + 0.0015*hem - r) * 0.76 / r;
                                     let i = 12+2*k;
                                     let old = i16::from_le_bytes([v[i],v[i+1]]) as f32;
                                     let soft = (old*0.29 + 23264.*radial[k]/r) as i16;
@@ -535,7 +579,7 @@ fn main() {
                             v[28] = 245;
                             v[31] = 64;
                         }
-                        [166,117,94] => v[24..27].copy_from_slice(&[199,168,155]),
+                        [166,117,94] => v[24..27].copy_from_slice(&[182,170,164]),
                         _ => {}
                     }
                 }

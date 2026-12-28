@@ -213,16 +213,30 @@ fn insects(scene: &mut Scene) {
         if !near {
             continue;
         }
-        scene.items.push(Item {
+        // A narrower abdomen runs into the rounded shoulders. Keep the
+        // thorax forward of the lantern, even at the peak of the pulse.
+        let radius = if moth { 0.0021 } else { 0.0028 };
+        let color = if moth { Vec3::new(0.67, 0.45, 0.25) } else { Vec3::new(0.26, 0.13, 0.065) };
+        let abdomen = Item {
             id: named("insect_body", i as u64),
             at,
             turn: flight,
-            size: if moth { Vec3::new(0.0048, 0.0048, 0.019) } else { Vec3::new(0.006, 0.006, 0.011) },
-            rounding: if moth { 0.00235 } else { 0.0029 },
-            color: if moth { Vec3::new(0.67, 0.45, 0.25) } else { Vec3::new(0.26, 0.13, 0.065) },
+            size: Vec3::new(2. * radius, 2. * radius, if moth { 0.019 } else { 0.011 }),
+            rounding: radius,
+            color,
             roughness: if moth { 0.94 } else { 0.39 },
             glow: 0.07,
             ..Item::default()
+        };
+        scene.items.push(abdomen);
+        let shoulder = if moth { 0.00255 } else { 0.0031 };
+        scene.items.push(Item {
+            id: named("insect_thorax", i as u64),
+            at: at + flight.forward() * if moth { 0.003 } else { 0.002 },
+            size: Vec3::new(2. * shoulder, 2. * shoulder, if moth { 0.009 } else { 0.0072 }),
+            rounding: shoulder,
+            color: color * 0.9,
+            ..abdomen
         });
         if !moth {
             scene.items.push(Item {
@@ -230,7 +244,7 @@ fn insects(scene: &mut Scene) {
                 at: tail,
                 turn: flight,
                 size: Vec3::new(0.0056, 0.0056, 0.007),
-                rounding: 0.00275,
+                rounding: 0.0028,
                 color: gold,
                 glow: 0.09 + 1.45 * pulse,
                 ..Item::default()
@@ -275,8 +289,8 @@ fn insects(scene: &mut Scene) {
             scene.items.push(Item {
                 id: named("firefly_case", wing),
                 at: at + flight.turn(Vec3::new(side * 0.00155, 0.00175, 0.0004)),
-                size: Vec3::new(0.0029, 0.0028, 0.010),
-                rounding: 0.00139,
+                size: Vec3::new(0.0029, 0.0029, 0.010),
+                rounding: 0.00145,
                 turn: flight,
                 roughness: 0.32,
                 color: Vec3::new(0.32, 0.17, 0.085),
@@ -597,6 +611,16 @@ mod tests {
         assert_ne!(glow(0.), glow(1.));
         let phase = 2. * 7.31;
         let peak = ((8.25 * TAU - phase) / 2.31 - phase) / 0.93;
+        // The light can pulse, but the forward body stays dark and
+        // clear of the lantern throughout the surrounding half second.
+        for frame in -17..17 {
+            let scene = draw(shrub, f64::from(peak) + f64::from(frame) / 60., false);
+            let part = |tag| scene.items.iter().find(|item| item.id == named(tag, 2)).unwrap();
+            let thorax = part("insect_thorax");
+            let tail = part("insect_lantern");
+            assert!(thorax.at.distance(tail.at) > (thorax.size.z + tail.size.z) * 0.5);
+            assert!(thorax.glow < 0.1 && thorax.color.length() < 0.4);
+        }
         let scene = draw(shrub, f64::from(peak), false);
         let lantern = scene.items.iter().find(|item| item.id == named("insect_lantern", 2)).unwrap();
         assert!(lantern.glow > 1.5 && lantern.glow < 1.6);

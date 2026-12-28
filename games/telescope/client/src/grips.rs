@@ -681,7 +681,7 @@ fn woven_returns_enclose_both_wrists_through_any_grip() {
             let angle = atan2(d.dot(tangent), d.dot(axis.cross(tangent)));
             match v[24] {
                 210 if depth > 0.0275 => {
-                    assert!(r > 0.0245);
+                    assert!(r > 0.026);
                     lip = lip.min(depth);
                     edge.push(angle);
                 }
@@ -689,7 +689,15 @@ fn woven_returns_enclose_both_wrists_through_any_grip() {
                     assert!(depth < 0.007 && r < 0.018);
                     lining.push(angle);
                 }
-                255 if i16::from_le_bytes([v[22], v[23]]) > 6848 && depth < 0.0283 => {
+                255 if i16::from_le_bytes([v[22], v[23]]) > 6848 => {
+                    // The tube rolls the ulnar side of the left hand back over
+                    // the welt. Its first flexible row must fit inside it too.
+                    if sign < 0. && p.z > -0.067 && depth < 0.040 {
+                        assert!(r < 0.029, "left heel flares through the tube grip at {p:?}");
+                    }
+                    if depth >= 0.0301 {
+                        continue;
+                    }
                     assert!(r < 0.024, "skin breaks the folded lip at {p:?}");
                     start = start.min(depth);
                 }
@@ -699,7 +707,7 @@ fn woven_returns_enclose_both_wrists_through_any_grip() {
             // procedural poses and the interpolated frames between takes.
             assert_eq!((v[32], v[36]), (twist, 255));
         }
-        assert!(lip - start >= 0.018);
+        assert!(lip - start >= 0.020);
         for mut ring in [edge, lining] {
             ring.sort_by(f32::total_cmp);
             assert!(ring.len() >= 96);
