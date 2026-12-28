@@ -1,7 +1,9 @@
 //! The garden is static in yard space. Only the streamed mesh levels change.
 use das_client::Models;
 use das_math::{Quat, Random, Vec3, sin, sin_cos};
-use das_render::{Copied, Copies, Item, Pack, Puff, PuffKind, Scene, named};
+use das_render::{
+    Body, Copied, Copies, Item, Mesh, MeshId, MeshPoint, Pack, Packed, Puff, PuffKind, Scene, named,
+};
 use std::{f32::consts::TAU, sync::Arc};
 use telescope_shared::{BEARING, yard::PORCH};
 
@@ -13,6 +15,7 @@ pub struct Foliage {
     pack: Pack,
     version: usize,
     garden: Option<Copies>,
+    wings_loaded: bool,
 }
 
 impl Foliage {
@@ -21,6 +24,7 @@ impl Foliage {
         self.pack.ask_all();
         self.version = 0;
         self.garden = None;
+        self.wings_loaded = false;
     }
 
     pub fn draw(&mut self, scene: &mut Scene) {
@@ -54,10 +58,97 @@ impl Foliage {
             if scene.wind == Vec3::ZERO {
                 scene.wind = Vec3::new(0.85, 0., 0.38);
             }
+            if !self.wings_loaded {
+                for (j, side) in [-1., 1.].into_iter().enumerate() {
+                    scene.meshes.push((moth_mesh(j), Some(Packed::from(&moth_wing(side)).into())));
+                }
+                self.wings_loaded = true;
+            }
             insects(scene);
             scene.copies.push(Copies { at: -scene.eye.at.narrow(), ..garden.clone() });
         }
     }
+}
+
+// The garden pack has eight wind-weighted plant kinds. These wings are
+// rigid bodies hinged along local -Z, with colour baked into both faces.
+fn moth_wing(side: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    const STEPS: u32 = 32;
+    const ROW: u32 = 13;
+    for hind in [true, false] {
+        for face in [-1., 1.] {
+            for i in 0..=STEPS {
+                let t = i as f32 / STEPS as f32;
+                let u = sin(t * TAU * 0.25);
+                let arch = sin(t * TAU * 0.5);
+                let (span, lead, trail, lift) = if hind {
+                    // A soft fan, tucked beneath the forewing. Four shallow
+                    // scallops along the trailing edge die out at the tips.
+                    (
+                        18.,
+                        0.6 + 5.8 * u - 3.6 * arch,
+                        4.8 + 2. * u + arch * (9.8 + 0.62 * sin(4. * TAU * t)),
+                        -0.65,
+                    )
+                } else {
+                    (25., -6.5 - 3. * arch + 1.5 * u, 2.2 + 4.6 * arch - 6.9 * u, 0.45)
+                };
+                for j in 0..ROW {
+                    let v = j as f32 / (ROW - 1) as f32;
+                    let sweep = (1. - v) * lead + v * trail;
+                    let x = u * span + 0.7;
+                    let y = lift + arch * (0.78 - 1.25 * v * v) + face * 0.065;
+                    let band = sin(21. * u + 2. * sin(v * 4.) + 0.5 * sin(v * 15.));
+                    let fleck = sin(47. * u + 17. * v) * sin(11. * u - 38. * v);
+                    let edge = if j == ROW - 1 || i == STEPS { 0.17 } else { 0. };
+                    let tone = (0.78 + 0.13 * band + 0.14 * fleck - edge).clamp(0., 1.);
+                    let umber = Vec3::new(0.42, 0.23, 0.09);
+                    let cream = Vec3::new(1., 0.91, 0.72);
+                    mesh.points.push(MeshPoint {
+                        at: Vec3::new(side * x, y, sweep) * 0.001,
+                        facing: Vec3::new(0., 1., arch * (0.22 * v - 0.04)).direction_or(Vec3::Y) * face,
+                        color: umber.blend(cream, tone * if hind { 0.80 } else { 1. }),
+                        roughness: 0.89,
+                        glow: 0.21,
+                        ..MeshPoint::default()
+                    });
+                    if i != 0 && j != 0 {
+                        let k = mesh.points.len() as u32 - 1;
+                        let (a, b) = if side * face > 0. { (k - ROW, k - 1) } else { (k - 1, k - ROW) };
+                        mesh.order.extend([k - ROW - 1, a, k, k - ROW - 1, k, b]);
+                    }
+                }
+            }
+        }
+    }
+    // Short tufts swept back from each shoulder soften the thorax outline.
+    for i in 0..128 {
+        let z = i as f32 * 0.076 - 6.;
+        let (s, c) = sin_cos(i as f32 * 2.4);
+        let normal = Vec3::new(side * c.abs(), s, 0.);
+        let base = normal * 2.1 + Vec3::Z * z;
+        let tangent = normal.cross(Vec3::Z) * 0.125;
+        let tip = base + normal * (0.74 + 0.19 * c) + Vec3::Z * 1.25;
+        let start = mesh.points.len() as u32;
+        for point in [base - tangent, base + tangent, tip] {
+            mesh.points.push(MeshPoint {
+                at: point * 0.001,
+                facing: normal,
+                color: Vec3::new(0.79, 0.61, 0.38) * (0.9 + 0.1 * s),
+                roughness: 1.,
+                glow: 0.13,
+                ..MeshPoint::default()
+            });
+        }
+        mesh.order.extend([start, start + 2, start + 1]);
+    }
+    mesh
+}
+
+fn moth_mesh(side: usize) -> MeshId {
+    // The dresser, LEDs and drawtube occupy made meshes 0..=2.
+    MeshId::made(3 + side as u32)
 }
 
 // Small, local flights over the shrub line. The two porch moths orbit
@@ -101,16 +192,19 @@ fn insects(scene: &mut Scene) {
         let flight = Quat::facing(Vec3::new(c, 0.18 * sin(t * 3.), -s), Vec3::Y);
         let near = at.length() < 4.;
         let tail = at - flight.forward() * 0.008;
-        let gold = Vec3::new(0.84, 1., 0.23);
+        let gold = Vec3::new(0.87, 1., 0.22);
         if !moth || !near {
-            for (size, alpha) in [(0.009, 0.9), (0.055, 0.16)] {
+            // At inspection distance the mesh supplies the entire bright
+            // centre. Give the two soft shoulders very little energy.
+            let halo = if near { [(0.013, 0.12), (0.035, 0.045)] } else { [(0.009, 0.82), (0.05, 0.11)] };
+            for (size, alpha) in halo {
                 scene.puffs.push(Puff {
                     kind: PuffKind::Point,
                     at: if moth { at } else { tail },
                     size,
                     color: if moth { Vec3::new(1., 0.78, 0.49) } else { gold },
                     alpha: alpha * pulse,
-                    glow: 1.3,
+                    glow: if near { 0.64 } else { 1.3 },
                     soft: 0.002,
                     ..Puff::default()
                 });
@@ -123,10 +217,11 @@ fn insects(scene: &mut Scene) {
             id: named("insect_body", i as u64),
             at,
             turn: flight,
-            size: Vec3::new(0.006, 0.006, if moth { 0.022 } else { 0.015 }),
-            rounding: 0.0028,
-            color: Vec3::new(0.59, 0.31, 0.08),
-            glow: 0.09,
+            size: if moth { Vec3::new(0.0048, 0.0048, 0.019) } else { Vec3::new(0.006, 0.006, 0.011) },
+            rounding: if moth { 0.00235 } else { 0.0029 },
+            color: if moth { Vec3::new(0.67, 0.45, 0.25) } else { Vec3::new(0.26, 0.13, 0.065) },
+            roughness: if moth { 0.94 } else { 0.39 },
+            glow: 0.07,
             ..Item::default()
         });
         if !moth {
@@ -134,39 +229,67 @@ fn insects(scene: &mut Scene) {
                 id: named("insect_lantern", i as u64),
                 at: tail,
                 turn: flight,
-                size: Vec3::new(0.006, 0.006, 0.008),
-                rounding: 0.0029,
+                size: Vec3::new(0.0056, 0.0056, 0.007),
+                rounding: 0.00275,
                 color: gold,
-                glow: 0.1 + 2.6 * pulse,
+                glow: 0.09 + 1.45 * pulse,
                 ..Item::default()
             });
         }
-        let span = if moth { 0.025 } else { 0.013 };
+        let beat = phase + time * 48. + 0.52 * sin(t * 1.9);
         for (j, side) in [-1., 1.].into_iter().enumerate() {
-            let bank = side * (0.31 + 0.86 * sin(phase + time * 48.));
-            let turn = flight * Quat::around(Vec3::Z, bank) * Quat::around(Vec3::Y, side * 0.26);
+            let bank = side * (0.31 + 0.86 * sin(beat)) + 0.11 * s;
+            let turn = flight * Quat::around(Vec3::Z, bank);
             let wing = (2 * i + j) as u64;
             if moth {
-                let hind = turn * Quat::around(Vec3::Y, -side * 0.88);
+                scene.bodies.push(Body {
+                    id: named("moth_wing", wing),
+                    mesh: moth_mesh(j),
+                    at,
+                    turn,
+                    casts: false,
+                    ..Body::default()
+                });
+                // The pale leading vein and a pair of fine feelers.
                 scene.items.push(Item {
-                    id: named("moth_hindwing", wing),
-                    at: at - flight.forward() * 0.004 + hind.right() * (side * 0.009),
-                    size: Vec3::new(0.017, 0.0022, 0.013),
-                    rounding: 0.001,
-                    turn: hind,
-                    color: Vec3::new(0.73, 0.53, 0.34),
-                    glow: 0.19,
+                    id: named("insect_wing", wing),
+                    at: at + turn.turn(Vec3::new(side * 0.005, 0.0006, -0.0062)),
+                    size: Vec3::new(0.009, 0.00058, 0.00058),
+                    rounding: 0.00028,
+                    turn: turn * Quat::around(Vec3::Y, side * 0.13),
+                    color: Vec3::new(0.91, 0.75, 0.46),
+                    glow: 0.13,
                     ..Item::default()
                 });
+                scene.items.push(Item {
+                    id: named("moth_feeler", wing),
+                    at: at + flight.turn(Vec3::new(side * 0.0024, 0.001, -0.011)),
+                    turn: flight * Quat::around(Vec3::Y, -side * 0.52),
+                    size: Vec3::new(0.00038, 0.00038, 0.008),
+                    rounding: 0.00018,
+                    color: Vec3::new(0.49, 0.32, 0.16),
+                    ..Item::default()
+                });
+                continue;
             }
             scene.items.push(Item {
+                id: named("firefly_case", wing),
+                at: at + flight.turn(Vec3::new(side * 0.00155, 0.00175, 0.0004)),
+                size: Vec3::new(0.0029, 0.0028, 0.010),
+                rounding: 0.00139,
+                turn: flight,
+                roughness: 0.32,
+                color: Vec3::new(0.32, 0.17, 0.085),
+                ..Item::default()
+            });
+            scene.items.push(Item {
                 id: named("insect_wing", wing),
-                at: at + turn.right() * (side * span * 0.49),
-                size: Vec3::new(span, 0.002, span * if moth { 0.66 } else { 0.42 }),
-                rounding: 0.00095,
+                at: at + turn.right() * (side * 0.006),
+                size: Vec3::new(0.012, 0.0008, 0.004),
+                rounding: 0.00039,
                 turn,
-                color: if moth { Vec3::new(1., 0.89, 0.68) } else { Vec3::new(0.73, 0.56, 0.28) },
-                glow: if moth { 0.32 } else { 0.10 + 0.15 * pulse },
+                color: Vec3::new(0.67, 0.52, 0.31),
+                clear: 0.54,
                 ..Item::default()
             });
         }
@@ -456,6 +579,13 @@ mod tests {
         let flap = |t| draw(step, t, true).items.into_iter().find(|item| item.id == wing).unwrap().turn;
         assert_eq!(flap(0.25), flap(0.25));
         assert_ne!(flap(0.), flap(0.025));
+        assert!(draw(step, 0., false).bodies.is_empty());
+        let wings = |t| draw(step, t, true).bodies;
+        for j in 0..2 {
+            let pose = |t| wings(t).into_iter().find(|b| b.mesh == moth_mesh(j)).unwrap().turn;
+            assert_eq!(pose(0.25), pose(0.25));
+            assert_ne!(pose(0.), pose(0.025));
+        }
         let shrub = Vec3::new(-4.1, 1.54, -4.);
         let glow = |t| {
             let scene = draw(shrub, t, false);
@@ -465,5 +595,17 @@ mod tests {
             lantern.glow
         };
         assert_ne!(glow(0.), glow(1.));
+        let phase = 2. * 7.31;
+        let peak = ((8.25 * TAU - phase) / 2.31 - phase) / 0.93;
+        let scene = draw(shrub, f64::from(peak), false);
+        let lantern = scene.items.iter().find(|item| item.id == named("insect_lantern", 2)).unwrap();
+        assert!(lantern.glow > 1.5 && lantern.glow < 1.6);
+        for side in [4, 5] {
+            let case = scene.items.iter().find(|item| item.id == named("firefly_case", side)).unwrap();
+            assert!(case.glow == 0. && case.color.length() < 0.5);
+        }
+        let halo: Vec<_> = scene.puffs.iter().filter(|p| p.at == lantern.at).collect();
+        assert_eq!(halo.len(), 2);
+        assert!(halo[0].alpha < 0.13 && halo[1].alpha < halo[0].alpha && halo[1].size > halo[0].size);
     }
 }

@@ -33,6 +33,41 @@ class Skeleton:
     axes: dict
 
 
+def portrait(picture):
+    # Mirror rays sample mip 2 at best. Give the limbal ring and key light
+    # enough width to survive a four-to-one reduction and BC compression.
+    sharp = picture.filter(ImageFilter.UnsharpMask(3.2, 140, 5))
+    pixels = np.array(sharp, dtype=float)
+    y, x = np.mgrid[:1024, :1024]
+    cheeks = np.exp(-((abs(x-512)-89)/51)**2-((y-342)/46)**2)
+    pixels[:, :, :3] += cheeks[:, :, None] * [12, 4, 1]
+    socket = np.exp(-((abs(x-512)-67)/52)**4-((y-265)/26)**2)
+    soft = np.asarray(picture.filter(ImageFilter.GaussianBlur(1.1)), dtype=float)
+    pixels += .65 * socket[:, :, None] * (soft-pixels)
+    pixels[:, :, :3] += socket[:, :, None] * [9, 6, 4]
+
+    # Warm brown fibres, shaded by the upper lid. Replace both reflections
+    # baked into the scan with a single window and a smaller bounce below.
+    patch = pixels[930:980, 245:295, :3]
+    dy, dx = np.mgrid[-25:25, -25:25]
+    r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
+    fibre = 6*np.sin(19*a+.24*r) + 9*np.sin(31*a-.21*r) + 4*np.cos(47*a)
+    amber = np.exp(-((r-10)/4)**2)
+    value = (57 + fibre + 22*amber + 1.55*dy)
+    iris = value[:, :, None] * [1.17, .80, .53]
+    for edge, tint in [(r-6.8, [16, 12, 11]), (14.4-r, [36, 26, 22])]:
+        iris += np.clip(.5-edge, 0, 1)[:, :, None] * (tint-iris)
+    patch += np.clip(18-r, 0, 1)[:, :, None] * (iris-patch)
+    for cx, cy, width, tint in [(-5, -6, 3.5, [255, 251, 231]), (6, 4, 1.6, [167, 164, 142])]:
+        spot = np.exp(-((dx-cx)**2+(dy-cy)**2)/width**2)
+        patch += np.minimum(1., 1.5*spot[:, :, None]) * (tint-patch)
+    result = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
+    # Spend the empty corner below the hair on twice the eye texel density.
+    island = result.crop((206, 891, 334, 1019)).resize((256, 256), Image.Resampling.LANCZOS)
+    result.paste(island, (752, 752))
+    return result
+
+
 def convert(source, folder):
     glb = (source / 'body.glb').read_bytes()
     length, = struct.unpack_from('<I', glb, 12)
@@ -58,17 +93,7 @@ def convert(source, folder):
         image['mimeType'] = 'image/png'
         picture = Image.open(BytesIO(data[start:start+view['byteLength']]))
         if i == 2:
-            # Work on the face before the BC bake. Keep the beard shadows,
-            # bringing definition back to lashes, brows and the iris island.
-            picture = picture.filter(ImageFilter.UnsharpMask(radius=2.3, percent=116, threshold=4))
-            pixels = np.array(picture, dtype=float)
-            y, x = np.mgrid[:1024, :1024]
-            cheek = np.exp(-((abs(x-512)-89)/51)**2-((y-342)/46)**2)
-            pixels[:, :, :3] += cheek[:, :, None] * [11, 3, 1]
-            # One small highlight on the shared iris, above the pupil.
-            catch = np.exp(-((x-264)**2+(y-948)**2)/9)
-            pixels[:, :, :3] += catch[:, :, None] * [158, 147, 124]
-            picture = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
+            picture = portrait(picture)
         if i == 3:
             strands = picture.convert('RGB').filter(ImageFilter.UnsharpMask(1.4, 95, 3))
             strands.putalpha(picture.getchannel('A'))
@@ -172,6 +197,12 @@ def animate(source, folder, scene, rig, soles):
         turns = {n: Rotation.from_quat(frames[:, 3+4*i:7+4*i]) for i, n in enumerate(moves['bones'])}
         turns['Head'] = Rotation.identity(count)  # look straight along the player's yaw
         if name == 'idle':
+            # Small, periodic changes in attention. Start at identity so
+            # rebinding the idle pose leaves the eye and hair anchors intact.
+            phase = np.arange(count) * (2*np.pi/count)
+            look = np.column_stack((.38*np.sin(2*phase), .95*np.sin(phase)-.28*np.sin(3*phase),
+                                    .64*np.sin(phase)))
+            turns['Head'] = Rotation.from_euler('xyz', look, degrees=True)
             # The take swivels the neck under the fixed gaze. A mirror skins
             # a whole triangle on one joint, so that counter-rotation opens
             # cracks below the beard. Let the collar and neck sway together
@@ -278,7 +309,22 @@ def relax(scene, array, rig, joints, idle):
                 u, v = array(attr['TEXCOORD_0']).T
                 corner = np.exp(-((abs(u-.5)-.049)/.025)**2-((v-.404)/.026)**2)
                 brow = np.exp(-((u-.56)/.045)**2-((v-.246)/.018)**2)
-                points[:, 1] += .0034*corner + .0019*brow
+                lid = np.exp(-((abs(u-.5)-.065)/.025)**2-((v-.274)/.009)**2)
+                points[:, 1] += .0034*corner + .0019*brow - .0008*lid
+                # Both eyeballs share a mirrored island. Orient their window
+                # reflections alike, then turn the corneas slightly inward
+                # toward the viewer and a fraction to the observer's left.
+                eye = (v > .86) & (u > .20) & (u < .33) & (points[:, 1] > 1.66)
+                flip = eye & (points[:, 0] > 0)
+                u[flip] = 540/1024 - u[flip]
+                u[eye] = (u[eye] - 206/1024)*2 + 752/1024
+                v[eye] = (v[eye] - 891/1024)*2 + 752/1024
+                for side in (-1, 1):
+                    mask = eye & (points[:, 0]*side > 0)
+                    pivot = np.array([side*.0339, 1.686, .096])
+                    gaze = Rotation.from_euler('xy', [-1.2, 1.8-side*1.4], degrees=True)
+                    points[mask] = pivot + gaze.apply(points[mask]-pivot)
+                    normals[mask] = gaze.apply(normals[mask])
             # The original hair rises 16.1 cm above the pupils. Keep it
             # under 1.70 m even at the top of the running stride. Blend
             # into a 25% reduction above the brows on scalp and hair alike.

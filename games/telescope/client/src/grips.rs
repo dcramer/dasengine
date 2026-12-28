@@ -641,3 +641,70 @@ pub const CLIPS: [Clip; 12] = [
         ],
     },
 ];
+
+// End of generated keys.
+
+#[test]
+fn woven_returns_enclose_both_wrists_through_any_grip() {
+    use das_asset::{Arriving, POINT_BYTES, Part};
+    use das_math::{Vec3, atan2};
+    use std::{f32::consts::TAU, io::Read};
+
+    let mut raw = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..]).read_to_end(&mut raw).unwrap();
+    let parts = Arriving::default().more(&raw).unwrap();
+    let mesh = parts
+        .iter()
+        .find_map(|p| match p {
+            Part::Level { mesh, level: 0, .. } => Some(mesh),
+            _ => None,
+        })
+        .unwrap();
+    for (sign, twist) in [(-1., 3), (1., 24)] {
+        let wrist = Vec3::new(sign * 0.5553, 0.9881, -0.0764);
+        let axis = Vec3::new(sign * 0.633, -0.680, -0.369).direction_or(Vec3::Y);
+        let tangent = axis.cross(Vec3::Z).direction_or(Vec3::X);
+        let mut start = f32::INFINITY;
+        let mut lip = f32::INFINITY;
+        let mut edge = Vec::new();
+        let mut lining = Vec::new();
+        for v in mesh.points.as_chunks::<POINT_BYTES>().0 {
+            let p = Vec3::from_array(std::array::from_fn(|i| {
+                f32::from_le_bytes(v[4 * i..4 * i + 4].try_into().unwrap())
+            }));
+            if p.x * sign < 0. || v[31] != 64 {
+                continue;
+            }
+            let d = p - wrist;
+            let depth = d.dot(axis);
+            let r = (d - axis * depth).length();
+            let angle = atan2(d.dot(tangent), d.dot(axis.cross(tangent)));
+            match v[24] {
+                210 if depth > 0.0275 => {
+                    assert!(r > 0.0245);
+                    lip = lip.min(depth);
+                    edge.push(angle);
+                }
+                92 => {
+                    assert!(depth < 0.007 && r < 0.018);
+                    lining.push(angle);
+                }
+                255 if i16::from_le_bytes([v[22], v[23]]) > 6848 && depth < 0.0283 => {
+                    assert!(r < 0.024, "skin breaks the folded lip at {p:?}");
+                    start = start.min(depth);
+                }
+                _ => continue,
+            }
+            // One rigid transform for every covered point, including
+            // procedural poses and the interpolated frames between takes.
+            assert_eq!((v[32], v[36]), (twist, 255));
+        }
+        assert!(lip - start >= 0.018);
+        for mut ring in [edge, lining] {
+            ring.sort_by(f32::total_cmp);
+            assert!(ring.len() >= 96);
+            ring.push(ring[0] + TAU);
+            assert!(ring.array_windows().all(|[a, b]| b - a < 0.08), "gap around wrist {twist}");
+        }
+    }
+}

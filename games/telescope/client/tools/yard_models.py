@@ -2271,31 +2271,85 @@ def door_bins():
     return d.mesh()
 
 
+def bulb_shell(origin, yaw):
+    # Meridian in mm, from the sealed tip to the socket. Use the tangent
+    # of the profile for a single normal shared by every incident triangle.
+    profile = [(-150, 0), (-149.6, 6), (-148.2, 12), (-145.8, 18), (-142.3, 23.5),
+               (-138, 28.4), (-133, 32.6), (-128, 35.6), (-123, 37.6), (-118, 38.7),
+               (-113, 39), (-108, 38.6), (-103, 37.4), (-98, 35.3), (-93, 32.1),
+               (-88, 28.2), (-83, 24), (-78, 20.4), (-74, 18.5), (-70, 18)]
+    # Split the curved belly with cubic midpoints. Keep the extremal
+    # rings exactly on the low and wide marks of the existing fixture.
+    knots = profile
+    profile = []
+    for i, (a, b) in enumerate(pairwise(knots)):
+        profile.append(a)
+        if 1 <= i <= 12:
+            profile.append(tuple((9*(x+y)-before-after)/16
+                                 for before, x, y, after in zip(knots[i-1], a, b, knots[i+2])))
+    profile.append(knots[-1])
+    sides = 64
+    # The collider is the original decagonal bulb's local bounding box.
+    width = cos(pi/10)
+    rows = []
+    for j, (h, radius) in enumerate(profile):
+        lo, hi = profile[max(j-1, 0)], profile[min(j+1, len(profile)-1)]
+        dh, dr = hi[0]-lo[0] if j else 0, hi[1]-lo[1]
+        ring = []
+        for i in range(sides):
+            c, s = cos(tau*i/sides), sin(tau*i/sides)
+            x, y, z = add(origin, rotate((c*radius*.001, h*.001, s*radius*width*.001), Y, yaw))
+            nx, ny, nz = rotate((c*dh, -dr, s*dh/width), Y, yaw)
+            scale = 32767/hypot(nx, ny, nz)
+            ring.append(CORNER.pack(-x, y, -z, round(-nx*scale), round(ny*scale), round(-nz*scale),
+                                    0, 0, 0, 255, 201, 128, 255, 39, 0, 10, 0))
+        rows.append(ring)
+    shell = bytearray()
+    for j, (a, b) in enumerate(pairwise(rows)):
+        for i in range(sides):
+            shell.extend(a[i-1]+b[i-1]+b[i])
+            if j:
+                shell.extend(a[i-1]+b[i]+a[i])
+    return shell
+
+
+def edison(detail):
+    # The brass ferrule is opaque, so it travels with the switchable
+    # filament batch. Only the hot wire has non-zero emission.
+    brass = detail.emit((206, 150, 78, 255, 79, 203, 0, 0))
+    turned(brass, "cream", ZERO, [(-.076, .018), (-.075, .022), (-.074, .023),
+                                  (-.067, .023), (-.066, .022)], 36)
+    for side in SIGNS:
+        detail.spin((142, 93, 50), (side*.006, -.096, 0), [(0, .001), (.021, .001)], sides=8)
+    # Sweep a fine U of tungsten from lead to lead, with a soft toe.
+    wire = detail.emit((255, 190, 85, 255, 93, 0, 212, 0))
+    path = [(-6, -95), (-8, -105)]
+    path.extend((-10*cos(i*pi/16), -121-10*sin(i*pi/16)) for i in range(17))
+    path.extend([(8, -105), (6, -95)])
+    rings = []
+    for j, (x, y) in enumerate(path):
+        a, b = path[max(0, j-1)], path[min(len(path)-1, j+1)]
+        angle = atan2(b[Y]-a[Y], b[X]-a[X])
+        rings.append([((x-.93*sin(angle)*cos(t))*.001, (y+.93*cos(angle)*cos(t))*.001,
+                       .00093*sin(t)) for t in (tau*i/8 for i in range(8))])
+    for a, b in pairwise(rings):
+        for i in range(8):
+            wire("cream", [a[i-1], a[i], b[i], b[i-1]], [(0, 0)]*4)
+
+
 def light_glass():
-    # Smooth pear profile. Preserve the original ten-sided socket assembly's
-    # exact projected width across the cable and the low point at -150 mm.
-    glass, filaments = Details(), Details()
+    glass, filaments = bytearray(), Details()
     anchors = [(-12.522, 3.26, -.944), (-5.935, 3.23, -6.465), (4.335, 3.23, -6.465), (5.13, 3.12, 1.72)]
-    profile = [(-150, 4), (-149, 10), (-146, 17), (-141, 24), (-135, 30), (-128, 35),
-               (-120, 38), (-113, 39), (-106, 38.4), (-99, 36), (-92, 32), (-85, 26),
-               (-79, 21), (-74, 18), (-70, 17)]
     for (a, b), count in zip(pairwise(anchors), (14, 17, 14)):
         for i in range(count):
             t = (i+.5)/count
             sag = .385*(cosh(.9)-cosh(1.8*t-.9)*cosh(.9/count))/(cosh(.9)-1)
             x, y, z = [u+(v-u)*t for u, v in zip(a, b)]
-            glass.origin = filaments.origin = (x, y-sag, z)
-            glass.yaw = filaments.yaw = atan2(a[Z]-b[Z], b[X]-a[X])
-            shell = glass.emit((255, 201, 128, 255, 39, 0, 10, 0))
-            def compressed(mat, pts, uv):
-                shell(mat, [(x, y, z*cos(pi/10)) for x, y, z in pts], uv)
-            turned(compressed, "cream", ZERO, [(h*.001, r*.001) for h, r in profile], 24)
-            for side in SIGNS:
-                filaments.box((159, 106, 59), (side*.006, -.086, 0), (.002, .028, .002), .0005)
-                filaments.box((255, 184, 75), (side*.009, -.114, 0), (.003, .034, .003),
-                              .001, Z, .19*side, glow=210)
-            filaments.box((255, 165, 61), (0, -.131, 0), (.026, .002, .002), .0006, glow=190)
-    return glass.mesh(), filaments.mesh()
+            filaments.origin = (x, y-sag, z)
+            filaments.yaw = atan2(a[Z]-b[Z], b[X]-a[X])
+            glass.extend(bulb_shell(filaments.origin, filaments.yaw))
+            edison(filaments)
+    return glass, filaments.mesh()
 
 
 if __name__ == "__main__":

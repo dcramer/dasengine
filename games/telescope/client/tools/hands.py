@@ -5,7 +5,7 @@ Open a scratch copy of tools/hands/Arms.blend from telescope-simulator
 In the console, run runpy.run_path('/path/to/hands.py')['author']('/tmp/export')
 after importing runpy. Then run taskset -c 0-3 python3 hands.py /tmp/export from the shell.
 To reuse the original imported atlas and clips before this pass:
-  taskset -c 0-3 python3 -B hands.py --finish /tmp/original/arms.pack
+  taskset -c 0-3 python3 -B hands.py --finish /tmp/original/arms.pack  # from b8a4f4fe
 """
 import json
 from pathlib import Path
@@ -222,27 +222,74 @@ def write_keys(out, actions):
 # Refinish in bind space so every take, including walk and reach, uses
 # the same wrist seams. Use the engine's BC codecs and retain all mip sizes.
 FINISH = r"""
-use das_asset::{Arriving, Part, POINT_BYTES, blocks::*};
+use das_asset::{Arriving, Part, POINT_BYTES, Take, small_turn, blocks::*};
+use das_math::{Quat, Vec3};
 use std::io::{Read, Write};
+
+// The compass uses the left cradle of carry.dob. Both tripod hands
+// start from the right e32 curl. Apply local rotation vectors (radians)
+// before the prop-specific world turns, preserving the contact anchors.
+fn ease_digits(take: &mut Take) {
+    let changes: &[(usize, [f32; 3])] = if take.name.ends_with(".dob") {
+        &[
+            (8, [-0.0178,-0.0196,0.0135]), (9, [-0.0352,0.0275,0.0095]), (10, [0.0024,0.0464,-0.0046]),
+            (11, [-0.0131,-0.0183,-0.0052]), (12, [-0.037,0.0162,0.0118]), (13, [-0.0052,0.0448,-0.0045]),
+            (14, [0.0016,0.009,-0.0142]), (15, [0.0203,0.0045,0.0169]), (16, [0.0093,0.0229,-0.0277]),
+            (17, [0.0011,-0.008,0.0047]), (18, [-0.0055,-0.002,0.0135]), (19, [-0.0059,0.0153,-0.0121]),
+        ]
+    } else if take.name.ends_with(".e32") {
+        // Lower the thumb from its root and let the pad flatten back at the tip.
+        &[(26, [-0.041,0.,-0.006]), (27, [-0.037,0.,0.008]), (28, [0.056,0.008,0.])]
+    } else { return };
+    let end = (take.moments-1) as f32;
+    for &(joint, axis) in changes {
+        let v = Vec3::from_array(axis);
+        let keys = (0..take.moments).map(|i| {
+            let frame = i as f32;
+            let strength = if take.name.starts_with("reach.") {
+                (frame - end + 14.) / 14.
+            } else if take.name == "put.e32" {
+                // The eyepiece seats on frame 20. Release the added
+                // load over the approach, returning to the scanned pad.
+                1. - frame/20.
+            } else if take.name.starts_with("put.") {
+                (end - frame) / 22.
+            } else { 1. }.clamp(0.,1.);
+            let turn = Quat::around(v.direction_or(Vec3::X), v.length()*strength*strength*(3.-2.*strength));
+            small_turn(take.turn(joint, frame/das_asset::PER_SECOND) * turn)
+        }).collect();
+        take.turns[joint] = keys;
+    }
+}
 
 // Average the abrupt half-weight jumps at the base of the thumb
 // in bind space. Include split UV vertices so the seam stays closed.
-fn soften_wrists(points: &mut [u8]) {
+fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
     let rest = |v: &[u8; POINT_BYTES]| -> [f32;3] {
         std::array::from_fn(|i| f32::from_le_bytes(v[4*i..4*i+4].try_into().unwrap()))
     };
-    let skin = |v: &[u8; POINT_BYTES]| v[31] == 64 && (3..=7).contains(&(v[32]%21));
+    let skin = |v: &[u8; POINT_BYTES]| v[24] == 255 && v[31] == 64 && i16::from_le_bytes([v[22],v[23]]) > 6848;
     let samples: Vec<_> = points.as_chunks::<POINT_BYTES>().0.iter()
         .filter(|v| skin(v)).map(|v| (rest(v), *v)).collect();
     for v in points.as_chunks_mut::<POINT_BYTES>().0 {
         if !skin(v) { continue; }
         let at = rest(v);
         let depth = (at[0].abs()-0.5553)*0.633 + (0.9881-at[1])*0.680 - (at[2]+0.0764)*0.369;
-        let blend = ((0.062-depth)/0.016).clamp(0.,1.);
+        // Spread the hinge over the dorsal pad rather than one row of
+        // vertices. Restrict the kernel to one digit to keep webs apart.
+        let digit = (v[32]%21) as usize;
+        let middle = (8..20).contains(&digit);
+        let mut blend = ((0.062-depth)/0.016).clamp(0.,1.);
+        if middle {
+            let pivot = v[32] as usize + 1 - (digit-8)%3;
+            let distance = bones[pivot].at.distance(Vec3::from_array(at));
+            blend = ((0.017-distance)/0.009).clamp(0.,1.) * 0.78;
+        }
         if depth < 0.004 || blend == 0. { continue; }
         let mut sums = [0f32;42];
-        let radius = 0.018;
+        let radius = if middle { 0.012 } else { 0.018 };
         for (p, other) in &samples {
+            if middle && (other[32] < 8 || (other[32]-8)/3 != (v[32]-8)/3) { continue; }
             let distance = (0..3).map(|i| (at[i]-p[i])*(at[i]-p[i])).sum::<f32>();
             let share = 1.-distance/(radius*radius);
             if share <= 0. { continue; }
@@ -256,7 +303,15 @@ fn soften_wrists(points: &mut [u8]) {
         }
         // Fade finger influence in over the heel of the palm, beyond
         // the folded lip. A hard weight cut pinches the thumb on flexion.
-        let flex = ((depth-0.024)/0.021).clamp(0.,1.);
+        // Follow the diagonal wrist crease as the flashlight turns
+        // across the right sleeve. The left rolls underneath the tube.
+        let flex = if at[0] > 0. {
+            (depth-0.032+0.08*(at[2]+0.070)+0.05*(at[0]-0.580))/0.016
+        } else {
+            (depth-0.037)/0.017
+        };
+        let flex = flex.clamp(0.,1.);
+        let flex = flex*flex*(3.-2.*flex);
         let twist = if at[0] < 0. {3} else {24};
         let total: f32 = sums.iter().sum();
         for w in &mut sums { *w *= flex; }
@@ -276,10 +331,115 @@ fn soften_wrists(points: &mut [u8]) {
     }
 }
 
+// Relax the scan's long triangles where the palm fans out from the cuff
+// and over the outside knuckles. Weld split UVs for the neighbourhood
+// only, keeping the actual triangles and all nail edges unchanged.
+fn round_palm(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone]) {
+    let points = mesh.points.as_chunks_mut::<POINT_BYTES>().0;
+    let mut ids = std::collections::BTreeMap::new();
+    let mut pos = Vec::new();
+    let mut neighbours = Vec::new();
+    let mut blend = Vec::new();
+    let index: Vec<_> = points.iter().map(|v| {
+        let key: [u8;12] = v[..12].try_into().unwrap();
+        *ids.entry(key).or_insert_with(|| {
+            let p = Vec3::from_array(std::array::from_fn(|k|
+                f32::from_le_bytes(v[4*k..4*k+4].try_into().unwrap())));
+            let side = if p.x < 0. {0} else {21};
+            let depth = (p.x.abs()-0.5553)*0.633 + (0.9881-p.y)*0.680 - (p.z+0.0764)*0.369;
+            let mut amount = 0.;
+            if v[31] == 64 && i16::from_le_bytes([v[22],v[23]]) > 6848 {
+                amount = ((depth-0.029)/0.008).min((0.068-depth)/0.013).clamp(0.,1.);
+                for joint in [14,15,17,18] {
+                    let d = p.distance(bones[side+joint].at);
+                    amount = amount.max(((0.016-d)/0.007).clamp(0.,1.)*0.7);
+                }
+            }
+            blend.push(amount * 0.52);
+            neighbours.push(Vec::new());
+            pos.push(p);
+            pos.len()-1
+        })
+    }).collect();
+    for tri in mesh.order.as_chunks::<3>().0 {
+        let [a,b,c] = tri.map(|i| index[i as usize]);
+        for (i,j) in [(a,b),(b,c),(c,a)] {
+            if blend[i] > 0. { neighbours[i].push(j); }
+        }
+    }
+    for _ in 0..5 {
+        let prev = pos.clone();
+        for (i,adj) in neighbours.iter().enumerate() {
+            if adj.is_empty() { continue; }
+            let mean = adj.iter().fold(Vec3::ZERO, |sum,&j| sum+prev[j])/adj.len() as f32;
+            pos[i] = prev[i].blend(mean, blend[i]);
+        }
+    }
+    // A shallow seat in the heel where the brass case bears on the palm.
+    for p in &mut pos {
+        let r = p.distance(Vec3::new(-0.563,0.941,-0.093))/0.011;
+        let w = (1.-r*r).max(0.);
+        *p += Vec3::new(-0.00052,0.00056,0.00008)*(w*w);
+    }
+    // Share the new surface normals across the split seams as well.
+    let mut normals = vec![Vec3::ZERO; pos.len()];
+    for tri in mesh.order.as_chunks::<3>().0 {
+        let [a,b,c] = tri.map(|i| index[i as usize]);
+        let n = (pos[b]-pos[a]).cross(pos[c]-pos[a]).direction_or(Vec3::ZERO);
+        for j in [a,b,c] { normals[j] += n; }
+    }
+    for (v,i) in points.iter_mut().zip(index) {
+        if blend[i] == 0. { continue; }
+        let old = Vec3::from_array(std::array::from_fn(|k|
+            i16::from_le_bytes([v[12+2*k],v[13+2*k]]) as f32/32767.));
+        let smooth = old.blend(normals[i].direction_or(old), 1.6*blend[i]).direction_or(old);
+        for (dst,x) in v[12..18].chunks_exact_mut(2).zip(smooth.to_array()) {
+            dst.copy_from_slice(&((32767.*x) as i16).to_le_bytes());
+        }
+        for (dst,x) in v[..12].chunks_exact_mut(4).zip(pos[i].to_array()) {
+            dst.copy_from_slice(&x.to_le_bytes());
+        }
+    }
+}
+
+// The scanned hem alternates wide and narrow stitches. Space its inner
+// edge uniformly, preserving the weave phase and the original connections.
+fn even_lip(points: &mut [u8]) {
+    for side in [-1.,1.] {
+        let wrist = Vec3::new(side*0.5553,0.9881,-0.0764);
+        let axis = Vec3::new(side*0.633,-0.680,-0.369).direction_or(Vec3::Y);
+        let u = axis.cross(Vec3::Z).direction_or(Vec3::X);
+        let v = axis.cross(u);
+        let mut lip = Vec::new();
+        for p in points.as_chunks_mut::<POINT_BYTES>().0 {
+            if p[24] != 210 || p[31] != 64 { continue; }
+            let at = Vec3::from_array(std::array::from_fn(|k|
+                f32::from_le_bytes(p[4*k..4*k+4].try_into().unwrap())));
+            if at.x*side < 0. { continue; }
+            let d = at-wrist;
+            if d.dot(axis)>0.0275 { lip.push((das_math::atan2(d.dot(v),d.dot(u)),p)); }
+        }
+        lip.sort_by(|a,b| a.0.total_cmp(&b.0));
+        assert_eq!(lip.len(),96,"Reimport the full 96-stitch cuff");
+        let step = std::f32::consts::TAU / lip.len() as f32;
+        let phase = lip.iter().enumerate().map(|(i,(a,_))| a-step*i as f32).sum::<f32>()/lip.len() as f32;
+        for (i,(_,p)) in lip.into_iter().enumerate() {
+            let (s,c) = das_math::sin_cos(phase+step*i as f32);
+            let at = wrist+axis*0.028+(u*c+v*s)*0.0254;
+            for (dst,x) in p[..12].chunks_exact_mut(4).zip(at.to_array()) {
+                dst.copy_from_slice(&x.to_le_bytes());
+            }
+        }
+    }
+}
+
 fn main() {
     let mut bytes = vec![];
     std::io::stdin().read_to_end(&mut bytes).unwrap();
     let mut parts = Arriving::default().more(&bytes).unwrap();
+    let bones = parts.iter().find_map(|p| match p {
+        Part::Bones { bones, .. } => Some(bones.clone()), _ => None,
+    }).expect("Reimport the arms with their skeleton");
     for part in &mut parts {
         match part {
             Part::Skin { skin: 0, sizes } => for (level, size) in sizes {
@@ -298,8 +458,8 @@ fn main() {
                         if y >= 0.836 && (x < 0.25 || x > 0.75) {
                             let shade = ((r-175.)*0.10).clamp(-5., 7.);
                             let flush = ((y-0.90)*36.).clamp(0., 2.);
-                            color[j] = [181.+shade, 150.+shade-flush, 130.+shade-flush,
-                                        79.-shade*0.2].map(|v| v as u8);
+                            color[j] = [169.+shade, 151.+shade-flush, 136.+shade-flush,
+                                        93.-shade*0.2].map(|v| v as u8);
                             slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
                         } else {
                             // Heather yarn flecks soften into the twill at distance.
@@ -314,8 +474,8 @@ fn main() {
                     *n = pack_pair(&slope);
                 }
             },
-            Part::Level { mesh, .. } => {
-                soften_wrists(&mut mesh.points);
+            Part::Take { take, .. } => ease_digits(take),
+            Part::Level { mesh, level, .. } => {
                 for v in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
                     let sign = if v[32] < 21 { -1. } else { 1. };
                     let wrist = [sign*0.5553, 0.9881, -0.0764];
@@ -330,9 +490,9 @@ fn main() {
                         // Keep wrist and cuff rigid on ForeTwist1 through the
                         // return, then blend out before the thumb knuckle.
                         let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
-                        if hand && t > -0.039 && t < -0.006 {
-                            let blend = ((t+0.039)/0.015).clamp(0.,1.);
-                            let tuck = (r-0.026).max(0.)*blend/r;
+                        if hand && t > -0.046 && t < -0.006 {
+                            let blend = ((t+0.046)/0.016).clamp(0.,1.);
+                            let tuck = (r-0.0235).max(0.)*blend/r;
                             for k in 0..3 {
                                 let point = at[k] - radial[k]*tuck;
                                 v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
@@ -347,13 +507,14 @@ fn main() {
                             let rib = v[24] == 62;
                             let taper = ((0.031-t)*24.).clamp(0., 1.) * if rib {0.041} else {0.026};
                             let knit = rib && r > 0.028 && t < 0.036;
+                            let liner = rib && t < -0.014 && r < 0.020;
                             for k in 0..3 {
                                 // Blend down the scan's deep flutes, retaining the rolled lip.
-                                // Continue the welt 6 mm over the joint. Fold the
-                                // inside ring back 14 mm under the closed lip.
+                                // The 96-section lip ends 28 mm past the wrist.
+                                // Return the dark lining to 6 mm, inside the
+                                // start of the skin at 9 mm, on the same bone.
                                 let hem = ((0.010-t)/0.022).clamp(0.,1.);
-                                let liner = rib && t < -0.014 && r < 0.020;
-                                let depth = if liner { 0.006 } else { -0.006*hem };
+                                let depth = if liner { 0.010 } else { -0.010*hem };
                                 let mut point = at[k] - radial[k]*taper + axis[k]*depth;
                                 if knit {
                                     point += radial[k] * (0.032 + 0.043*t - r) * 0.76 / r;
@@ -370,7 +531,7 @@ fn main() {
                             let v_tex = 0.60 + t*2.5;
                             v[20..22].copy_from_slice(&((u*8192.) as i16).to_le_bytes());
                             v[22..24].copy_from_slice(&((v_tex*8192.) as i16).to_le_bytes());
-                            v[24..27].fill(if rib { 210 } else { 164 });
+                            v[24..27].fill(if liner { 92 } else if rib { 210 } else { 164 });
                             v[28] = 245;
                             v[31] = 64;
                         }
@@ -378,6 +539,9 @@ fn main() {
                         _ => {}
                     }
                 }
+                if *level == 0 { even_lip(&mut mesh.points); }
+                if *level <= 2 { round_palm(mesh, &bones); }
+                soften_joints(&mut mesh.points, &bones);
             },
             _ => {}
         }
@@ -397,7 +561,8 @@ def finish(source):
                 for file in msg.get('filenames', []) if file.endswith('.rlib')}
         subprocess.run(['rustc', '-', '--edition=2024', '-O', '-o', tool,
                         *(f'-L{lib.parent}' for lib in libs.values()),
-                        '--extern', f"das_asset={libs['das_asset']}"],
+                        '--extern', f"das_asset={libs['das_asset']}",
+                        '--extern', f"das_math={libs['das_math']}"],
                        input=FINISH.encode(), check=True)
         raw = subprocess.check_output([tool], input=gzip.decompress(source.read_bytes()))
         (client/'assets/arms.pack').write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
@@ -435,4 +600,7 @@ if __name__ == '__main__':
         if times.read_bytes() != (client.parent / 'shared' / 'src' / times.name).read_bytes():
             raise ValueError("Handling times changed. Re-export with the shared server timing.")
         finish(pack)
-        (client / 'src' / keys.name).write_bytes(keys.read_bytes())
+        destination = client / 'src' / keys.name
+        marker = '// End of generated keys.'
+        _, boundary, checks = destination.read_text().partition(marker)
+        destination.write_text(keys.read_text() + '\n' + boundary + checks)
