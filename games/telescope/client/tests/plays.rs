@@ -8306,3 +8306,134 @@ fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
         mesh_bottom_y
     );
 }
+
+#[test]
+fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
+    // 1. HTML/CSS contract: zero 5% ghost on quiet camera dashboard, crisp quiet warning badge,
+    //    and zero premature truncation (ellipsis/nowrap) on Field Guide observation metadata.
+    let html = include_str!("../page/page.html");
+    assert!(
+        !html.contains("opacity:0.05"),
+        "quiet camera dashboard must fade cleanly to opacity:0 with ZERO 0.05 ghost"
+    );
+    assert!(
+        html.contains("#astro_cam {\n    opacity:0; visibility:hidden; pointer-events:none;"),
+        "quiet mode rule must hide #astro_cam completely at opacity:0 + visibility:hidden"
+    );
+    assert!(
+        html.contains(r#"id="obs-mini" data-show="obs_mini_show" data-mark="obs_mini_kind""#),
+        "#obs-mini must expose warning state via data-mark"
+    );
+    assert!(
+        html.contains(r#"class="obs-mini-warn" data-show="obs_mini_warn_show" data-text="obs_mini_warn""#),
+        "#obs-mini must contain dedicated .obs-mini-warn badge"
+    );
+    assert!(
+        html.contains("#obs-mini[data-is=\"warn\"] {\n    opacity:0.90"),
+        "quiet #obs-mini[data-is=\"warn\"] must remain crisply legible at 0.90 opacity"
+    );
+    assert!(
+        !html.contains("text-overflow:ellipsis"),
+        "Field Guide rows and observation metadata must wrap cleanly instead of clipping with ellipsis"
+    );
+    assert!(
+        html.contains("#guide .target-row .t-log {\n    grid-column:1 / -1;"),
+        "logged observation metadata .t-log must span full row width and wrap cleanly"
+    );
+    assert!(
+        html.contains(r#"class="target-log mono" data-show="target_logged" data-text="target_log""#),
+        "Selected Target card must display full logged observation metadata without clipping"
+    );
+
+    // 2. E2E: Unaligned finder (45' off) retains its alignment warning in #obs-mini during quiet
+    //    observing mode, and clears it cleanly once aligned via real R + WASD controls!
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble Dobsonian base + Big Tub 8 + 8x50 finder + 32 mm eyepiece on patio.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    take_off_dob_cap(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+
+    // Enter 8x50 finder view while freshly misaligned at 45' off-axis.
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    assert!(!rig_optics(&game).is_finder_aligned(), "fresh finder must start 45' off-axis");
+
+    assert_eq!(game.seats[0].page.value("obs_fade_gate"), "on");
+    assert_eq!(game.seats[0].page.value("obs_mini_show"), "1");
+    assert_eq!(game.seats[0].page.value("obs_mini_text"), "8×50 Finder · 7.0°");
+    assert_eq!(game.seats[0].page.value("obs_mini_kind"), "warn");
+    assert_eq!(game.seats[0].page.value("obs_mini_warn_show"), "1");
+    let warn_text = game.seats[0].page.value("obs_mini_warn");
+    assert!(
+        warn_text.contains("45′ off") && warn_text.contains("align"),
+        "quiet finder readout must keep 45' misalignment warning visible, got '{warn_text}'"
+    );
+
+    // Align the 8x50 finder to < 4' using real R + WASD controls, then verify the warning clears!
+    for _ in 0..90 {
+        let o = rig_optics(&game);
+        if o.is_finder_aligned() {
+            break;
+        }
+        let mut keys = vec!["KeyR"];
+        if o.finder_x_rad > 0.0005 {
+            keys.push("KeyA");
+        } else if o.finder_x_rad < -0.0005 {
+            keys.push("KeyD");
+        }
+        if o.finder_y_rad > 0.0005 {
+            keys.push("KeyS");
+        } else if o.finder_y_rad < -0.0005 {
+            keys.push("KeyW");
+        }
+        if o.finder_error_arcmin() < 8.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(10);
+    assert!(
+        rig_optics(&game).is_finder_aligned(),
+        "R+WASD must align 8x50 finder < 4.0', got {:.2}'",
+        rig_optics(&game).finder_error_arcmin()
+    );
+    assert_eq!(game.seats[0].page.value("obs_mini_show"), "1");
+    assert_eq!(game.seats[0].page.value("obs_mini_warn_show"), "");
+    assert_eq!(game.seats[0].page.value("obs_mini_warn"), "");
+    assert_eq!(game.seats[0].page.value("obs_mini_kind"), "");
+}

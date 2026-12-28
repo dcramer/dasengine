@@ -1464,14 +1464,36 @@ fn format_obs_mini_readout(
             let mode = obs_prog.mode().label();
             let stack_part = if obs_prog.sub_count > 0 {
                 let live_tag = if obs_prog.stacking_active { " · stacking" } else { "" };
-                format!("{} subs · SNR {:.1}{live_tag}", obs_prog.sub_count, obs_prog.stack_snr)
+                format!(
+                    "{} subs ({:.0}s) · SNR {:.1} · {:+.0}°C{live_tag}",
+                    obs_prog.sub_count, obs_prog.sub_exposure_s, obs_prog.stack_snr, obs_prog.sensor_temp_c
+                )
             } else if obs_prog.stacking_active {
-                format!("stacking · {:+.0}°C", obs_prog.sensor_temp_c)
+                format!("{:.0}s stacking · {:+.0}°C", obs_prog.sub_exposure_s, obs_prog.sensor_temp_c)
             } else {
                 format!("Live · {:+.0}°C", obs_prog.sensor_temp_c)
             };
             format!("{mode} · {stack_part}{focus_tag}")
         }
+    }
+}
+
+/// Concise, actionable optical alignment warning kept visible inside `#obs-mini` during quiet mode
+/// so misaligned finders (e.g. `45′` off) or knocked Newtonian collimation are never silently hidden.
+fn format_obs_mini_warning(optic: Optic, aim: Aim, active_tube_kind: u32, optics: &RigOptics) -> String {
+    match optic {
+        Optic::Finder | Optic::RedDot if !optics.is_finder_aligned() => {
+            let err = optics.finder_error_arcmin();
+            if err >= 10.0 {
+                format!("Finder misaligned ({err:.0}′ off) · R+WASD to align")
+            } else {
+                format!("Finder misaligned ({err:.1}′ off) · R+WASD to align")
+            }
+        }
+        _ if aim.view == 2 && active_tube_kind == PART_BIG_TUB_8 && !optics.is_collimated() => {
+            format!("Mirror collimation ({:.1}′ off) · R+WASD to align", optics.collim_error_arcmin())
+        }
+        _ => String::new(),
     }
 }
 
@@ -3992,8 +4014,16 @@ impl View for TelescopeView {
                     &obs_prog,
                 ),
             );
+            let mini_warn = format_obs_mini_warning(optic, aim, tube_kind, &optics);
+            let has_warn = !mini_warn.is_empty();
+            page.show("obs_mini_warn_show", has_warn);
+            page.set("obs_mini_warn", mini_warn);
+            page.set("obs_mini_kind", if has_warn { "warn" } else { "" });
         } else {
             page.set("obs_mini_text", "");
+            page.show("obs_mini_warn_show", false);
+            page.set("obs_mini_warn", "");
+            page.set("obs_mini_kind", "");
         }
 
         let lit_count = lights.mask.count_ones() + u32::from(lights.shed_mode == SHED_WHITE);
@@ -4168,7 +4198,9 @@ impl View for TelescopeView {
                 page.show("lesson_complete", false);
             }
 
-            if let Some(spec) = field_tools.selected_spec() {
+            if let Some(idx) = field_tools.selected_index()
+                && let Some(spec) = guide::TARGETS.get(idx)
+            {
                 let dir = guide::target_direction(spec, &sky);
                 let (alt_deg, az_deg) = guide::alt_az_deg(dir);
                 page.show("has_target", true);
@@ -4176,10 +4208,23 @@ impl View for TelescopeView {
                 page.set("target_sub", spec.subtitle);
                 page.set("target_where", guide::where_text(az_deg, alt_deg));
                 page.set("target_power", format!("Best power: {}", spec.best_power));
+                let log_line = self
+                    .observing_log
+                    .get(idx)
+                    .filter(|e| e.logged)
+                    .map(logbook::ObservingLog::format_entry)
+                    .unwrap_or_default();
+                page.show("target_logged", !log_line.is_empty());
+                page.set(
+                    "target_log",
+                    if log_line.is_empty() { String::new() } else { format!("Logged · {log_line}") },
+                );
                 page.set("target_see", spec.see);
                 page.show("target_can_laser", outside_view);
             } else {
                 page.show("has_target", false);
+                page.show("target_logged", false);
+                page.set("target_log", "");
             }
 
             let mut rows: Vec<(f32, usize, [String; 7])> = guide::TARGETS
@@ -5094,7 +5139,9 @@ mod wave16_art_direction_tests {
         );
         obs.sensor_mode = SensorMode::HAlpha.as_u8();
         obs.sub_count = 12;
+        obs.sub_exposure_s = 15.0;
         obs.stack_snr = 14.2;
+        obs.sensor_temp_c = -10.0;
         obs.stacking_active = true;
         let cam_mini = format_obs_mini_readout(
             Optic::Camera { tube_kind: PART_LARKSPUR_80, barlow: false },
@@ -5105,7 +5152,47 @@ mod wave16_art_direction_tests {
             &obs,
         );
         assert!(
-            cam_mini.contains("12 subs") && cam_mini.contains("SNR 14.2") && cam_mini.contains("stacking")
+            cam_mini.contains("12 subs")
+                && cam_mini.contains("15s")
+                && cam_mini.contains("SNR 14.2")
+                && cam_mini.contains("-10°C")
+                && cam_mini.contains("stacking"),
+            "unexpected cam_mini: {cam_mini}"
+        );
+    }
+
+    #[test]
+    fn quiet_finder_and_collimation_warnings_stay_visible_until_aligned() {
+        let mut optics = RigOptics::default();
+        let finder_aim = Aim { view: 1, ..Aim::default() };
+        assert!(!optics.is_finder_aligned(), "fresh RigOptics finder starts 45' off-axis");
+
+        let warn_850 = format_obs_mini_warning(Optic::Finder, finder_aim, PART_BIG_TUB_8, &optics);
+        assert!(
+            warn_850.contains("45′ off") && warn_850.contains("align"),
+            "8x50 quiet readout must retain 45' alignment warning, got: {warn_850}"
+        );
+        let warn_rd = format_obs_mini_warning(Optic::RedDot, finder_aim, PART_BIG_TUB_8, &optics);
+        assert!(
+            warn_rd.contains("45′ off") && warn_rd.contains("align"),
+            "Red-Dot quiet readout must retain 45' alignment warning, got: {warn_rd}"
+        );
+
+        // Once aligned within tolerance (< 4'), the warning disappears cleanly.
+        optics.finder_x_rad = 0.0;
+        optics.finder_y_rad = 0.0;
+        assert!(optics.is_finder_aligned());
+        assert_eq!(format_obs_mini_warning(Optic::Finder, finder_aim, PART_BIG_TUB_8, &optics), "");
+        assert_eq!(format_obs_mini_warning(Optic::RedDot, finder_aim, PART_BIG_TUB_8, &optics), "");
+
+        // Knocked Newtonian collimation also stays visible in quiet eyepiece mode until re-collimated.
+        let ep_aim = Aim { view: 2, ..Aim::default() };
+        assert_eq!(format_obs_mini_warning(Optic::Plossl, ep_aim, PART_BIG_TUB_8, &optics), "");
+        optics.knock_collimation(7, 1.0);
+        let collim_warn = format_obs_mini_warning(Optic::Plossl, ep_aim, PART_BIG_TUB_8, &optics);
+        assert!(
+            collim_warn.contains("collimation") && collim_warn.contains("off"),
+            "miscollimated Big Tub 8 must retain quiet warning, got: {collim_warn}"
         );
     }
 }
