@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from scipy.spatial.transform import Rotation
 
 SIZE = .885
@@ -56,12 +56,30 @@ def convert(source, folder):
         start = view['byteOffset']
         image['uri'] = f'{i}.png'
         image['mimeType'] = 'image/png'
-        Image.open(BytesIO(data[start:start+view['byteLength']])).save(folder / image['uri'])
+        picture = Image.open(BytesIO(data[start:start+view['byteLength']]))
+        if i == 2:
+            # Work on the face before the BC bake. Keep the beard shadows,
+            # bringing definition back to lashes, brows and the iris island.
+            picture = picture.filter(ImageFilter.UnsharpMask(radius=2.3, percent=116, threshold=4))
+            pixels = np.array(picture, dtype=float)
+            y, x = np.mgrid[:1024, :1024]
+            cheek = np.exp(-((abs(x-512)-89)/51)**2-((y-342)/46)**2)
+            pixels[:, :, :3] += cheek[:, :, None] * [11, 3, 1]
+            # One small highlight on the shared iris, above the pupil.
+            catch = np.exp(-((x-264)**2+(y-948)**2)/9)
+            pixels[:, :, :3] += catch[:, :, None] * [158, 147, 124]
+            picture = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
+        if i == 3:
+            strands = picture.convert('RGB').filter(ImageFilter.UnsharpMask(1.4, 95, 3))
+            strands.putalpha(picture.getchannel('A'))
+            picture = strands
+        picture.save(folder / image['uri'])
     hair = scene['materials'][2]
     hair['alphaMode'] = 'MASK'
     # Duplicating the hair cards on every level prevents the importer from converging.
     hair['doubleSided'] = False
-    hair['pbrMetallicRoughness']['baseColorFactor'] = [(v / 255)**2.2 for v in (58, 47, 40)] + [1]
+    hair['pbrMetallicRoughness']['roughnessFactor'] = .91
+    hair['pbrMetallicRoughness']['baseColorFactor'] = [(v / 255)**2.2 for v in (75, 62, 53)] + [1]
 
     skin = scene['skins'][0]
     nodes = scene['nodes']
@@ -160,6 +178,24 @@ def animate(source, folder, scene, rig, soles):
             # with the moving spine, preserving the first frame's orientation.
             for bone in ('Spine2', 'Neck'):
                 turns[bone] = Rotation.from_quat(np.tile(turns[bone][0].as_quat(), (count, 1)))
+            # World-space deltas, +Z forward. Drop the relaxed shoulder
+            # slightly more, elbows back, forearms forward and in. Carry the
+            # wrist rotation through all digits so the recorded curl survives.
+            for side, sign in [('L', 1), ('R', -1)]:
+                drop = -5 if sign > 0 else 2
+                bend = -8 if sign > 0 else -13
+                for n in turns:
+                    if n == side+'Clavicle':
+                        angles = [0, 0, drop]
+                    elif n == side+'UpperArm':
+                        angles = [6, 0, sign*1.5]
+                    elif n == side+'Forearm':
+                        angles = [bend, 0, -sign*5]
+                    elif n == side+'Hand' or n.startswith(side+'Finger'):
+                        angles = [bend*.48, -sign*8, -sign*4]
+                    else:
+                        continue
+                    turns[n] = Rotation.from_euler('xyz', angles, degrees=True) * turns[n]
             idle = {n: turn[0] for n, turn in turns.items()}
         at = {'Pelvis': frames[:, :3] / 10000}
         for n, turn in turns.items():
@@ -237,6 +273,12 @@ def relax(scene, array, rig, joints, idle):
             skin = np.einsum('ij,ijkl->ikl', weights, np.array(transforms)[indices])
             points = array(attr['POSITION'])
             normals = array(attr['NORMAL'])
+            if part['material'] == 1:
+                # Feather a mild smile into the cheeks and lift one brow.
+                u, v = array(attr['TEXCOORD_0']).T
+                corner = np.exp(-((abs(u-.5)-.049)/.025)**2-((v-.404)/.026)**2)
+                brow = np.exp(-((u-.56)/.045)**2-((v-.246)/.018)**2)
+                points[:, 1] += .0034*corner + .0019*brow
             # The original hair rises 16.1 cm above the pupils. Keep it
             # under 1.70 m even at the top of the running stride. Blend
             # into a 25% reduction above the brows on scalp and hair alike.
@@ -314,7 +356,7 @@ if __name__ == '__main__':
         folder = Path(scratch)
         convert(Path(sys.argv[1]), folder)
         pack = folder / 'body.pack'
-        subprocess.run(['cargo', 'das', 'import', pack, f'size={SIZE}', 'pixels=1000', 'most=29500', f'body={folder}/body.gltf'],
+        subprocess.run(['cargo', 'das', 'import', pack, f'size={SIZE}', 'pixels=2250', 'most=29500', f'body={folder}/body.gltf'],
                        cwd=CLIENT.parents[2], check=True)
         mirror_levels(pack)
         if pack.stat().st_size > 4_000_000:

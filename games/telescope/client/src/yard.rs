@@ -14,7 +14,7 @@ use telescope_shared::{
     yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, SHED_SWITCH, SWITCHES, TASK, TOYS},
 };
 
-const BATCHES: [&str; 14] = [
+const BATCHES: [&str; 16] = [
     "grounds",
     "joinery",
     "notes",
@@ -29,6 +29,8 @@ const BATCHES: [&str; 14] = [
     "planting",
     "headlamp",
     "bell_shell",
+    "filaments",
+    "shelf_notes",
 ];
 const FIXTURES: [&str; 7] =
     ["lamp_porch", "lamp_strings", "lamp_living", "lamp_kitchen", "lamp_den", "lamp_bed", "lamp_bath"];
@@ -149,7 +151,7 @@ fn string_glass(scene: &mut Scene) {
                 continue;
             }
             let front = centre - centre.direction_or(Vec3::Y) * 0.041;
-            for (size, alpha, glow) in [(0.026, 0.85, 2.4), (0.153, 0.23, 0.55)] {
+            for (size, alpha, glow) in [(0.023, 0.42, 1.6), (0.153, 0.23, 0.55)] {
                 scene.puffs.push(Puff {
                     kind: PuffKind::Point,
                     at: front,
@@ -308,11 +310,12 @@ impl Yard {
             }
         }
         if self.mode == 1 {
-            // Reflected light from the south and east strip channels.
+            // Reflected light from the south and east strips and the north shelf.
             // Short throws keep the fence and the observing pad dark.
             for (i, (at, direction, strength)) in [
                 (Vec3::new(7.73, 2.29, 0.43), Vec3::new(-0.23, -1., 0.42), 2.15),
                 (Vec3::new(9.69, 2.24, 0.46), Vec3::new(0.42, -1., 0.15), 1.8),
+                (Vec3::new(8.19, 2.18, -1.55), Vec3::new(0.08, -0.67, -1.), 1.55),
             ]
             .into_iter()
             .enumerate()
@@ -356,6 +359,7 @@ impl Yard {
             let lit = match name {
                 "white" => self.mode == 2,
                 "red" => self.mode == 1,
+                "filaments" => self.lights & LIGHT_STRINGS != 0,
                 _ => true,
             };
             scene.bodies.push(Body {
@@ -363,7 +367,7 @@ impl Yard {
                 mesh,
                 at: -eye,
                 turn: IMPORT,
-                casts: !matches!(name, "horizon" | "white" | "red" | "notes" | "pane"),
+                casts: !matches!(name, "horizon" | "white" | "red" | "notes" | "pane" | "filaments"),
                 clear: if name == "pane" { 0.94 } else { 0. },
                 highlight: match name {
                     "plate" => rim(self.highlight_switch == Some(SHED)),
@@ -415,6 +419,7 @@ impl Yard {
                 }
                 scene.bodies.push(Body {
                     id: named("fixture", i as u64),
+                    clear: if bit == LIGHT_STRINGS { 0.74 } else { 0. },
                     mesh,
                     at: -eye,
                     turn: IMPORT,
@@ -506,19 +511,6 @@ impl Yard {
                 ..Body::default()
             });
         }
-        let (h, m) = (self.minutes / 60, self.minutes % 60);
-        for (i, digit) in [h / 10, h % 10, m / 10, m % 10].into_iter().enumerate() {
-            if let Some(mesh) = self.pack.mesh(DIGITS[digit as usize], 0.) {
-                scene.bodies.push(Body {
-                    id: named("countdown", i as u64),
-                    mesh,
-                    at: Vec3::new(6.121, 2.387, -0.7 + [0.163, 0.067, -0.067, -0.163][i]) - eye,
-                    turn: IMPORT,
-                    casts: false,
-                    ..Body::default()
-                });
-            }
-        }
 
         // Gap #7 Living House & Backyard Immersion (`yard_extras.pack` + dynamic house life):
         // 1. Three pairs of drawable linen window curtains (`curtain_panel`).
@@ -605,6 +597,15 @@ impl Yard {
             highlight: rim(self.highlight_fridge),
             ..Item::default()
         });
+        if let Some(mesh) = self.pack.mesh("fridge_bins", 0.) {
+            scene.bodies.push(Body {
+                id: named("fridge_bins", 0),
+                mesh,
+                at: FRIDGE_DOOR_HINGE - eye,
+                turn: swing * IMPORT,
+                ..Body::default()
+            });
+        }
         let handle_z = 0.818; // Z = -13.090 when closed
         let handle_y = -0.10;
         let handle_parts = [
@@ -698,6 +699,19 @@ impl Yard {
                 ..Puff::default()
             });
         }
+        let (h, m) = (self.minutes / 60, self.minutes % 60);
+        for (i, digit) in [h / 10, h % 10, m / 10, m % 10].into_iter().enumerate() {
+            if let Some(mesh) = self.pack.mesh(DIGITS[digit as usize], 0.) {
+                scene.bodies.push(Body {
+                    id: named("countdown", i as u64),
+                    mesh,
+                    at: Vec3::new(6.121, 2.387, -0.7 + [0.163, 0.067, -0.067, -0.163][i]) - eye,
+                    turn: IMPORT,
+                    casts: false,
+                    ..Body::default()
+                });
+            }
+        }
     }
 }
 
@@ -768,7 +782,7 @@ mod tests {
                 assert_eq!(sw.highlight, SWITCH_RIM);
             }
             let architecture = BATCHES.len() + FIXTURES.len() + PLATES.len();
-            let moving = DOORS.len() + DOOR_GLASS.len() + TOYS.len() + 1;
+            let moving = DOORS.len() + DOOR_GLASS.len() + TOYS.len() + 2; // tonearm and fridge bins
             assert_eq!(scene.bodies.len(), architecture + moving + 4);
             for (body, name) in scene.bodies.iter().zip(BATCHES) {
                 assert_eq!(body.at, -eye.at.narrow());
@@ -807,7 +821,10 @@ mod tests {
                 yard.draw(&mut scene);
                 let bulbs = scene.puffs.iter().filter(|p| p.size == 0.153);
                 assert_eq!(bulbs.count(), if strings { 45 } else { 0 });
-                for i in 0..2 {
+                let wire = yard.pack.mesh("filaments", 0.).unwrap();
+                let filament = scene.bodies.iter().find(|b| b.mesh == wire).unwrap();
+                assert_eq!(filament.glow > 0., strings);
+                for i in 0..3 {
                     let fill = scene.lights.iter().find(|l| l.id == named("shed_bounce", i));
                     assert_eq!(fill.is_some(), mode == 1);
                     if let Some(light) = fill {
@@ -901,9 +918,13 @@ mod tests {
             yard.set_highlight(false);
             yard.set_doors([amount; 7], Some(target));
             yard.set_toys([amount; 7], Some(target));
+            yard.house_life.fridge_open_t = amount;
             let mut scene = Scene::empty(eye);
             yard.draw(&mut scene);
             let body = |tag, index| scene.bodies.iter().find(|b| b.id == named(tag, index as u64)).unwrap();
+            let bins = body("fridge_bins", 0);
+            assert_eq!(bins.at, FRIDGE_DOOR_HINGE - eye.at.narrow());
+            assert_eq!(bins.turn, Quat::around(Vec3::Y, -(95. * amount) * DEG) * IMPORT);
             for i in 0..7 {
                 assert_eq!(body("fixture", i).glow > 0., i == target);
                 assert_eq!(body("fixture", i).mesh, yard.pack.mesh(FIXTURES[i], 0.).unwrap());
@@ -960,6 +981,33 @@ mod tests {
             }
             if matches!(name, "headlamp" | "interior" | "notes" | "bell_shell") || name.contains("_door") {
                 assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {name}");
+            }
+            if matches!(name, "fridge_bins" | "shelf_notes") {
+                // Decorative contents fit entirely inside the empty bays.
+                // Neither changes a shared collision volume.
+                let (low, high) = if name == "fridge_bins" {
+                    moving += 1;
+                    (Vec3::new(-0.002, -0.53, 0.07), Vec3::new(0.109, 0.51, 0.808))
+                } else {
+                    seen += 1;
+                    (Vec3::new(10.148, 0.2604, -1.56), Vec3::new(10.95, 0.65, 0.16))
+                };
+                for v in mesh.points.as_chunks::<POINT_BYTES>().0 {
+                    let p = IMPORT.turn(Vec3::from_array(std::array::from_fn(|i| {
+                        f32::from_le_bytes(v[i * 4..i * 4 + 4].try_into().unwrap())
+                    })));
+                    if name == "fridge_bins" && p.x > 0.05 {
+                        let height = FRIDGE_DOOR_HINGE.y + p.y;
+                        for shelf in [1.195, 1.476, 1.749] {
+                            assert!((height - shelf).abs() > 0.022, "bin hits shelf at {p:?}");
+                        }
+                        // Sweeping the far corner past the opposite jamb
+                        // takes it just beyond its closed Z coordinate.
+                        assert!(p.x.hypot(p.z) < 0.827);
+                    }
+                    assert!(p.min(low) == low && p.max(high) == high, "{name} outside bay at {p:?}");
+                }
+                continue;
             }
             if name == "horizon" {
                 // The whole ridge lies inside the sky even from the far fence.
@@ -1028,7 +1076,7 @@ mod tests {
         println!("{triangles} level-zero triangles, {} static solids, {} leaves", volumes.len(), doors.len());
         assert_eq!(seen, BATCHES.len() + FIXTURES.len() + PLATES.len() - 1);
         assert!(doors.into_iter().all(|seen| seen));
-        assert_eq!(moving, TOYS.len() + 1);
+        assert_eq!(moving, TOYS.len() + 2);
         for (solid, edges) in volumes.iter().zip(touches) {
             assert!(
                 edges.into_iter().all(|b| b),

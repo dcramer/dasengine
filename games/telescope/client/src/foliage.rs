@@ -98,35 +98,75 @@ fn insects(scene: &mut Scene) {
             let p2 = p * p;
             p2 * p2
         };
-        let color = Vec3::new(1., 0.77, 0.24);
-        for (size, alpha) in [(0.011, 0.9), (0.069, 0.18)] {
-            scene.puffs.push(Puff {
-                kind: PuffKind::Point,
-                at,
-                size,
-                color,
-                alpha: alpha * pulse,
-                glow: 1.3,
-                soft: 0.003,
-                ..Puff::default()
-            });
+        let flight = Quat::facing(Vec3::new(c, 0.18 * sin(t * 3.), -s), Vec3::Y);
+        let near = at.length() < 4.;
+        let tail = at - flight.forward() * 0.008;
+        let gold = Vec3::new(0.84, 1., 0.23);
+        if !moth || !near {
+            for (size, alpha) in [(0.009, 0.9), (0.055, 0.16)] {
+                scene.puffs.push(Puff {
+                    kind: PuffKind::Point,
+                    at: if moth { at } else { tail },
+                    size,
+                    color: if moth { Vec3::new(1., 0.78, 0.49) } else { gold },
+                    alpha: alpha * pulse,
+                    glow: 1.3,
+                    soft: 0.002,
+                    ..Puff::default()
+                });
+            }
         }
-        if at.length() > 2.8 {
+        if !near {
             continue;
         }
-        let flight = Quat::facing(Vec3::new(c, 0.18 * sin(t * 3.), -s), Vec3::Y);
-        let span = if moth { 0.017 } else { 0.010 };
-        for (j, side) in [-1., 1.].into_iter().enumerate() {
-            let bank = side * (0.37 + 0.78 * sin(phase + time * 48.));
-            let turn = flight * Quat::around(Vec3::Z, bank);
+        scene.items.push(Item {
+            id: named("insect_body", i as u64),
+            at,
+            turn: flight,
+            size: Vec3::new(0.006, 0.006, if moth { 0.022 } else { 0.015 }),
+            rounding: 0.0028,
+            color: Vec3::new(0.59, 0.31, 0.08),
+            glow: 0.09,
+            ..Item::default()
+        });
+        if !moth {
             scene.items.push(Item {
-                id: named("insect_wing", (2 * i + j) as u64),
-                at: at + turn.right() * (side * span * 0.48),
-                size: Vec3::new(span, 0.0016, span * 0.61),
-                rounding: 0.00075,
+                id: named("insect_lantern", i as u64),
+                at: tail,
+                turn: flight,
+                size: Vec3::new(0.006, 0.006, 0.008),
+                rounding: 0.0029,
+                color: gold,
+                glow: 0.1 + 2.6 * pulse,
+                ..Item::default()
+            });
+        }
+        let span = if moth { 0.025 } else { 0.013 };
+        for (j, side) in [-1., 1.].into_iter().enumerate() {
+            let bank = side * (0.31 + 0.86 * sin(phase + time * 48.));
+            let turn = flight * Quat::around(Vec3::Z, bank) * Quat::around(Vec3::Y, side * 0.26);
+            let wing = (2 * i + j) as u64;
+            if moth {
+                let hind = turn * Quat::around(Vec3::Y, -side * 0.88);
+                scene.items.push(Item {
+                    id: named("moth_hindwing", wing),
+                    at: at - flight.forward() * 0.004 + hind.right() * (side * 0.009),
+                    size: Vec3::new(0.017, 0.0022, 0.013),
+                    rounding: 0.001,
+                    turn: hind,
+                    color: Vec3::new(0.73, 0.53, 0.34),
+                    glow: 0.19,
+                    ..Item::default()
+                });
+            }
+            scene.items.push(Item {
+                id: named("insect_wing", wing),
+                at: at + turn.right() * (side * span * 0.49),
+                size: Vec3::new(span, 0.002, span * if moth { 0.66 } else { 0.42 }),
+                rounding: 0.00095,
                 turn,
-                color: Vec3::new(0.66, 0.51, 0.35),
-                glow: 0.11 * pulse,
+                color: if moth { Vec3::new(1., 0.89, 0.68) } else { Vec3::new(0.73, 0.56, 0.28) },
+                glow: if moth { 0.32 } else { 0.10 + 0.15 * pulse },
                 ..Item::default()
             });
         }
@@ -323,7 +363,22 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         let olive = Vec3::new(0.70, 0.93, 0.98);
         let straw = Vec3::new(1., 0.88, 0.60);
         let tint = olive.blend(straw, (patch.dry + random.between(-0.12, 0.12)).clamp(0., 1.));
-        list.push(Copied::new(if lush { 7 } else { 6 }, at, yaw, scale, tint));
+        // Mow after scattering so the same seed still gives the same
+        // swaths elsewhere. Short grass spreads wider than tall blades.
+        let curb = paving[0].clearance(at);
+        let scale = scale.min(0.60 + (curb - 0.22).max(0.) * 0.82);
+        let mown = lush && curb < 0.75;
+        let mut at = at;
+        if mown {
+            // Move the wider footprint away from the square patio, fading
+            // the offset to zero where the taller grass starts again.
+            at += at.direction_or(Vec3::X) * (0.18 * (0.75 - curb));
+            if paving.iter().any(|area| area.clearance(at) <= scale * 0.278) {
+                return;
+            }
+        }
+        let kind = if lush && !mown { 7 } else { 6 };
+        list.push(Copied::new(kind, at, yaw, scale, tint));
     };
     // Free scatter leaves openings between swaths. In deeper growth,
     // carry the patch along the prevailing lean in short, uneven runs.
@@ -376,5 +431,39 @@ fn plant() -> Copies {
         reach: 42.,
         kinds: Arc::default(),
         list: Arc::new(list),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use das_render::{Eye, Light};
+
+    #[test]
+    fn porch_switch_and_flight_phase_control_nearby_insects() {
+        let draw = |at: Vec3, seconds, lit| {
+            let mut scene = Scene::empty(Eye { at: at.wide(), turn: Quat::NONE, field_of_view: 1. });
+            scene.seconds = seconds;
+            if lit {
+                scene.lights.push(Light { at: PORCH - at, strength: 1., ..Light::default() });
+            }
+            insects(&mut scene);
+            scene
+        };
+        let step = Vec3::new(-2.31, 1.54, -8.5);
+        let wing = named("insect_wing", 0);
+        assert!(draw(step, 0., false).items.iter().all(|item| item.id != wing));
+        let flap = |t| draw(step, t, true).items.into_iter().find(|item| item.id == wing).unwrap().turn;
+        assert_eq!(flap(0.25), flap(0.25));
+        assert_ne!(flap(0.), flap(0.025));
+        let shrub = Vec3::new(-4.1, 1.54, -4.);
+        let glow = |t| {
+            let scene = draw(shrub, t, false);
+            let part = |tag| scene.items.iter().find(|item| item.id == named(tag, 2)).unwrap();
+            let lantern = part("insect_lantern");
+            assert!((lantern.at.distance(part("insect_body").at) - 0.008).abs() < 0.00001);
+            lantern.glow
+        };
+        assert_ne!(glow(0.), glow(1.));
     }
 }

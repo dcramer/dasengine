@@ -241,9 +241,9 @@ fn soften_wrists(points: &mut [u8]) {
         let blend = ((0.062-depth)/0.016).clamp(0.,1.);
         if depth < 0.004 || blend == 0. { continue; }
         let mut sums = [0f32;42];
-        let radius = 0.015;
+        let radius = 0.018;
         for (p, other) in &samples {
-            let distance = (at[0]-p[0]).powi(2)+(at[1]-p[1]).powi(2)+(at[2]-p[2]).powi(2);
+            let distance = (0..3).map(|i| (at[i]-p[i])*(at[i]-p[i])).sum::<f32>();
             let share = 1.-distance/(radius*radius);
             if share <= 0. { continue; }
             for j in 0..4 {
@@ -254,6 +254,13 @@ fn soften_wrists(points: &mut [u8]) {
         for j in 0..4 {
             sums[v[32+j] as usize] += (1.-blend)*total/blend * v[36+j] as f32/255.;
         }
+        // Fade finger influence in over the heel of the palm, beyond
+        // the folded lip. A hard weight cut pinches the thumb on flexion.
+        let flex = ((depth-0.024)/0.021).clamp(0.,1.);
+        let twist = if at[0] < 0. {3} else {24};
+        let total: f32 = sums.iter().sum();
+        for w in &mut sums { *w *= flex; }
+        sums[twist] += total*(1.-flex);
         let mut links: Vec<_> = sums.into_iter().enumerate().filter(|(_,w)| *w>0.).collect();
         links.sort_by(|a,b| b.1.total_cmp(&a.1));
         links.truncate(4);
@@ -289,11 +296,11 @@ fn main() {
                         // The hand islands occupy the two lower corners. Retain
                         // broad folds, attenuate the scan's baked lighting.
                         if y >= 0.836 && (x < 0.25 || x > 0.75) {
-                            let shade = ((r-175.)*0.18).clamp(-14., 12.);
-                            let flush = ((y-0.90)*85.).clamp(0., 6.);
-                            color[j] = [196.+shade, 142.+shade-flush, 116.+shade-flush,
-                                        73.-shade*0.25].map(|v| v as u8);
-                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.085) as u8);
+                            let shade = ((r-175.)*0.10).clamp(-5., 7.);
+                            let flush = ((y-0.90)*36.).clamp(0., 2.);
+                            color[j] = [181.+shade, 150.+shade-flush, 130.+shade-flush,
+                                        79.-shade*0.2].map(|v| v as u8);
+                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
                         } else {
                             // Heather yarn flecks soften into the twill at distance.
                             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -316,19 +323,38 @@ fn main() {
                     let at: [f32;3] = std::array::from_fn(|k|
                         f32::from_le_bytes(v[4*k..4*k+4].try_into().unwrap()));
                     let t: f32 = (0..3).map(|k| axis[k]*(at[k]-wrist[k])).sum();
-                    if v[31] != 0 { continue; }
+                    let radial: [f32;3] = std::array::from_fn(|k| at[k]-wrist[k]-axis[k]*t);
+                    let r = radial.iter().map(|x| x*x).sum::<f32>().sqrt().max(0.001);
+                    if v[31] != 0 {
+                        // The scan flares out to 36 mm inside the folded hem.
+                        // Keep wrist and cuff rigid on ForeTwist1 through the
+                        // return, then blend out before the thumb knuckle.
+                        let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
+                        if hand && t > -0.039 && t < -0.006 {
+                            let blend = ((t+0.039)/0.015).clamp(0.,1.);
+                            let tuck = (r-0.026).max(0.)*blend/r;
+                            for k in 0..3 {
+                                let point = at[k] - radial[k]*tuck;
+                                v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
+                            }
+                        }
+                        continue;
+                    }
                     match &v[24..27] {
                         [46,41,37] | [62,56,50] => {
                             // Compress the raised welts toward the wrist axis.
                             // Keep the inside edge and the rigid watch seat.
                             let rib = v[24] == 62;
                             let taper = ((0.031-t)*24.).clamp(0., 1.) * if rib {0.041} else {0.026};
-                            let radial: [f32;3] = std::array::from_fn(|k| at[k]-wrist[k]-axis[k]*t);
-                            let r = radial.iter().map(|x| x*x).sum::<f32>().sqrt().max(0.001);
                             let knit = rib && r > 0.028 && t < 0.036;
                             for k in 0..3 {
                                 // Blend down the scan's deep flutes, retaining the rolled lip.
-                                let mut point = at[k] - radial[k]*taper;
+                                // Continue the welt 6 mm over the joint. Fold the
+                                // inside ring back 14 mm under the closed lip.
+                                let hem = ((0.010-t)/0.022).clamp(0.,1.);
+                                let liner = rib && t < -0.014 && r < 0.020;
+                                let depth = if liner { 0.006 } else { -0.006*hem };
+                                let mut point = at[k] - radial[k]*taper + axis[k]*depth;
                                 if knit {
                                     point += radial[k] * (0.032 + 0.043*t - r) * 0.76 / r;
                                     let i = 12+2*k;
@@ -348,7 +374,7 @@ fn main() {
                             v[28] = 245;
                             v[31] = 64;
                         }
-                        [166,117,94] => v[24..27].copy_from_slice(&[205,155,136]),
+                        [166,117,94] => v[24..27].copy_from_slice(&[199,168,155]),
                         _ => {}
                     }
                 }

@@ -335,7 +335,9 @@ def evergreen(slim):
     tiers = 12 if slim else 13
 
     def leader(z):
-        sweep = (.48 if slim else -.33)*(z/height)**2
+        # A bent leader on the fir, a wind-broken top on the spruce.
+        bend = max(0, z/height-.78)/.22
+        sweep = (.48 if slim else -.33)*(z/height)**2 + (.55 if slim else -.41)*bend**2
         return up*z + Vector((.13*sin(.76*z)+sweep, .12*sin(1.13*z), 0))
 
     plant.limb([leader(i*height/8-.09) for i in range(9)],
@@ -347,11 +349,15 @@ def evergreen(slim):
         root = leader(z)
         # A high, columnar crown with missing whorls beside a low
         # skirted spruce. Short leeward boughs break rotational symmetry.
-        spread = 1.24*(1-t)**.48 if slim else 2.10*(1-t)**.89
+        spread = 1.37*(1-t)**.50 if slim else 2.46*(1-t)**.65
+        if not slim and k in (3, 7, 10):
+            spread *= .62
         radius = (.18+spread)*vary(.83, 1.06)
         if slim and k in (1, 5):
             radius *= .54
         apex = leader(min(height, z+1.19))
+        if not slim and k >= tiers-2:
+            apex += radial(k*2.33)*.47 - up*.29
         keel = leader(z-.36)
         # The entire tier is closed. Deep notches split the skirt into
         # low, arching boughs and the next tier starts inside its apex.
@@ -361,6 +367,10 @@ def evergreen(slim):
             a = k*2.4 + i*tau/(3*lobes) + vary(-.052, .052)
             ray = radial(a)
             length = radius*vary(.79, 1.13)*(.88+.16*cos(a+2.8*t)+.08*sin(3*a+k))
+            # Project occasional long shoulders past the next whorl.
+            if i % 3 == 1 and (i+2*k) % 5 < 2:
+                length *= 1.39
+            length = min(length, (2.14 if slim else 2.84) - root.xy.length*.35)
             tip = i % 3 == 1
             drop = length*(vary(.18, .42) if tip else vary(-.06, .19))
             mid = root + ray*length*(.61 if tip else .38) + up*vary(.06, .39)
@@ -383,6 +393,11 @@ def evergreen(slim):
             plant.face(1, [hem[i-1], hem[i], shoulder[i], shoulder[i-1]],
                        [(l, .49), (h, .49), (h, .81), (l, .81)])
             plant.face(1, [shoulder[i-1], shoulder[i], apex], [(l, .81), (h, .81), ((l+h)/2, 1.38)])
+    # Bound the full sprays as well as the branch ends for tree placement.
+    limit = 2.35 if slim else 3.0
+    for p in plant.points:
+        if p.xy.length > limit:
+            p.xy *= limit/p.xy.length
     return plant.finish("pine_slim" if slim else "pine_spruce", height)
 
 

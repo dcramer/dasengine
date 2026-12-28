@@ -450,6 +450,7 @@ impl CapMotion {
 }
 
 const MOUNT_GRIP: Vec3 = Vec3::new(0., -0.218, -0.49);
+const TUBE_TUCK: Vec3 = Vec3::new(0., -0.026, 0.128);
 const RIM_TUCK: Vec3 = Vec3::new(0.09, 0.035, -0.04);
 
 struct CarryPose {
@@ -493,9 +494,9 @@ impl CarryPose {
             let tilt = pitch.clamp(low, 0.04).min(pitch + 0.48);
             let turn = view.turn * Quat::around(Vec3::X, tilt - pitch);
             let tuck = match kind {
-                PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 => {
-                    Vec3::new(0., -0.038, 0.14)
-                }
+                // Leave room between the closer forearm and the eye.
+                PART_BIG_TUB_8 => TUBE_TUCK,
+                PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 => Vec3::new(0., -0.038, 0.14),
                 PART_BAHTINOV => RIM_TUCK,
                 _ => Vec3::ZERO,
             };
@@ -523,11 +524,34 @@ impl CarryPose {
             let axis = IMPORT.turn(self.key.turn.turn(Vec3::Z));
             let thumb = bone("RFinger0").unwrap();
             for (digit, bend) in [0.067, -0.084, -0.065, 0.002, 0.025].into_iter().enumerate() {
-                pose.turn(skeleton, thumb + digit * 3, Quat::around(axis, bend));
+                let base = thumb + digit * 3;
+                pose.turn(skeleton, base, Quat::around(axis, bend));
+                // Close the middle pads progressively around the bell.
+                let curl = [0.028, -0.056, -0.052, -0.085, -0.04][digit];
+                pose.turn(skeleton, base + 1, Quat::around(axis, curl));
+                pose.turn(skeleton, base + 2, Quat::around(axis, curl * 0.6));
             }
         } else if self.kind == PART_BIG_TUB_8 {
-            // Keep the loaded pads registered under the tube and close the
-            // last thumb joints over the near arc on both sides.
+            // The right palm bears the weight. Roll the left hand around
+            // the cylinder to brace the near side just outside the bearing.
+            // Re-seat the shoulder after IK to absorb the twist bones'
+            // residual without letting the hand drift away from the tube.
+            let wrist = bone("LHand").unwrap();
+            let axis = IMPORT.turn(self.key.turn.turn(Vec3::Z));
+            let centre = IMPORT.turn(self.key.at - shift + self.key.turn.up() * 0.118);
+            let roll = Quat::around(axis, -1.93);
+            let goal = centre + roll.turn(pose.at[wrist] - centre) - axis * 0.052;
+            let desired = roll * pose.turn[wrist];
+            let shoulder = bone("LUpperArm").unwrap();
+            pose.reach(
+                skeleton,
+                [shoulder, bone("LForearm").unwrap()],
+                skeleton.rest[wrist],
+                goal,
+                Vec3::new(1., -0.38, 0.),
+            );
+            pose.shift(skeleton, shoulder, goal - pose.at[wrist]);
+            pose.face(skeleton, wrist, desired, PI);
             for thumb in ["LFinger02", "RFinger02"] {
                 pose.turn(skeleton, bone(thumb).unwrap(), Quat::around(Vec3::X, 0.06));
             }
@@ -576,10 +600,11 @@ impl CarryPose {
             // eyepiece narrows. Oppose the thumb along the sloping leg.
             let axis = IMPORT.turn(axis.direction_or(Vec3::Y));
             let thumb = bone("RFinger0").unwrap();
-            for (digit, spread) in [0.046, -0.15, -0.20, -0.175, -0.63].into_iter().enumerate() {
+            for (digit, spread) in [0.016, -0.15, -0.20, -0.175, -0.63].into_iter().enumerate() {
                 pose.turn(rig, thumb + digit * 3, Quat::around(axis, spread));
             }
-            pose.turn(rig, thumb + 2, Quat::around(axis, -0.045));
+            pose.turn(rig, thumb + 1, Quat::around(axis, -0.025));
+            pose.turn(rig, thumb + 2, Quat::around(axis, 0.019));
         } else {
             for finger in ["RFinger1", "RFinger2", "RFinger3", "RFinger4"] {
                 let knuckle = bone(finger).unwrap();
@@ -598,6 +623,15 @@ impl CarryPose {
             let q = pose.turn[right + i];
             pose.at[left + i] = Vec3::new(-v.x, v.y, v.z);
             pose.turn[left + i] = Quat { x: q.x, y: -q.y, z: -q.z, w: q.w };
+        }
+        if tripod {
+            // Set the left thumb a little higher, then hook its pad
+            // around the leg independently of the right thumb.
+            let thumb = bone("LFinger0").unwrap();
+            let slope = IMPORT.turn(Vec3::new(0.350, 1., -0.202).direction_or(Vec3::Y));
+            pose.turn(rig, thumb, Quat::around(Vec3::Z, -0.13));
+            pose.turn(rig, thumb + 1, Quat::around(slope, -0.025));
+            pose.turn(rig, thumb + 2, Quat::around(slope, 0.088));
         }
     }
 
@@ -753,7 +787,7 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
     let low = if i == 0 { -0.65 } else { -0.46 };
     let carry = Joint { at: eye.at, turn: eye.turn * Quat::around(Vec3::X, pitch.clamp(low, 0.04) - pitch) };
-    let tuck = if i == 0 { Vec3::new(0., -0.038, 0.14) } else { Vec3::ZERO };
+    let tuck = if i == 0 { TUBE_TUCK } else { Vec3::ZERO };
     let held = carry.child(key.at + tuck, key.turn);
     let target = if stage == 3 { rig.assembled()[i] } else { rig.resting()[i] };
     let mut part = held.blend(target, contact);
@@ -1089,18 +1123,22 @@ fn grip_compass(pose: &mut Pose, rig: &Skeleton, arms: &Moving, case: Joint) -> 
         pose.turn[i] = turn * cradle.turn[i];
     }
 
-    let across = case.turn.right();
-    let along = case.turn.turn(Vec3::Z);
-    pose.turn(rig, thumb, Quat::around(across, -1.29));
-    pose.turn(rig, thumb + 1, Quat::around(across, -0.35));
-    pose.turn(rig, thumb + 2, Quat::around(across, -0.06));
-    pose.turn(rig, thumb, Quat::around(along, -0.37));
-    pose.turn(rig, thumb + 1, Quat::around(along, -0.16));
-    pose.turn(rig, thumb + 2, Quat::around(across, 0.10));
-    for (i, bend) in [0.33, 0.37, 0.35, 0.35].into_iter().enumerate() {
-        let base = thumb + 3 * (i + 1);
-        for (j, angle) in [bend, 0.31, 0.22].into_iter().enumerate() {
-            pose.turn(rig, base + j, Quat::around(across, angle));
+    // Rotation vectors in the case frame, fitted to the skinned pads
+    // against the 28 mm knurl and 13 mm high bezel. Leave the first
+    // knuckles low and bring the pads back over the far edge. Start at
+    // the tips so each bend follows the joint nearer the palm.
+    let fingers = [
+        ([-1.38549, 0.14863, 0.006], [-0.30962, -0.05883, -0.587], [0.04455, -0.00996, 0.01097]),
+        ([0.11739, 0.44587, -0.17197], [1.25658, 0.5453, -0.14241], [0.8837, 0.00458, -0.00203]),
+        ([-0.135, 0.08617, 0.01734], [1.26573, 0.34484, -0.02345], [1.01629, 0.08177, 0.0282]),
+        ([-0.2476, -0.22983, -0.06829], [1.21329, 0.4287, -0.04661], [0.68406, -0.01317, -0.00837]),
+        ([0.01375, -0.07647, -0.04102], [1.10122, 0.28192, -0.0612], [0.82557, 0.02373, 0.01971]),
+    ];
+    for (i, (base, middle, tip)) in fingers.into_iter().enumerate() {
+        for (j, bend) in [base, middle, tip].into_iter().enumerate().rev() {
+            let v = Vec3::from_array(bend);
+            let axis = case.turn.turn(v.direction_or(Vec3::X));
+            pose.turn(rig, thumb + 3 * i + j, Quat::around(axis, v.length()));
         }
     }
     Some(())
@@ -3338,6 +3376,88 @@ mod tests {
     }
 
     #[test]
+    fn rolled_cuffs_overlap_the_skin_on_the_same_twist_joint() {
+        let parts = arms();
+        let mesh = parts
+            .iter()
+            .find_map(|part| match part {
+                Part::Level { level: 0, mesh, .. } => Some(mesh),
+                _ => None,
+            })
+            .unwrap();
+        for (sign, twist) in [(-1., 3), (1., 24)] {
+            let wrist = Vec3::new(sign * 0.5553, 0.9881, -0.0764);
+            let axis = Vec3::new(sign * 0.633, -0.680, -0.369);
+            let mut lip = 0_f32;
+            let mut start = f32::INFINITY;
+            for v in mesh.points.as_chunks::<POINT_BYTES>().0 {
+                if v[31] != 64 {
+                    continue;
+                }
+                let p = Vec3::from_array(std::array::from_fn(|k| {
+                    f32::from_le_bytes(v[k * 4..k * 4 + 4].try_into().unwrap())
+                }));
+                if p.x * sign < 0. {
+                    continue;
+                }
+                let d = p - wrist;
+                let depth = d.dot(axis);
+                if v[24] == 210 && depth > 0. {
+                    lip = lip.max(depth);
+                } else if i16::from_le_bytes([v[22], v[23]]) > 6848 && depth < 0.0239 {
+                    start = start.min(depth);
+                    assert!((d - axis * depth).length() < 0.0261);
+                } else {
+                    continue;
+                }
+                assert_eq!((v[32], v[36]), (twist, 255), "wrist seam moves at {p:?}");
+            }
+            assert!(lip - start >= 0.012, "overlap {} mm", 1000. * (lip - start));
+        }
+    }
+
+    #[test]
+    fn braced_tube_keeps_both_hands_on_the_barrel() {
+        let gear = field_gear();
+        let data = gear.arms.moving("arms").unwrap();
+        let rig = Skeleton::of(&data.bones);
+        let points = arms()
+            .into_iter()
+            .find_map(|part| match part {
+                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                _ => None,
+            })
+            .unwrap();
+        for key in CLIPS[2].keys {
+            let carry = CarryPose::new(Joint::default(), PART_BIG_TUB_8, key[0] / 60.);
+            let mut pose =
+                Pose::of_take(&rig, &data.takes[data.take(carry.clip.name).unwrap()], carry.seconds * RATE);
+            let root = carry.root(&mut pose, &rig, |n| data.bone(n));
+            let mut gaps = [f32::INFINITY; 2];
+            let mut visible = false;
+            for (v, vertex) in skinned(&points, &rig, &pose).zip(points.chunks_exact(POINT_BYTES)) {
+                if vertex[32] % 21 < 4 {
+                    continue;
+                }
+                let eye = root.at + root.turn.turn(v);
+                let p = carry.part.turn.inverse().turn(eye - carry.part.at);
+                if p.z < -0.1 && eye.y > 0.546 * eye.z && eye.x.abs() < -0.97 * eye.z {
+                    visible = true;
+                }
+                if (p.z < -0.1 && p.x < -0.06) || (p.z > 0.1 && p.y < 0.04) {
+                    let side = usize::from(p.z > 0.);
+                    gaps[side] = gaps[side].min(p.x.hypot(p.y - 0.118) - 0.118);
+                }
+            }
+            assert!(
+                visible && gaps.iter().all(|gap| gap.abs() < 0.005),
+                "frame {} hands {gaps:?}, visible {visible}",
+                key[0]
+            );
+        }
+    }
+
+    #[test]
     fn manual_and_automatic_compass_share_the_left_grip() {
         let mut gear = field_gear();
         let arms = gear.arms.moving("arms").unwrap();
@@ -3388,9 +3508,20 @@ mod tests {
                 grip_compass(&mut pose, &rig, &data, local).unwrap();
                 let mut seat = f32::INFINITY;
                 let mut rim = f32::INFINITY;
-                for v in skinned(&points, &rig, &pose) {
+                let mut pads = [f32::INFINITY; 5];
+                let thumb = data.bone("LFinger02").unwrap();
+                for (v, vertex) in skinned(&points, &rig, &pose).zip(points.chunks_exact(POINT_BYTES)) {
                     let p = case.turn.inverse().turn(v - case.at) * 1000.;
                     let radius = p.x.hypot(p.z);
+                    for (i, gap) in pads.iter_mut().enumerate() {
+                        if vertex[32] as usize == thumb + 3 * i {
+                            // Distance to either the knurl or the annular top,
+                            // never the flat dial or the open lid.
+                            let knurl = (radius - 28.).hypot(p.y - p.y.clamp(8.35, 11.4));
+                            let bezel = (radius - radius.clamp(24.7, 26.95)).hypot(p.y - 13.);
+                            *gap = gap.min(knurl.min(bezel));
+                        }
+                    }
                     if radius < 26. && p.y < 70. {
                         seat = seat.min(-p.y);
                     }
@@ -3401,6 +3532,7 @@ mod tests {
                     let lid = Quat::around(Vec3::X, -18. * DEG).turn(hinge);
                     assert!(lid.z.abs() > 2. || lid.x.hypot(lid.y - 28.3) > 28.);
                 }
+                assert!(pads.iter().all(|gap| *gap < 1.), "{clip} {frame} fingertip gaps {pads:?} mm");
                 assert!(
                     seat.abs() < 0.7 && (-0.5..1.5).contains(&rim),
                     "{clip} {frame} seat {seat} rim {rim} mm"

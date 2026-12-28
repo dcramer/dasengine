@@ -2073,7 +2073,7 @@ def skyline():
     roll = Random(6516)
     layers = bytearray()
     for tier, (radius, count, rgb) in enumerate([
-            (86, 1536, (24, 37, 46)), (90, 768, (44, 57, 82)), (94, 1024, (70, 83, 119))]):
+            (86, 1536, (20, 32, 37)), (90, 768, (67, 88, 122)), (94, 1024, (113, 128, 176))]):
         profile = []
         for i in range(count):
             a = tau*i/count
@@ -2081,16 +2081,16 @@ def skyline():
             swell = sin(5*a+tier*2)+.53*cos(11*a-tier)+.23*sin(27*a+4*tier)
             if tier == 0:
                 # Broken crowns along the nearest saddle.
-                h = 5.1 + swell + roll.uniform(-.42, .33) + (i%3 == 1)*roll.uniform(.22, 1.18)
+                h = 4.68 + .56*swell + roll.uniform(-.42, .33) + (i%3 == 1)*roll.uniform(.22, 1.18)
             elif tier == 1:
-                h = 7.35 + 1.6*swell + .23*sin(51*a) + roll.uniform(-.15, .15)
+                h = 8.22 + .69*swell + .23*sin(51*a) + roll.uniform(-.15, .15)
             else:
                 teeth = 1-abs(sin(13*a+.48*sin(5*a)))
-                h = 8.6 + 1.23*swell + 3.1*teeth + .38*cos(43*a) + roll.uniform(-.29, .29)
-            h = 1.6 + (h-1.6)*(1-.34*sin(a)**10)*(1-.62*notch)
+                h = 11.46 + .76*swell + 2.48*teeth + .38*cos(43*a) + roll.uniform(-.29, .29)
+            h = 1.6 + (h-1.6)*(1-.18*sin(a)**10)*(1-.62*notch)
             profile.append([(radius*cos(a), y, radius*sin(a), 0, 0) for y in (-8, h)])
         faces = [[*profile[i], *reversed(profile[i-1])] for i in range(count)]
-        layers.extend(painted(faces, lambda p: (*rgb, 255, 255, 0, tier, 0)))
+        layers.extend(painted(faces, lambda p: (*rgb, 255, 255, 0, (0, 2, 4)[tier], 0)))
     return layers
 
 
@@ -2134,7 +2134,7 @@ def yard_finish(source, out):
     out.mkdir(parents=True, exist_ok=True)
     tool = house_props.contact_tool(out)
     original = gzip.decompress(source.read_bytes())
-    names = ["horizon", "joinery", "lamp_strings", "grounds"]
+    names = ["horizon", "joinery", "grounds"]
     subprocess.run([tool, "extract", *names], cwd=out, input=original, check=True)
     for name in names:
         file = out/(name+"-0.raw")
@@ -2159,10 +2159,12 @@ def yard_finish(source, out):
                 if all(abs(p[1]) < .0001 for p in points):
                     face = lawn_color(points)
             result.extend(face)
-        if name == "lamp_strings":
-            # A warm white core fades through the amber frosting at the neck.
-            result = light_glass(data)
         file.write_bytes(result)
+    glass, filaments = light_glass()
+    for name, mesh in [("lamp_strings", glass), ("filaments", filaments),
+                       ("shelf_notes", shelf_notes()), ("fridge_bins", door_bins())]:
+        (out/(name+"-0.raw")).write_bytes(mesh)
+        names.append(name)
     raw = subprocess.check_output([tool, "save", *names], cwd=out, input=original)
     (CLIENT/"assets/yard.pack").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
 
@@ -2185,24 +2187,115 @@ def lawn_color(points):
     return out
 
 
-def light_glass(raw):
-    # Recover the centres from the known catenaries, independent of the
-    # importer's triangle order. The nearest bulb is over 0.57 m away.
-    centres = []
+class Details:
+    """Small untextured fittings in a shared local frame, in metres."""
+    def __init__(self, origin=ZERO, yaw=0):
+        self.origin, self.yaw = origin, yaw
+        self.faces = defaultdict(list)
+
+    def emit(self, paint):
+        def surface(_, points, uv):
+            self.faces[paint].append([(*add(self.origin, rotate(p, Y, self.yaw)), 0, 0) for p in points])
+        return surface
+
+    def box(self, rgb, at, size, bevel=.002, axis=Y, angle=0, rough=165, glow=0):
+        board(self.emit((*rgb, 255, rough, 0, glow, 0)), "cream", at, size, bevel, axis, angle)
+
+    def spin(self, rgb, at, rings, rough=60, sides=24):
+        turned(self.emit((*rgb, 255, rough, 0, 0, 0)), "cream", at, rings, sides)
+
+    def mesh(self):
+        return b"".join(painted(faces, lambda p: paint) for paint, faces in self.faces.items())
+
+
+def shelf_notes():
+    # Front edge of the shelf is x=10.1475, between the drawer pedestals.
+    book = Details((10.33, .2605, -.97), -1.37)
+    book.box((107, 48, 31), (0, .003, 0), (.362, .006, .242))
+    paper = (237, 220, 178)
+    for s in SIGNS:
+        book.box(paper, (s*.088, .015, 0), (.172, .018, .234), .002, Z, .022*s)
+        for j in range(9):
+            x = s*.088
+            z = -.077+j*.019
+            book.box((137, 148, 154), (x, .0242, z), (.142, .0004, .0007), 0, Z, .022*s)
+            if j < (7 if s < 0 else 3):
+                for k in range(3):
+                    dx = -.049 + k*.044
+                    book.box((73, 78, 84), (x+dx, .0244+dx*.022*s, z-.005),
+                             (.027+.009*sin(j*3+k), .0006, .002), 0, Z, .022*s)
+    pencil = Details((10.30, .265, -.717), .26)
+    pencil.box((219, 138, 39), ZERO, (.174, .009, .009), .002)
+    pencil.box((224, 107, 83), (.095, 0, 0), (.016, .009, .009))
+    pencil.box((220, 184, 128), (-.092, 0, 0), (.010, .006, .006))
+    pencil.box((49, 43, 39), (-.099, 0, 0), (.004, .003, .003), .001)
+    fleece = Details((10.39, .2611, -.42), -.08)
+    for j, (x, z) in enumerate([(0, 0), (.012, -.009), (-.006, .006)]):
+        y = .023 + j*.044
+        fleece.box((66, 98, 104), (x, y, z), (.367, .046, .38), .017, rough=248)
+        for stripe in (.108, .129):
+            fleece.box((199, 173, 127), (x, y, z+stripe), (.369, .047, .009), .003)
+    return book.mesh()+pencil.mesh()+fleece.mesh()
+
+
+def door_bins():
+    # Hinge-local +X faces into the cabinet. Nest in the gaps between
+    # shelves, leaving 110 mm behind the gasket for the furthest rail.
+    d = Details()
+    pearl, trim = (229, 235, 231), (141, 178, 181)
+    d.box(pearl, (.005, -.01, .438), (.012, 1.018, .726), .005)
+    for y, z, width in [(-.272, .43, .624), (.012, .423, .61), (.294, .35, .454)]:
+        d.box(pearl, (.057, y, z), (.096, .012, width), .005)
+        d.box(pearl, (.100, y+.033, z), (.010, .060, width), .004)
+        d.box(trim, (.100, y+.058, z), (.011, .008, width+.001), .003)
+        for side in SIGNS:
+            d.box(pearl, (.054, y+.034, z+side*(width-.01)/2), (.087, .064, .010), .004)
+    # Low butter keeper with a contrasting pull, above the condiments.
+    d.box((247, 206, 122), (.055, .353, .33), (.077, .106, .277), .017)
+    d.box(pearl, (.055, .411, .33), (.082, .013, .285), .005)
+    d.box(trim, (.055, .425, .33), (.035, .018, .077), .008)
+    for y, z, height, radius, color, cap in [
+            (-.266, .194, .172, .034, (169, 43, 28), (241, 218, 185)),
+            (-.266, .28, .164, .037, (233, 160, 31), (154, 47, 27)),
+            (-.266, .562, .169, .029, (64, 85, 48), (52, 49, 36)),
+            (-.266, .632, .163, .028, (124, 43, 24), (191, 59, 25)),
+            (.018, .291, .124, .038, (82, 111, 62), (178, 138, 71)),
+            (.018, .413, .158, .034, (241, 208, 135), (52, 102, 124))]:
+        at = (.055, y, z)
+        neck = height*.69
+        d.spin(color, at, [(0, radius*.88), (.005, radius), (neck, radius),
+                           (neck+.018, radius*.91), (height-.024, .015), (height, .014)], 42)
+        d.spin(cap, at, [(height-.004, .017), (height+.014, .017), (height+.016, .015)], 104)
+        d.spin((255, 239, 197), at, [(.046, radius+.001), (neck-.007, radius+.001)], 145)
+        d.spin(cap, at, [(neck-.015, radius+.0016), (neck-.011, radius+.0016)], 128)
+    return d.mesh()
+
+
+def light_glass():
+    # Smooth pear profile. Preserve the original ten-sided socket assembly's
+    # exact projected width across the cable and the low point at -150 mm.
+    glass, filaments = Details(), Details()
     anchors = [(-12.522, 3.26, -.944), (-5.935, 3.23, -6.465), (4.335, 3.23, -6.465), (5.13, 3.12, 1.72)]
+    profile = [(-150, 4), (-149, 10), (-146, 17), (-141, 24), (-135, 30), (-128, 35),
+               (-120, 38), (-113, 39), (-106, 38.4), (-99, 36), (-92, 32), (-85, 26),
+               (-79, 21), (-74, 18), (-70, 17)]
     for (a, b), count in zip(pairwise(anchors), (14, 17, 14)):
         for i in range(count):
             t = (i+.5)/count
             sag = .385*(cosh(.9)-cosh(1.8*t-.9)*cosh(.9/count))/(cosh(.9)-1)
             x, y, z = [u+(v-u)*t for u, v in zip(a, b)]
-            centres.append((-x, y-sag, -z))
-    result = bytearray()
-    for x, y, z, *row in CORNER.iter_unpack(raw):
-        _, top, _ = min(centres, key=lambda c: (c[0]-x)**2+(c[2]-z)**2)
-        hot = max(0, 1-abs(top-y-.114)/.034)
-        row[6:13] = [255, round(134+60*hot), round(50+52*hot), 255, 83, 0, round(16+51*hot)]
-        result.extend(CORNER.pack(x, y, z, *row))
-    return result
+            glass.origin = filaments.origin = (x, y-sag, z)
+            glass.yaw = filaments.yaw = atan2(a[Z]-b[Z], b[X]-a[X])
+            shell = glass.emit((255, 201, 128, 255, 39, 0, 10, 0))
+            def compressed(mat, pts, uv):
+                shell(mat, [(x, y, z*cos(pi/10)) for x, y, z in pts], uv)
+            turned(compressed, "cream", ZERO, [(h*.001, r*.001) for h, r in profile], 24)
+            for side in SIGNS:
+                filaments.box((159, 106, 59), (side*.006, -.086, 0), (.002, .028, .002), .0005)
+                filaments.box((255, 184, 75), (side*.009, -.114, 0), (.003, .034, .003),
+                              .001, Z, .19*side, glow=210)
+            filaments.box((255, 165, 61), (0, -.131, 0), (.026, .002, .002), .0006, glow=190)
+    return glass.mesh(), filaments.mesh()
 
 
 if __name__ == "__main__":
