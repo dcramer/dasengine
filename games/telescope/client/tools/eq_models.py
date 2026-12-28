@@ -19,6 +19,8 @@ The 40° tilt is already in these meshes. Only cw5 and larkspur80 need the
 extra X tilt: apply it first, then R or R * D respectively. Their centres
 are CROSS + R(-d*DEC), 110 <= d <= 382, and CROSS + R(184*DEC).
 
+cw25 and cw15 use the same frame as cw5, through-bore along Y and lock on +X.
+
 LARKSPUR_VISUAL_BACK = (0, 0, 0.390001) metres, 1 µm beyond the nominal
 390 mm face for packed vertex rounding. Seat the star diagonal or
 camera along +Z, or turn an eyepiece +90 degrees about X at this shoulder.
@@ -89,6 +91,8 @@ finishes = {
     "latitude": ("ffffff", .48, .35),
     "needle": ("ff3021", .31, .42),
     "scale": ("ffffff", .39, .38),
+    "stamp": ("ffffff", .73, .32),
+    "brushed_brass": ("eac073", .31, .86),
     "stencil": ("ffffff", .79, .26),
     "label": ("ffffff", .23, .16),
     "glass": ("ffffff", .085, .43),
@@ -195,6 +199,20 @@ def atlas(folder, name):
                 r = min(1, ((x-96)**2+(y-416)**2)/88**2)
                 rgb.putpixel((x, y), (15+int(25*r*r), 43+int(69*sin(3*r)),
                                       80+int(35*sin(4*r))))
+    elif name in ("cw25", "cw15"):
+        # Project the whole recessed face onto the bottom of the atlas.
+        # Cut into the powder coat with a bright floor and sloping sides.
+        cuts = Image.new("L", rgb.size)
+        ImageDraw.Draw(cuts).text((256, 421), name[2]+".5 KG", font=ImageFont.load_default(33),
+                                  anchor="mm", fill=255, stroke_width=1)
+        draw.rectangle((72, 148, 440, 511), "#2c2f35")
+        rgb.paste("#d4cfc0", mask=cuts)
+        def relief(dx, dy):
+            return ImageChops.subtract(ImageChops.offset(cuts, dx, dy),
+                                       ImageChops.offset(cuts, -dx, -dy), 3, 128)
+        bevel = Image.merge("RGB", (relief(-1, 0), relief(0, 1), Image.new("L", rgb.size, 255)))
+        normal.paste(bevel.crop((72, 148, 441, 512)), (72, 148))
+        orm.paste((255, 120, 255), mask=cuts)
     elif name == "cw5":
         for y in range(144, 368):
             for x in range(512):
@@ -207,7 +225,7 @@ def atlas(folder, name):
 
 
 def uv(mat, u, v):
-    if mat in ("steel", "nickel"):
+    if mat in ("steel", "nickel", "brushed_brass"):
         return (8+112*u, 8+112*v)
     if mat in ("iron", "cast"):
         return (136+112*u, 8+112*v)
@@ -289,6 +307,9 @@ class Model:
                         side = 2*i//sides
                         coord = (16+480*(t if side == 1 else 1-t),
                                  228-960*(u-.25-side*.5)*(-1)**side)
+                    elif mat == "stamp":
+                        f = 174*radius/max(old, r)
+                        coord = (256+f*cos(tau*u), 330-f*sin(tau*u))
                     elif mat == "stencil":
                         coord = (8+496*(u-.375)*4, 175+176*(1-t))
                     elif dh == 0:
@@ -479,6 +500,31 @@ def cw5(m):
     m.drum(O, X, 83, 96, 5, "gold", 20)
     m.knob(X*96, X, 17, 19, flutes=1.3)
     m.drum(O, X, 116.6, 119, 7, "gold", 24, .6)
+
+
+def trim_weight(m, r, half):
+    # One closed casting. Raised feet protect both the engraving and bore.
+    h = half
+    m.turn(O, Y, [(10, 1-h), (11, -h, "nickel"), (17, -h, "iron"),
+                  (19, 2-h, "iron"), (r-8, 2-h, "iron"), (r-6, -h, "iron"),
+                  (r-3, -h, "iron"), (r-1, 1-h, "iron"), (r, 3-h, "iron"),
+                  (r, h-3, "iron"), (r-1, h-1, "iron"), (r-3, h, "iron"),
+                  (r-6, h, "iron"), (r-8, h-2, "iron"), (19, h-2, "stamp"),
+                  (17, h, "iron"), (11, h, "iron"), (10, h-1, "nickel"),
+                  (10, 1-h, "black")], 64)
+    m.drum(X*r, X, -3, 4, 9, "iron", 24, 1.3)
+    m.drum(X*r, X, 4, 8, 7, "brushed_brass", 6, .5)
+    m.drum(X*r, X, 8, 16, 4, "brushed_brass", 16, .4)
+    m.knob(X*(r+16), X, 11.5, 13, "brushed_brass", .8)
+    m.drum(X*r, X, 30.6, 32.6, 4.7, "gold", 20, .35)
+
+
+def cw25(m):
+    trim_weight(m, 62, 17)
+
+
+def cw15(m):
+    trim_weight(m, 52, 14)
 
 
 # Polar axis points at the north celestial pole. The declination axis is
@@ -813,7 +859,7 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
     out = Path(sys.argv[1]).resolve()
     out.mkdir(exist_ok=True, parents=True)
-    shapes = (tripod, eq_head, eq_cradle, eq_ra, eq_saddle, cw5, larkspur80)
+    shapes = (tripod, eq_head, eq_cradle, eq_ra, eq_saddle, cw5, larkspur80, cw25, cw15)
     for build in shapes:
         model = Model()
         build(model)
@@ -827,10 +873,11 @@ if __name__ == "__main__":
         pack = here.parents[1]/"assets/eq_gear.pack"
         path = out/pack.name
         subprocess.run(["cargo", "das", "import", path, "pixels=2250", "pixels.eq_head=24000",
+                        "pixels.cw25=4300", "pixels.cw15=4300",
                         *(out/f"{shape.__name__}.gltf" for shape in shapes)],
                        cwd=here.parents[4], check=True)
         # Simplification can fold the collar and shoe onto adjacent faces.
-        # Trim only Larkspur, preserving the other six meshes at every level.
+        # Trim only Larkspur, preserving the other eight meshes at every level.
         data = edit_levels(contact_tool(out), path, "larkspur80")
         if "--check" in sys.argv:
             if data != pack.read_bytes():
