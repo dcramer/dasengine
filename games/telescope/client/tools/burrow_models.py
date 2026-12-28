@@ -64,7 +64,7 @@ else:
         "edge_plum": ("544263", .12, .45),
         "gasket": ("17191d", .73, 0),
         "retainer": ("191c22", .56, .58),
-        "primary_teal": ("60858a", .17, .88),
+        "primary_teal": ("507074", .25, .88),
         "primary_indigo": ("786987", .17, .88),
         "optic": ("ffffff", .09, .48),
         "engraved": ("ffffff", .32, .75),
@@ -595,6 +595,10 @@ def design(out):
                 m.faces[mat] = [(p, n, uv("steel", (u-272)/64, (v-24)/64))
                                 for p, n, (u, v) in m.faces[mat]]
         data = {key: (finishes[key], corners) for key, corners in m.faces.items()}
+        if name == "burrow127":
+            # Darker flock on this tube only. Preserve the continuous liner
+            # and its vertex order through both levels of simplification.
+            data["flock"] = (("0d1117", .98, 0), m.faces["flock"])
         (out/f"{name}.json").write_text(json.dumps(data))
         print(name, sum(len(c) for c in m.faces.values())//3, "triangles", flush=True)
 

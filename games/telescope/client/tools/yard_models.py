@@ -2336,32 +2336,41 @@ def door_bins():
     return d.mesh()
 
 
-def bulb_shell(origin, yaw):
-    # Meridian in mm, from the sealed tip to the socket. Use the tangent
-    # of the profile for a single normal shared by every incident triangle.
-    profile = [(-150, 0), (-149.6, 6), (-148.2, 12), (-145.8, 18), (-142.3, 23.5),
-               (-138, 28.4), (-133, 32.6), (-128, 35.6), (-123, 37.6), (-118, 38.7),
-               (-113, 39), (-108, 38.6), (-103, 37.4), (-98, 35.3), (-93, 32.1),
-               (-88, 28.2), (-83, 24), (-78, 20.4), (-74, 18.5), (-70, 18)]
-    # Uniform Catmull-Rom interpolation through the measured radii.
-    # Spend two extra rings per span on the shoulder and easing into
-    # the socket. Mirror the last handle to end on a vertical tangent.
-    knots = profile + [(-66, 18.5)]
-    profile = [knots[0]]
-    for i in range(1, len(knots)-2):
-        steps = 3 if i >= 12 else 2
-        for j in range(steps):
+def bulb_profile():
+    # Uniform cubic B-spline in (height, radius) mm. Each span is a
+    # cubic Bezier with the same first and second derivatives at joins.
+    # Mirror the tip handles and finish parallel to the socket. The
+    # three controls at the equator give exactly 39 mm at zero slope.
+    controls = [(-149.4, -8), (-150.3, 0), (-149.4, 8), (-147.3, 16),
+                (-142.7, 24), (-136, 31), (-129, 35.7), (-121, 38.4),
+                (-113, 39.3), (-105, 38.4), (-97, 35.45), (-90, 30),
+                (-83, 23.6), (-78, 19.7), (-74, 18), (-70, 18), (-66, 18)]
+    for i in range(len(controls)-3):
+        # Evaluate the cubic and its analytic tangent together. The old
+        # secants straddled unequal intervals near the shoulder.
+        steps = 5 if i >= 10 else 3
+        for j in range(steps + (i == len(controls)-4)):
             t = j/steps
-            profile.append(tuple(b + .5*t*((c-a) + t*((2*a-5*b+4*c-d) + t*(3*(b-c)+d-a)))
-                                 for a, b, c, d in zip(*knots[i-1:i+3])))
-    profile.append(knots[-2])
-    sides = 64
-    # The collider is the original decagonal bulb's local bounding box.
+            sample = []
+            for a, b, c, d in zip(*controls[i:i+4]):
+                p = (a+4*b+c)/6
+                q = (c-a)/2
+                r = (a-2*b+c)/2
+                s = (d-3*c+3*b-a)/6
+                sample.append((p+t*(q+t*(r+t*s)), q+t*(2*r+3*t*s)))
+            (h, dh), (radius, dr) = sample
+            yield h, radius, dh, dr
+
+
+def bulb_shell(origin, yaw):
+    # Keep the original 64 azimuths at maximum diameter for identical
+    # rotated bounds. Double the sampling near the ferrule. The tiny
+    # first rings need fewer spokes to stay distinct after quantization
+    # across the full 17 m of cable.
     width = cos(pi/10)
     rows = []
-    for j, (h, radius) in enumerate(profile):
-        lo, hi = profile[max(j-1, 0)], profile[min(j+1, len(profile)-1)]
-        dh, dr = hi[0]-lo[0] if j else 0, hi[1]-lo[1]
+    for h, radius, dh, dr in bulb_profile():
+        sides = 32 if h < -144 else 64 if h < -83.5 else 128
         ring = []
         for i in range(sides):
             c, s = cos(tau*i/sides), sin(tau*i/sides)
@@ -2373,10 +2382,15 @@ def bulb_shell(origin, yaw):
         rows.append(ring)
     shell = bytearray()
     for j, (a, b) in enumerate(pairwise(rows)):
-        for i in range(sides):
-            shell.extend(a[i-1]+b[i-1]+b[i])
+        stride = len(b)//len(a)
+        for i in range(len(a)):
+            k = stride*i
+            if stride == 2:
+                # Share the midpoint with the finer ring, leaving no T joins.
+                shell.extend(a[i-1]+b[k-2]+b[k-1])
+            shell.extend(a[i-1]+b[k-1]+b[k])
             if j:
-                shell.extend(a[i-1]+b[i]+a[i])
+                shell.extend(a[i-1]+b[k]+a[i])
     return shell
 
 

@@ -15,7 +15,7 @@ pub struct Foliage {
     pack: Pack,
     version: usize,
     garden: Option<Copies>,
-    wings_loaded: bool,
+    insects_loaded: bool,
 }
 
 impl Foliage {
@@ -24,7 +24,7 @@ impl Foliage {
         self.pack.ask_all();
         self.version = 0;
         self.garden = None;
-        self.wings_loaded = false;
+        self.insects_loaded = false;
     }
 
     pub fn draw(&mut self, scene: &mut Scene) {
@@ -58,11 +58,12 @@ impl Foliage {
             if scene.wind == Vec3::ZERO {
                 scene.wind = Vec3::new(0.85, 0., 0.38);
             }
-            if !self.wings_loaded {
+            if !self.insects_loaded {
                 for (j, side) in [-1., 1.].into_iter().enumerate() {
                     scene.meshes.push((moth_mesh(j), Some(Packed::from(&moth_wing(side)).into())));
                 }
-                self.wings_loaded = true;
+                scene.meshes.push((abdomen_mesh(), Some(Packed::from(&moth_abdomen()).into())));
+                self.insects_loaded = true;
             }
             insects(scene);
             scene.copies.push(Copies { at: -scene.eye.at.narrow(), ..garden.clone() });
@@ -151,6 +152,52 @@ fn moth_mesh(side: usize) -> MeshId {
     MeshId::made(3 + side as u32)
 }
 
+fn abdomen_mesh() -> MeshId {
+    MeshId::made(5)
+}
+
+// A spindle, fuller under the wings and tapered towards the tail (+Z).
+// Derive the normals from the same meridian to keep the tips round.
+fn moth_abdomen() -> Mesh {
+    const RINGS: u32 = 24;
+    const SIDES: u32 = 24;
+    let mut mesh = Mesh::default();
+    for i in 0..=RINGS {
+        let (s, c) = sin_cos(TAU * 0.5 * i as f32 / RINGS as f32);
+        let radius = 2.05 * s * (1. + 0.28 * c);
+        let slope = 2.05 * (c + 0.28 * (c * c - s * s));
+        let z = 2.8 - 6.7 * c;
+        let pole = i == 0 || i == RINGS;
+        let start = mesh.points.len() as u32;
+        for j in 0..if pole { 1 } else { SIDES } {
+            let (y, x) = sin_cos(TAU * j as f32 / SIDES as f32);
+            let ray = Vec3::new(x, y, 0.);
+            mesh.points.push(MeshPoint {
+                at: (ray * radius + Vec3::Z * z) * 0.001,
+                facing: (ray * (6.7 * s) - Vec3::Z * slope).direction_or(Vec3::Z),
+                color: Vec3::new(0.67, 0.45, 0.25) * (0.93 + 0.07 * c),
+                roughness: 0.94,
+                glow: 0.07,
+                ..MeshPoint::default()
+            });
+        }
+        if i > 0 {
+            for j in 0..SIDES {
+                let next = (j + 1) % SIDES;
+                let a = if i == 1 { 0 } else { start - SIDES + j };
+                let b = if pole { start } else { start + next };
+                if i > 1 {
+                    mesh.order.extend([a, start - SIDES + next, b]);
+                }
+                if !pole {
+                    mesh.order.extend([a, b, start + j]);
+                }
+            }
+        }
+    }
+    mesh
+}
+
 // Small, local flights over the shrub line. The two porch moths orbit
 // the actual sconces only while their shared light is on.
 fn insects(scene: &mut Scene) {
@@ -215,30 +262,50 @@ fn insects(scene: &mut Scene) {
         }
         // A narrower abdomen runs into the rounded shoulders. Keep the
         // thorax forward of the lantern, even at the peak of the pulse.
-        let radius = if moth { 0.0021 } else { 0.0028 };
         let color = if moth { Vec3::new(0.67, 0.45, 0.25) } else { Vec3::new(0.26, 0.13, 0.065) };
-        let abdomen = Item {
-            id: named("insect_body", i as u64),
-            at,
+        let shoulder = if moth { 0.00255 } else { 0.0031 };
+        let thorax = Item {
+            id: named("insect_thorax", i as u64),
+            at: at + flight.forward() * if moth { 0.003 } else { 0.0024 },
             turn: flight,
-            size: Vec3::new(2. * radius, 2. * radius, if moth { 0.019 } else { 0.011 }),
-            rounding: radius,
-            color,
+            size: Vec3::new(2. * shoulder, 2. * shoulder, if moth { 0.0074 } else { 0.0064 }),
+            rounding: shoulder,
+            color: color * 0.9,
             roughness: if moth { 0.94 } else { 0.39 },
             glow: 0.07,
             ..Item::default()
         };
-        scene.items.push(abdomen);
-        let shoulder = if moth { 0.00255 } else { 0.0031 };
-        scene.items.push(Item {
-            id: named("insect_thorax", i as u64),
-            at: at + flight.forward() * if moth { 0.003 } else { 0.002 },
-            size: Vec3::new(2. * shoulder, 2. * shoulder, if moth { 0.009 } else { 0.0072 }),
-            rounding: shoulder,
-            color: color * 0.9,
-            ..abdomen
-        });
-        if !moth {
+        scene.items.push(thorax);
+        let id = named("insect_body", i as u64);
+        if moth {
+            scene.bodies.push(Body { id, mesh: abdomen_mesh(), at, turn: flight, ..Body::default() });
+            scene.items.push(Item {
+                id: named("moth_head", i as u64),
+                at: at + flight.forward() * 0.0075,
+                size: Vec3::new(0.004, 0.004, 0.004),
+                rounding: 0.002,
+                color: color * 0.76,
+                ..thorax
+            });
+        } else {
+            // Step down in radius beneath the wing cases and into the
+            // lantern. Both segments stay dark throughout the pulse.
+            scene.items.push(Item {
+                id,
+                at,
+                size: Vec3::new(0.0056, 0.0056, 0.007),
+                rounding: 0.0028,
+                color,
+                ..thorax
+            });
+            scene.items.push(Item {
+                id: named("firefly_waist", i as u64),
+                at: at - flight.forward() * 0.0035,
+                size: Vec3::new(0.0048, 0.0048, 0.0056),
+                rounding: 0.0024,
+                color,
+                ..thorax
+            });
             scene.items.push(Item {
                 id: named("insect_lantern", i as u64),
                 at: tail,
@@ -286,12 +353,14 @@ fn insects(scene: &mut Scene) {
                 });
                 continue;
             }
+            // Nest the cases into the back, leaving the rounded
+            // shoulders and the narrow join to the lantern exposed.
             scene.items.push(Item {
                 id: named("firefly_case", wing),
-                at: at + flight.turn(Vec3::new(side * 0.00155, 0.00175, 0.0004)),
-                size: Vec3::new(0.0029, 0.0029, 0.010),
-                rounding: 0.00145,
-                turn: flight,
+                at: at + flight.turn(Vec3::new(side * 0.00145, 0.00135, 0.0008)),
+                size: Vec3::new(0.0028, 0.0028, 0.0074),
+                rounding: 0.0014,
+                turn: flight * Quat::around(Vec3::Y, -side * 0.02),
                 roughness: 0.32,
                 color: Vec3::new(0.32, 0.17, 0.085),
                 ..Item::default()

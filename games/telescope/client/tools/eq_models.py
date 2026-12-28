@@ -199,11 +199,12 @@ def atlas(folder, name):
                 r = min(1, ((x-96)**2+(y-416)**2)/88**2)
                 rgb.putpixel((x, y), (15+int(25*r*r), 43+int(69*sin(3*r)),
                                       80+int(35*sin(4*r))))
-    elif name in ("cw25", "cw15"):
-        # Project the whole recessed face onto the bottom of the atlas.
+    elif name in ("cw5", "cw25", "cw15"):
+        # Leave room above the 5 kg face for the existing side stencil.
+        label, y, size = ("5 KG", 463, 26) if name == "cw5" else (name[2]+".5 KG", 421, 33)
         # Cut into the powder coat with a bright floor and sloping sides.
         cuts = Image.new("L", rgb.size)
-        ImageDraw.Draw(cuts).text((256, 421), name[2]+".5 KG", font=ImageFont.load_default(33),
+        ImageDraw.Draw(cuts).text((256, y), label, font=ImageFont.load_default(size),
                                   anchor="mm", fill=255, stroke_width=1)
         draw.rectangle((72, 148, 440, 511), "#2c2f35")
         rgb.paste("#d4cfc0", mask=cuts)
@@ -213,13 +214,15 @@ def atlas(folder, name):
         bevel = Image.merge("RGB", (relief(-1, 0), relief(0, 1), Image.new("L", rgb.size, 255)))
         normal.paste(bevel.crop((72, 148, 441, 512)), (72, 148))
         orm.paste((255, 120, 255), mask=cuts)
-    elif name == "cw5":
-        for y in range(144, 368):
+    if name == "cw5":
+        for y in range(136, 244):
             for x in range(512):
                 fleck = rng.randrange(-4, 5)
                 rgb.putpixel((x, y), (44+fleck, 47+fleck, 53+fleck))
                 normal.putpixel((x, y), (rng.randrange(111, 146), rng.randrange(111, 146), 254))
-        text(256, 260, "5 kg", 100, "#dfded3")
+        stencil = Image.new("L", (512, 176))
+        ImageDraw.Draw(stencil).text((256, 88), "5 kg", font=ImageFont.load_default(100), anchor="mm", fill=255)
+        rgb.paste("#dfded3", (0, 146), stencil.resize((512, 88), Image.Resampling.LANCZOS))
     for suffix, image in zip(("color", "normal", "orm"), (rgb, normal, orm)):
         image.save(folder / f"{name}_{suffix}.png")
 
@@ -269,6 +272,8 @@ class Model:
                 mat = profile_mat
                 if mat == "label" and not 11 <= i % 32 < 21:
                     mat = "pearl"
+                if mat == "stamp5":
+                    mat = "stamp"
                 if mat == "stencil" and not 24 <= i < 40:
                     mat = "iron"
 
@@ -308,10 +313,11 @@ class Model:
                         coord = (16+480*(t if side == 1 else 1-t),
                                  228-960*(u-.25-side*.5)*(-1)**side)
                     elif mat == "stamp":
-                        f = 174*radius/max(old, r)
-                        coord = (256+f*cos(tau*u), 330-f*sin(tau*u))
+                        centre, reach = (378, 124) if profile_mat == "stamp5" else (330, 174)
+                        f = reach*radius/max(old, r)
+                        coord = (256+f*cos(tau*u), centre-f*sin(tau*u))
                     elif mat == "stencil":
-                        coord = (8+496*(u-.375)*4, 175+176*(1-t))
+                        coord = (8+496*(u-.375)*4, 146+88*(1-t))
                     elif dh == 0:
                         f = .48*radius/max(old, r)
                         coord = uv(mat, .5+f*cos(tau*u), .5-f*sin(tau*u))
@@ -492,7 +498,7 @@ def cw5(m):
                   (27, -21, "iron"), (61, -21, "iron"), (64, -24, "iron"),
                   (68, -24, "iron"), (71, -22, "iron"), (72.5, -18, "iron"),
                   (72.5, 18, "stencil"), (71, 22, "iron"), (68, 24, "iron"),
-                  (64, 24, "iron"), (61, 21, "iron"), (27, 21, "iron"),
+                  (64, 24, "iron"), (61, 21, "iron"), (27, 21, "stamp5"),
                   (24, 24, "iron"), (12, 24, "iron"), (10, 22, "nickel"),
                   (10, -22, "black")], 64)
     m.drum(O, X, 68, 77, 12, "iron", 24, 2)
@@ -873,7 +879,7 @@ if __name__ == "__main__":
         pack = here.parents[1]/"assets/eq_gear.pack"
         path = out/pack.name
         subprocess.run(["cargo", "das", "import", path, "pixels=2250", "pixels.eq_head=24000",
-                        "pixels.cw25=4300", "pixels.cw15=4300",
+                        "pixels.cw5=4300", "pixels.cw25=4300", "pixels.cw15=4300",
                         *(out/f"{shape.__name__}.gltf" for shape in shapes)],
                        cwd=here.parents[4], check=True)
         # Simplification can fold the collar and shoe onto adjacent faces.

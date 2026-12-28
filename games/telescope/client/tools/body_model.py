@@ -34,8 +34,6 @@ class Skeleton:
 
 
 def portrait(picture):
-    # Mirror rays sample mip 2 at best. Give the limbal ring and key light
-    # enough width to survive a four-to-one reduction and BC compression.
     sharp = picture.filter(ImageFilter.UnsharpMask(3.2, 140, 5))
     pixels = np.array(sharp, dtype=float)
     y, x = np.mgrid[:1024, :1024]
@@ -49,31 +47,38 @@ def portrait(picture):
     nose = np.exp(-(u/38)**4-((y-359)/14)**2)
     mouth = np.exp(-(u/55)**4-((y-413)/17)**2)
     low = np.asarray(picture.filter(ImageFilter.GaussianBlur(6)), dtype=float)
-    contrast = .48*brow + .64*lid + .45*nose + .52*mouth
+    contrast = .58*brow + .72*lid + .54*nose + .62*mouth
     pixels += contrast[:, :, None] * np.clip(pixels-low, -32, 32)
 
+    # Follow the upper lash roots out from each tear duct, fading at
+    # both corners. Keep the fold above them and the lower lids soft.
+    t = (u-69)/31
+    lash = np.clip(1-t*t, 0, 1) * np.exp(-((y-(281+10*t*t+2*t))/2.1)**2)
+    pixels[:, :, :3] *= 1-.42*lash[:, :, None]
+
     result = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
-    # Paint at the final texel density in the free corner below the hair.
-    island = result.crop((206, 891, 334, 1019)).resize((256, 256), Image.Resampling.LANCZOS)
-    eye = np.array(island, dtype=float)
-    patch = eye[:, :, :3]
-    dy, dx = np.mgrid[-128:128, -128:128] + .5
-    # Centre the pupil in the visible opening below the upper lid.
-    dy -= 6
+    # A 128-texel iris gives mirror rays 32 texels across at mip 2.
+    # The two eyes share the unused square below the hair.
+    dy, dx = np.mgrid[-160:160, -160:160] + .5
+    dy -= 18  # centre the iris in the opening below the lid
     r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
-    fibre = 7*np.sin(19*a+.12*r) + 9*np.sin(31*a-.1*r) + 4*np.cos(47*a)
-    amber = np.exp(-((r-21)/8)**2)
-    value = 81 + fibre + 30*amber + .85*dy
-    iris = value[:, :, None] * [1.13, .84, .59]
-    # Dark-adapted pupil, narrow limbal ring and an offset corneal
-    # reflection. Leave a full dark core even in the 256px mirror mip.
-    for edge, tint in [(r-16, [7, 6, 7]), (31-r, [32, 24, 21])]:
-        iris += np.clip(.5-edge, 0, 1)[:, :, None] * (tint-iris)
-    patch += np.clip(36-r, 0, 1)[:, :, None] * (iris-patch)
-    for cx, cy, radius, tint in [(-12, -7, 5.8, [255, 255, 255]), (13, 9, 2.6, [192, 188, 174])]:
-        spot = np.clip(radius+.5-np.hypot(dx-cx, dy-cy), 0, 1)
-        patch += spot[:, :, None] * (tint-patch)
-    result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (752, 752))
+    # Warm shadow where the sclera turns away into the socket.
+    shade = np.clip((r-84)/58, 0, 1)**2
+    eye = [234, 231, 219] - shade[:, :, None]*[124, 149, 147]
+    fibre = 10*np.sin(37*a+.18*r) + 7*np.sin(59*a-.08*r) + 5*np.cos(83*a)
+    amber = np.exp(-((r-34)/10)**2)
+    iris = [103, 149, 161] + (fibre+.36*dy)[:, :, None] + amber[:, :, None]*[54, -14, -67]
+
+    def paint(distance, tint):
+        eye[:] += np.clip(.5-distance, 0, 1)[:, :, None] * (tint-eye)
+
+    paint(r-64, [21, 30, 36])
+    paint(r-53, iris)
+    paint(r-22.5, [2, 3, 4])
+    # Upper left in reflection, away from the dark pupil. A five-texel
+    # highlight at mip 2 survives the block compressor.
+    paint(np.hypot(dx+28, dy+28)-10, [255, 255, 255])
+    result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (704, 704))
     return result
 
 
@@ -324,10 +329,13 @@ def relax(scene, array, rig, joints, idle):
                 # reflections alike, then turn the corneas slightly inward
                 # toward the viewer and a fraction to the observer's left.
                 eye = (v > .86) & (u > .20) & (u < .33) & (points[:, 1] > 1.66)
-                flip = eye & (points[:, 0] > 0)
-                u[flip] = 540/1024 - u[flip]
-                u[eye] = (u[eye] - 206/1024)*2 + 752/1024
-                v[eye] = (v[eye] - 891/1024)*2 + 752/1024
+                # Double the previous density over the cornea. Compress
+                # only the outer sclera to fit the existing face atlas.
+                x, y = 270-u[eye]*1024, v[eye]*1024-955
+                radius = np.hypot(x, y)
+                scale = 2 + 2*np.minimum(1, 18/np.maximum(radius, 1))
+                u[eye] = (864 + x*scale)/1024
+                v[eye] = (864 + y*scale)/1024
                 for side in (-1, 1):
                     mask = eye & (points[:, 0]*side > 0)
                     pivot = np.array([side*.0339, 1.686, .096])
