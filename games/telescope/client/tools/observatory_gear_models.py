@@ -37,7 +37,8 @@ if "bpy" in sys.modules:
 else:
     from PIL import Image, ImageDraw
     from accessories_models import band, disk, knurl, paint_grip, panel, words
-    from burrow_models import chamber, coarse_finish, corrector, plate, plate_material, socket_head, tube_levels
+    from burrow_models import (chamber, coarse_finish, corrector, finish_lip, plate, plate_material,
+                               retaining_lip, socket_head, tube_levels)
     from eq_models import Model, O, V, X, Y, Z, atlas, finder_shoe, finishes, uv
     from yard_extras_models import linen
 
@@ -76,13 +77,15 @@ def schmidt(m, p):
         a = tau*i/3
         socket_head(m, p+(X*sin(a)+Y*cos(a))*20-Z*208, -Z, 3.8)
     m.turn(p, Z, [(0, 134), (105, 134, "flock"), (105, -184, "flock"),
-                  (101.6, -184, "jet"), (101.6, -193, "flock"), (101.6, -196, "flock"), (105, -196, "jet"),
+                  (101.6, -184, "jet"), *retaining_lip(101.6, -193),
+                  (103.6, -196, "flock"), (105, -196, "retainer"),
                   (105, -203, "flock"), (104, -204, "black"), (105, -205, "jet"),
                   (105, -214, "flock"), (107, -214.5, "edge"), (112, -214.5, "jet"),
                   (114, -216, "ember"), (116, -214, "copper"), (116, -208, "ember"),
                   (116, -206, "jet"), (116, -202, "ember"), (114, -200, "oxide"),
                   (114, -168, "cast"), (112, -166, "edge"), (112, -163, "ember"),
                   (110, -161, "jet")], 48)
+    finish_lip(m, p, 101.6, -193)
     for i in range(8):
         a = tau*(i+.5)/8
         fastener(m, p+(X*cos(a)+Y*sin(a))*109.5-Z*214.5, -Z, 2.1)
@@ -383,7 +386,7 @@ def artwork(out, name):
     if name == "solar_filter":
         silver(color)
     elif name == "meridian8":
-        plate(out, emerald=False)
+        plate(out)
         carbon(color, draw)
     else:
         coating(color)
@@ -447,7 +450,7 @@ VIEWS = {
 def preview(out, name):
     textures(out)
     if name == "meridian8":
-        preview_plate(out)
+        preview_plate()
     PREVIEW.mkdir(exist_ok=True)
     scene = bpy.context.scene
     # The long softbox gives polished barrels and silvering a reference

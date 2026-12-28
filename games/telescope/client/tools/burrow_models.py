@@ -22,7 +22,6 @@ from itertools import combinations
 import json
 from math import cos, exp, hypot, radians, sin, sqrt, tau
 from pathlib import Path
-from random import Random
 import struct
 import subprocess
 import sys
@@ -59,7 +58,10 @@ else:
         "oxide": ("1c202b", .38, .65),
         "emerald": ("10c48a", .24, .73),
         "cast": ("414650", .5, .49),
-        "corrector": ("ffffff", .10, 0),
+        "corrector_teal": ("13272b", .10, 0),
+        "corrector_plum": ("251c2c", .10, 0),
+        "gasket": ("17191d", .73, 0),
+        "retainer": ("191c22", .56, .58),
         "primary_teal": ("384e53", .22, .94),
         "primary_indigo": ("48455e", .22, .94),
         "optic": ("ffffff", .09, .48),
@@ -104,83 +106,76 @@ def chamber(m, p, aperture, front, rear, hub, shade, mirror):
                   (hub+2, shade+hub+1, "black"), (0, shade+hub+1, "flock")], 24)
 
 
-def polish_uv(q):
-    return 256+8*q[0], 256-8*q[1]
+def polish_uv(q, scale=8):
+    return 256+scale*q[0], 256-scale*q[1]
 
 
-def plate(out, emerald):
-    """DAS has binary coverage per material. Sample a weak reflection
-    across the whole pupil, leaving sight lines to the actual mirrors.
-    The bevel reflects more strongly at grazing incidence."""
+# The importer thresholds transparency per pixel. Use the dark return of
+# the coated optics as one continuous dielectric, with no coverage mask.
+SMOOTH = ("primary_teal", "primary_indigo", "aluminium", "corrector_teal",
+          "corrector_plum", "gasket", "retainer")
+
+
+def plate(out):
     Image.new("RGB", (4, 4), "white").save(out/"polish.png")
-    a, b = ((13, 36, 36), (46, 85, 83)) if emerald else ((28, 21, 38), (76, 56, 86))
-    # One jittered sample per 4x4 cell at most in the clear centre.
-    # Reuse a small tile of thresholds so the mask compresses well.
-    image = Image.new("RGBA", (1024, 1024))
-    rng = Random(127)
-    tile = [0.0]*(32*32)
-    for y in range(0, 32, 4):
-        for x in range(0, 32, 4):
-            for rank, index in enumerate(rng.sample(range(16), 16)):
-                tile[(y+index//4)*32+x+index%4] = (rank+rng.random())/16
-    for j in range(1024):
-        for i in range(1024):
-            x, y = (i-511.5)/472, (j-511.5)/472
-            r = hypot(x, y)
-            t = .8*y+.6*x if emerald else .8*y-.6*x
-            rim = exp(-((r-1)/.034)**2)
-            sky = exp(-((t+.54+.16*(1-r) if emerald else t+.56)/.31)**2)
-            tone = .15+.27*sky+.50*rim
-            rgb = [round(v+(w-v)*tone) for v, w in zip(a, b)]
-            cover = .035+.026*sky+.61*rim
-            alpha = tile[(j%32)*32+i%32] < cover
-            image.putpixel((i, j), (*rgb, 255 if alpha else 0))
-    image.save(out/"corrector.png")
-
-
-POLISHED = ("primary_teal", "primary_indigo", "aluminium")
 
 
 def plate_material(doc, mat):
-    name = mat["name"]
-    if name != "corrector" and name not in POLISHED:
+    if mat["name"] not in SMOOTH:
         return
-    image = dict(uri="corrector.png" if name == "corrector" else "polish.png")
+    image = dict(uri="polish.png")
     if image not in doc["images"]:
         doc["textures"].append(dict(source=len(doc["images"])))
         doc["images"].append(image)
-    if name == "corrector":
-        mat["alphaMode"] = "MASK"
-        mat["doubleSided"] = False
     mat.pop("normalTexture")
     pbr = mat["pbrMetallicRoughness"]
     pbr.pop("metallicRoughnessTexture")
     pbr["baseColorTexture"] = dict(index=doc["images"].index(image))
 
 
-def preview_plate(out):
-    for name in (*POLISHED, "corrector"):
+def preview_plate():
+    for name in SMOOTH:
         if name not in bpy.data.materials:
             continue
         tree = bpy.data.materials[name].node_tree
         inputs = tree.nodes["Principled BSDF"].inputs
         for socket in ("Normal", "Roughness", "Base Color"):
             tree.links.remove(inputs[socket].links[0])
-    tree = bpy.data.materials["corrector"].node_tree
-    inputs = tree.nodes["Principled BSDF"].inputs
-    tex = tree.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(str(out/"corrector.png"))
-    tree.links.new(tex.outputs["Color"], inputs["Base Color"])
-    tree.links.new(tex.outputs["Alpha"], inputs["Alpha"])
+
+
+def retaining_lip(aperture, edge):
+    # Continue the bore across the ground margin. The compressed seal
+    # rounds into the matte bevel without reducing the clear aperture.
+    return [(aperture, edge, "flock"), (aperture, edge-.35, "gasket"),
+            (aperture+.11, edge-.75, "gasket"), (aperture+.4, edge-1.04, "gasket"),
+            (aperture+.8, edge-1.15, "gasket"), (aperture+1.4, edge-1.15, "retainer"),
+            (aperture+2, edge-2, "retainer")]
+
+
+def finish_lip(m, p, aperture, edge):
+    # Shared radial normals across the rubber bead, including the join
+    # to the straight wall. Keep the metal shoulder a separate finish.
+    def bead_normal(q):
+        ray = V(q[0], q[1], 0).unit()
+        centre = ray*(aperture+.8)+Z*max(q[2], edge-.35)
+        return (q-centre).unit()
+
+    m.faces["gasket"] = [(q, bead_normal(q-p), polish_uv(q-p)) for q, _, _ in m.faces["gasket"]]
+    m.faces["retainer"] = [(q, n, polish_uv(q-p)) for q, n, _ in m.faces["retainer"]]
 
 
 def corrector(m, p, aperture, curvature, edge, spot):
     """Spherical cap with exact common normals, including at the pole.
-    Positive curvature is concave. Continue 4 mm under the retainer."""
+    Positive curvature is concave. Continue 2 mm under the retainer."""
     sides = 64
-    rings = ([0, 10, 19, 20, 24, 28, 33, 37, 41, 45, 49, 53, 57, 60, 62, aperture]
-             if spot else [30+i*(aperture-30)/12 for i in range(13)])
-    rings.append(aperture+4)
+    glass = "corrector_teal" if spot else "corrector_plum"
+    # Fewer radial steps suffice on the nearly flat Schmidt plate.
+    # Its denser UVs keep the shader grain below a texel and preserve
+    # the importer's distant rail and cell bounds after simplification.
+    scale = 8 if spot else 14
+    rings = ([0, 10, 19, 20, 26, 33, 40, 47, 53, 59, 62, aperture]
+             if spot else [30+i*(aperture-30)/6 for i in range(7)])
+    rings.append(aperture+2)
 
     def sample(i, r):
         a = tau*(i % sides)/sides
@@ -188,7 +183,7 @@ def corrector(m, p, aperture, curvature, edge, spot):
         depth = sqrt(curvature**2-r*r)
         z = edge + (aperture**2-r*r)/(depth+sqrt(curvature**2-aperture**2))
         normal = (-Z*depth-offset)*(1/curvature)
-        return p+offset+Z*z, normal, (256+236*offset[0]/aperture, 256-236*offset[1]/aperture)
+        return p+offset+Z*z, normal, polish_uv(offset, scale)
 
     for i in range(sides):
         for inner, r in zip(rings, rings[1:]):
@@ -197,11 +192,11 @@ def corrector(m, p, aperture, curvature, edge, spot):
                 ring.append(sample(i+1, inner))
             points, normals, coords = zip(*ring)
             if r <= 19:
-                m.face("aluminium", points, normals, [polish_uv(q-p) for q in points])
+                m.face("aluminium", points, normals, coords)
             elif r == 20:
                 m.face("oxide", points, normals)
             else:
-                m.face("corrector", points, normals, coords)
+                m.face(glass, points, normals, coords)
 
         # Close the ground edge and back. Both ends of the edge are
         # buried in the seat. The rear faces away from the observer.
@@ -211,7 +206,7 @@ def corrector(m, p, aperture, curvature, edge, spot):
         b, _, uv_b = sample(i+1, rings[-1])
         c, d = a+Z*6, b+Z*6
         m.face("flock", [a, c, d, b])
-        m.face("corrector", [p+Z*(-147 if spot else edge+6), d, c],
+        m.face(glass, [p+Z*(-147 if spot else edge+6), d, c],
                [Z]*3, [(256, 256), uv_b, uv_a])
 
 
@@ -237,15 +232,15 @@ def burrow127(m):
     # Serrated retaining ring, black knife edges and a turned front lip.
     edge = sqrt(190**2-63.5**2)-344
     m.turn(p, Z, [(0, 114), (67, 114, "flock"), (67, -155, "flock"),
-                  (63.5, -155, "black"), (63.5, edge, "flock"),
-                  (63.5, -169, "flock"),
-                  (64.3, -170, "black"), (66, -170, "oxide"), (66, -173, "flock"),
+                  (63.5, -155, "black"), *retaining_lip(63.5, edge),
+                  (65.5, -169, "flock"), (66, -170, "retainer"), (66, -173, "flock"),
                   (65.2, -174, "oxide"), (66, -175, "flock"), (66, -177, "flock"),
                   (65.2, -178, "oxide"), (66, -179, "flock"), (66, -181.5, "oxide"),
                   (67, -182.5, "edge"), (71.5, -182.5, "bronze"), (73, -181, "champagne"),
                   (73, -176, "bronze"), (72, -175, "oxide"), (72, -174, "oxide"),
                   (73, -173, "bronze"), (73, -148, "bronze"), (73, -146, "champagne"),
                   (71, -144, "oxide"), (71, -142, "black")], 48)
+    finish_lip(m, p, 63.5, edge)
     corrector(m, p, 63.5, 190, edge, True)
     chamber(m, p, 63.5, -161, 106, 19, -153, "primary_teal")
     tube_wall(m, p)
@@ -508,7 +503,7 @@ def artwork(out, name):
     if name == "altaz_head":
         setting_circle(color, normal)
     elif name == "burrow127":
-        plate(out, emerald=True)
+        plate(out)
         gold = "#f4cf99"
         draw.rectangle((0, 324, 511, 511), "#193861")
         # An eclipsed disc with a thin orbital arc.
@@ -578,7 +573,7 @@ VIEWS = {
 def preview(out, name):
     textures(out)
     if name == "burrow127":
-        preview_plate(out)
+        preview_plate()
     PREVIEW.mkdir(exist_ok=True)
     scene = bpy.context.scene
     # The long softbox gives polished barrels and silvering a reference
