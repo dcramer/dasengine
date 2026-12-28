@@ -352,6 +352,10 @@ impl TelescopeView {
         self.gear.accessories_pack()
     }
 
+    pub fn arms_pack(&self) -> Pack {
+        self.gear.arms_pack()
+    }
+
     pub fn fasteners_pack(&self) -> Pack {
         self.gear.fasteners_pack()
     }

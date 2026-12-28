@@ -1275,6 +1275,10 @@ impl Gear {
         self.accessories.clone()
     }
 
+    pub fn arms_pack(&self) -> Pack {
+        self.arms.clone()
+    }
+
     pub fn fasteners_pack(&self) -> Pack {
         self.fasteners.clone()
     }

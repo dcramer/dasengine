@@ -91,7 +91,13 @@ fn insects(scene: &mut Scene) {
         let t = time * (if moth { 5.4 } else { 0.93 }) + phase;
         let (s, c) = sin_cos(t);
         let at = origin + Vec3::new(0.32 * s, 0.14 * sin(t * 1.67), 0.18 * c);
-        let pulse = if moth { 0.12 } else { (0.5 + 0.5 * sin(t * 2.31 + phase)).powi(4) };
+        let pulse = if moth {
+            0.12
+        } else {
+            let p = 0.5 + 0.5 * sin(t * 2.31 + phase);
+            let p2 = p * p;
+            p2 * p2
+        };
         let color = Vec3::new(1., 0.77, 0.24);
         for (size, alpha) in [(0.011, 0.9), (0.069, 0.18)] {
             scene.puffs.push(Puff {

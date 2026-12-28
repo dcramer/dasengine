@@ -116,6 +116,16 @@ fn load_accessories_meshes(game: &mut Game) {
     while pack.take_one(&mut card).unwrap() {}
 }
 
+fn load_arms_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..]).read_to_end(&mut bytes).unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.arms_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
 fn load_fasteners_meshes(game: &mut Game) {
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(&include_bytes!("../assets/fasteners.pack")[..])
@@ -3995,6 +4005,7 @@ fn individual_3d_fasteners_highlight_spin_travel_blocking_unscrew_saddle_and_clu
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(24);
     exit_house_to_patio(&mut game);
@@ -4212,6 +4223,7 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(24);
     exit_house_to_patio(&mut game);
@@ -4409,6 +4421,7 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(24);
     exit_house_to_patio(&mut game);
@@ -4435,6 +4448,7 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     {
         let (case_at, case_turn) = find_body(&game, named("accessory", 6));
         let (needle_at, needle_turn) = find_body(&game, named("accessory", 7));
+        let _ = find_body(&game, named("sleeves", 0));
         assert!(case_at.distance(SHED_COMPASS) < 1e-4, "bench compass position mismatch: {case_at:?}");
         let expected_pivot = case_at + case_turn.turn(COMPASS_NEEDLE_PIVOT);
         assert!(needle_at.distance(expected_pivot) < 1e-4, "bench needle pivot mismatch");
@@ -4471,6 +4485,7 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
         let cam_yaw = atan2(-eye_fwd.x, -eye_fwd.z);
         let (case_at, case_turn) = find_body(&game, named("accessory", 6));
         let (needle_at, needle_turn) = find_body(&game, named("accessory", 7));
+        let _ = find_body(&game, named("sleeves", 0));
         let expected_pivot = case_at + case_turn.turn(COMPASS_NEEDLE_PIVOT);
         assert!(needle_at.distance(expected_pivot) < 1e-4, "held needle pivot drifted while facing {label}");
         // In compass-local space, red North lance (-Z) must rotate by -cam_yaw around +Y.
@@ -4824,6 +4839,7 @@ fn wave_11_red_dot_finder_and_larkspur_finder_shoe_reflex_sight_and_brightness()
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(24);
     exit_house_to_patio(&mut game);
@@ -5055,6 +5071,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(24);
     exit_house_to_patio(&mut game);
@@ -7810,6 +7827,7 @@ fn wave15a_smooth_60fps_eq_gravity_swing_and_goto_slew_zero_stationary_frames_an
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
+    load_arms_meshes(&mut game);
     load_fasteners_meshes(&mut game);
     game.steps(30);
     exit_house_to_patio(&mut game);
