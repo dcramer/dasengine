@@ -2,6 +2,7 @@
 // observer. A unit disc lets the game set the angular size independently.
 // After night.cjs, import moon, moon_crescent, moon_gibbous, moon_full
 // and moon_half together with cargo das import, each as name=path/to/name.gltf.
+// Finish with node moon.cjs path/to/moon.pack to bound BC7 overshoot.
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 
@@ -68,6 +69,25 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     // Alphonsus and Arzachel, whose centres lie near 2–3° W.
     bake(cross(halfEast,pole), halfEast, [half], -3*radians);
 
+    // Detect bright, narrow ridges in the survey radiating from each
+    // crater. Require the ridge to continue on both sides along the ray.
+    // This leaves isolated bright pixels and smooth plains alone.
+    function filaments(u,v) {
+        const c = Math.cos((v-0.5)*Math.PI);
+        let light = 0;
+        for (const [lon,lat,width] of [[-11,-43,32],[-20,10,19],[-38,8,13]]) {
+            const x = (200*(u-0.5)-lon)*c, y = 180*(v-0.5)-lat;
+            const d = Math.hypot(x,y);
+            if (d < 1 || d > 2*width) continue;
+            const sample = (along,across) => color(u+(along*x-across*y)/(d*c*200),
+                                                   v+(along*y+across*x)/(d*180));
+            const ridge = a => sample(a,0)-0.5*(sample(a,0.24)+sample(a,-0.24));
+            const line = Math.min(ridge(0),ridge(-0.14),ridge(0.14));
+            light += Math.exp(-(d*d)/(width*width))*Math.max(0,line);
+        }
+        return light;
+    }
+
     function bake(meridian, limb, phases, longitude=0) {
         for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
             // Extend the limb into the outer texels. The disc geometry clips it.
@@ -91,7 +111,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
             const rayField = (lon, lat, width) => Math.exp(-(
                 ((200*(u-0.5)-lon)/width)**2 + ((180*(v-0.5)-lat)/width)**2));
             const rays = rayField(-11,-43,28)+rayField(-20,10,17)+rayField(-38,8,12);
-            for (const {sun,ls,gain,pixels,detail,full} of phases) {
+            for (const {name,sun,ls,gain,pixels,detail,full} of phases) {
                 const mu = Math.max(dot(normal,sun),0);
                 const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
                 const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
@@ -102,14 +122,29 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
                 const relief = (normal[0]-x)*dx+(normal[1]-y)*dy;
                 const contrast = 0.35*(base-0.625)+0.29*relief*z;
                 const sharp = fine*0.67+rays*Math.max(0,fine)*0.55;
+                // Only at opposition, restore the shadows on steep inner
+                // walls. Gate the fine residual by slope to avoid raising
+                // the noise floor in bright, level terrain.
+                let rims = 0;
+                if (name === 'moon_full') {
+                    const highland = Math.max(0,Math.min(1,(base-0.49)*6));
+                    const steep = Math.min(1,Math.hypot(...sub(normal,p))*8);
+                    rims = highland*z*(0.77*Math.min(0,relief)+(0.35+0.68*steep)*fine)
+                        +1.14*filaments(u,v);
+                }
                 const sunlight = Math.max(0,albedo+detail*sharp+full*contrast)*lit*gain;
                 const shadow = 1/(1+sunlight*40);
                 for (let k=0;k<3;k++) {
                     const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
                     // Roll off bright ejecta before clipping, preserving the original October exposure.
                     let light = sunlight+fill;
-                    if (full && light > 0.68) light = 0.91-0.23*Math.exp((0.68-light)/0.23);
-                    else if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
+                    if (name === 'moon_full') {
+                        // Keep room for slope detail above the shoulder.
+                        // Apply it after compression so bright terrain
+                        // retains the contrast of the darker maria.
+                        if (light > 0.68) light = 0.91-0.23*Math.exp((0.68-light)/0.23);
+                        light = Math.max(0,Math.min(0.778,0.81*light+rims*lit));
+                    } else if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
                     pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(light)));
                 }
             }
@@ -147,3 +182,46 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         fs.writeFileSync(name+'.gltf',JSON.stringify({...model, images:[{uri}]}));
     }
 };
+
+// The DAS encoder can reuse a nearby BC7 block or extrapolate endpoints.
+// Finish only the requested colour planes, leaving all other records intact.
+function finishSkins(file, names, edit) {
+    const {gunzipSync,gzipSync} = require('node:zlib');
+    const data = gunzipSync(fs.readFileSync(file));
+    if (data.toString('ascii',0,4)!=='DAS1') throw Error('Reimport the models with the DAS1 importer');
+    const skins = [];
+    let pos = 13;
+    for (let i=0;i<data.readUInt32LE(9);i++) {
+        const len = data.readUInt32LE(pos);
+        skins.push(data.toString('utf8',pos+4,pos+4+len).split(' ')[0]);
+        pos += 4+len;
+    }
+    for (let at=4;at<data.length;at+=5+data.readUInt32LE(at+1)) {
+        if (data[at]!==1 || !names.includes(skins[data.readUInt32LE(at+5)])) continue;
+        let p = at+13;
+        for (let i=0;i<data.readUInt32LE(at+9);i++) {
+            const w = 1024>>data.readUInt32LE(p);
+            edit(data.subarray(p+4,p+4+w*w),w);
+            p += 4+2*w*w; // colour and normal blocks
+        }
+    }
+    fs.writeFileSync(file,gzipSync(data,{level:9}));
+}
+module.exports.finishSkins = finishSkins;
+
+if (require.main === module) {
+    finishSkins(process.argv[2],['moon_full'],bytes => {
+        // DAS writes mode 5 or 6. Each has six 7-bit RGB endpoints.
+        // With either expansion rule 113 becomes at most 227. Leave
+        // alpha, shared low bits and the fitted interpolation weights.
+        for (let block=0;block<bytes.length;block+=16) {
+            const start = bytes[block]&32 ? 8 : 7;
+            for (let bit=start;bit<start+42;bit+=7) {
+                const at = block+(bit>>3), shift = bit&7;
+                const word = bytes.readUInt16LE(at);
+                if (((word>>shift)&127)>113)
+                    bytes.writeUInt16LE((word&~(127<<shift))|(113<<shift),at);
+            }
+        }
+    });
+}

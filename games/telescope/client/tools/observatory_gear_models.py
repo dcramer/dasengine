@@ -37,7 +37,7 @@ if "bpy" in sys.modules:
 else:
     from PIL import Image, ImageDraw
     from accessories_models import band, disk, knurl, paint_grip, panel, words
-    from burrow_models import chamber, plate, plate_material, socket_head
+    from burrow_models import chamber, coarse_finish, corrector, plate, plate_material, socket_head, tube_levels
     from eq_models import Model, O, V, X, Y, Z, atlas, finder_shoe, finishes, uv
     from yard_extras_models import linen
 
@@ -63,19 +63,11 @@ def fastener(m, p, axis, r):
 
 
 def schmidt(m, p):
-    # Nearly plane coated annulus, 203.2 mm clear diameter before obstruction.
-    # Sample the interference colours in a single projection across the glass.
-    def point(i, radius):
-        a = tau*i/48
-        ray = X*cos(a)-Y*sin(a)
-        normal = (-Z+ray*(radius/3400)).unit()
-        return p+ray*radius-Z*193, normal, (256+240*radius*cos(a)/101.6, 256-240*radius*sin(a)/101.6)
-
-    for i in range(48):
-        m.face("corrector", *zip(point(i, 33.8), point(i, 101.6),
-                             point(i+1, 101.6), point(i+1, 33.8)))
+    # Weak Schmidt curvature. Keep the whole clear pupil within 9 µm
+    # of the Z=-193 mm plate datum, even at the central obstruction.
+    corrector(m, p, 101.6, 600_000, -193, False)
     # Turn inward from the retaining ring to the secondary's central badge.
-    m.turn(p, -Z, [(33.8, 193), (35, 194, "jet"), (35, 197, "black"),
+    m.turn(p, -Z, [(0, 184), (33.8, 184, "flock"), (35, 194, "jet"), (35, 197, "black"),
                    (33, 199, "edge"), (32, 199, "ember"), (32, 207, "cast"),
                    (30, 209, "edge"), (28, 209, "jet"), (27, 208, "oxide"),
                    (13, 208, "black"), (12, 210, "ember"), (11, 211, "copper"),
@@ -83,7 +75,8 @@ def schmidt(m, p):
     for i in range(3):
         a = tau*i/3
         socket_head(m, p+(X*sin(a)+Y*cos(a))*20-Z*208, -Z, 3.8)
-    m.turn(p, Z, [(101.6, -193), (101.6, -196, "flock"), (105, -196, "jet"),
+    m.turn(p, Z, [(0, 134), (105, 134, "flock"), (105, -184, "flock"),
+                  (101.6, -184, "jet"), (101.6, -193, "flock"), (101.6, -196, "flock"), (105, -196, "jet"),
                   (105, -203, "flock"), (104, -204, "black"), (105, -205, "jet"),
                   (105, -214, "flock"), (107, -214.5, "edge"), (112, -214.5, "jet"),
                   (114, -216, "ember"), (116, -214, "copper"), (116, -208, "ember"),
@@ -103,8 +96,7 @@ def tube(m, p):
         # Outside the print, repeat the unlettered atlas patch twice
         # down the length. Shift by whole periods of the 24 px twill.
         printed = 8 <= i%24 < 16
-        cuts = [(-161, 111)] if printed else [(-161, -25), (-25, 111)]
-        for start, end in cuts:
+        for start, end in [(-161, -25), (-25, 111)]:
             points, normals, coords = [], [], []
             for j, z in [(i, start), (i+1, start), (i+1, end), (i, end)]:
                 ray = X*sin(tau*j/48)-Y*cos(tau*j/48)
@@ -123,19 +115,19 @@ def tube(m, p):
                   (115, 161, "ember"), (112, 164, "copper"), (105, 164, "ember"),
                   (103, 162, "oxide"), (98, 162, "jet"), (94, 166, "black"),
                   (42, 166, "cast"), (38, 170, "edge"), (32, 170, "jet"),
-                  (30, 172, "ember"), (26, 172, "oxide")], 48)
+                  (30, 172, "ember"), (26, 172, "oxide"), (0, 150, "flock")], 48)
     for i in range(8):
         a = tau*(i+.5)/8
         fastener(m, p+(X*cos(a)+Y*sin(a))*108+Z*164, Z, 3.6)
 
 
 def visual_back(m, p):
-    m.turn(p, Z, [(26, 172), (26, 181, "black"), (24, 183, "edge"),
+    m.turn(p, Z, [(0, 148), (24, 167, "flock"), (26, 172, "oxide"), (26, 181, "black"), (24, 183, "edge"),
                   (20, 183, "jet"), (20, 187, "steel"), (22, 189, "oxide"),
                   (22, 210, "black"), (22, 212, "ember"), (22, 215, "oxide"),
                   (21, 216, "edge"), (16.6, 216, "jet"), (16.15, 215.55, "steel"),
                   (16.15, 210, "oxide"), (16.15, 205, "brass"), (16.15, 182, "jet"),
-                  (13, 182, "black"), (13, 165, "flock"), (0, 165, "flock")], 48)
+                  (13, 182, "black"), (13, 165, "flock"), (0, 165, "flock")], 32)
     # Captive compression screw.
     at = p+Z*206
     m.turn(at, Y, [(2, 21), (2, 27, "steel"), (5, 27, "brass")], 24)
@@ -154,7 +146,7 @@ def visual_back(m, p):
 def meridian8(m):
     p = Y*146
     schmidt(m, p)
-    chamber(m, p, 101.6, -192, 126, 33.8, "primary_indigo")
+    chamber(m, p, 101.6, -190, 126, 33.8, -190, "primary_indigo")
     tube(m, p)
     visual_back(m, p)
     # Sink the existing stepped shoe into the rear casting. Keep the
@@ -529,7 +521,8 @@ def bake(out):
     path = out/PACK.name
     subprocess.run(["cargo", "das", "import", path, "pixels=38000", *files],
                    cwd=HERE.parents[4], check=True)
-    return edit_levels(contact_tool(out), path)
+    tube_levels(path, NAMES[0])
+    return edit_levels(contact_tool(out), path, edit=coarse_finish)
 
 
 if __name__ == "__main__":

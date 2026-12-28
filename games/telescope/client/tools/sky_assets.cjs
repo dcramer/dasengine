@@ -226,16 +226,29 @@ function mars([r,g,b], lon, lat) {
     return mix(soil,[250,247,244],ice);
 }
 
+// Bend the survey and the colour masks together. The jets shear in
+// opposite directions and lose coherence towards the temperate zones.
+function jetLatitude(lon, lat) {
+    const x = wrap(lon-redSpot)*rad;
+    const north = 1.48*Math.sin(5*x+0.6*Math.sin(9*x))+0.76*Math.cos(12*x+0.16*lat)
+        +0.38*Math.sin(31*x+0.35*lat);
+    const south = 1.27*Math.sin(7*x-0.21*lat)+0.84*Math.cos(17*x+0.5*Math.sin(4*x))
+        +0.42*Math.cos(28*x-0.3*lat);
+    return lat+north*bell((lat-12)/11)+south*bell((lat+14)/10)
+        *(1-bell(x/0.22)*bell((lat+21)/9));
+}
+
 function jupiter(rgb, lon, lat) {
     // Longitude relative to the storm in the Solar System Scope mosaic.
     const x = wrap(lon-redSpot), a = x*rad;
-    const dx = x/9.4, dy = (lat+21)/5.9;
+    const dx = x/9.7, dy = (lat+21)/6.1+0.07*dx;
     const radius = Math.hypot(dx,dy);
     const wake = bell((x+28)/22)*bell((lat+16)/6);
     const [r,g,b] = rgb;
     // Red/brown cloud opacity varies much more than belt latitude.
     const opacity = smooth(-2,62,r-b);
-    const neb = bell((lat-12)/6.8), seb = bell((lat+14)/7.2);
+    const neb = bell((lat-12)/6.8)*(1+0.14*Math.sin(6*a+1)),
+          seb = bell((lat+14)/7.2)*(1-0.16*Math.cos(9*a));
     const split = bell((lat+14+0.9*Math.sin(8*a))/1.65);
     const rust = opacity*(0.77*neb+0.62*seb*(1-0.65*split));
     const cream = bell(lat/7);
@@ -248,12 +261,28 @@ function jupiter(rgb, lon, lat) {
     const plume = bell((lat-7+4*Math.cos(phase+0.26*lat))/1.8);
     const blue = smooth(0,30,b-r+6)*smooth(0,7,lat)*smooth(12,6,lat);
     cloud = mix(cloud,[78,100,124],0.66*blue+0.47*plume*bell((lat-6)/4));
-    // Pale hollow, dark outer lip and a winding terracotta core.
-    const spiral = Math.sin(2*Math.atan2(dy,dx)+13*radius+0.04*g);
-    const edge = radius+0.032*spiral;
-    cloud = mix(cloud,[251,230,199],0.84*bell((edge-1.14)/0.24));
-    const vortex = 0.52*(r-195)+13*spiral-31*bell((radius-0.87)/0.12);
-    cloud = mix(cloud,[214+vortex,99+vortex,61+0.74*vortex],smooth(1.02,0.86,edge));
+    const wisp = lat-6.3+3.8*Math.cos(phase+0.26*lat+0.38);
+    const ice = bell(wisp/0.77)+0.43*bell((wisp+1.52)/0.47);
+    cloud = mix(cloud,[205,227,236],0.73*ice*bell((lat-5)/3.5)*(0.68+0.32*Math.cos(5*a)));
+    // Elongated cyclonic barges riding the edges of the belts.
+    for (const [cx,cy,w,h,shear] of [[-153,15,5,1.7,0.2],[-89,16,7,1.3,-0.37],[-52,10,4,1.5,0.3],
+            [-14,15,5.4,1.6,0.26],[38,16,6.8,1.9,-0.34],[106,11,4.8,1.3,0.36],
+            [62,-17,6,1.4,0.4],[-121,-12,8,1.2,-0.24],[158,-18,5,1.6,-0.2]]) {
+        const u = wrap(x-cx)/w, v = (lat-cy)/h+shear*u;
+        cloud = mix(cloud,[84,48,36],0.81*bell(u)*bell(v*(1+0.3*Math.sin(3*u))));
+    }
+    // The broad collar and offset eye survive filtering. Wind narrower
+    // ochre and salmon streamers into the survey texture between them.
+    const theta = Math.atan2(dy,dx);
+    const edge = radius+0.032*Math.sin(3*theta+5*radius)+0.018*Math.sin(7*theta+0.04*g);
+    const spiral = 2*theta+18*edge+0.017*g;
+    const streak = 22*Math.sin(spiral)+12*Math.sin(2*spiral+theta+edge*5);
+    const core = 0.45*(r-195)+streak*smooth(0.12,0.46,radius);
+    let storm = [215+core,101+1.18*core,57+0.89*core];
+    storm = mix(storm,[139,46,31],0.88*bell((edge-0.82)/0.16));
+    storm = mix(storm,[251,186,121],0.9*bell(Math.hypot(dx+0.1,dy-0.06)/0.31));
+    cloud = mix(cloud,[251,232,203],0.88*bell((edge-1.13)/0.26));
+    cloud = mix(cloud,storm,smooth(1.04,0.87,edge));
     // Temperate anticyclones, including Oval BA south of the wake.
     for (const [cx,cy,w,h] of [[-19,-32,4.7,3], [24,-39,3.2,2], [43,-40,2.6,1.9],
                                 [-76,-40,3,2], [132,-40,3.3,2.2], [-146,35,3,2]]) {
@@ -268,7 +297,9 @@ function saturn([r,g,b], lon, lat) {
     const y = Math.abs(lat);
     const band = 7*bell(lat/9)-14*bell((lat-16)/5)-11*bell((lat+21)/4)
         +3*Math.cos(lat*0.72)+1.8*Math.sin(1.55*lat);
-    const gold = [r+band+5,g+band-3,b+band-17];
+    // Amber limb of the equatorial zone against the cooler ice rings.
+    const haze = 0.95-0.11*smooth(25,72,y);
+    const gold = scale([r+band+7,g+band-5,b+band-22],haze);
     // Radius of the polar jet measured perpendicular to each of six sides.
     const side = (90-lat)*Math.cos(wrap(lon*6)*rad/6);
     const hood = mix(gold,[106,113,115],0.54*smooth(49,84,y));
@@ -281,10 +312,16 @@ function surfaceMap(key) {
     const source = convert([webp(key),'-resize',w+'x'+h+'!','-virtual-pixel','tile',
         '-unsharp','0x1.6+0.65+0.015','-depth','8','rgb:-']);
     const paint = {mars,jupiter,saturn}[key];
+    const sample = (i,j) => {
+        const from = (Math.max(0,Math.min(h-1,j))*w+(i+w)%w)*3;
+        return Array.from(source.subarray(from,from+3));
+    };
     for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
-        const lon = 360*i/(w-1)-180, lat = 90-180*j/(h-1);
+        const lon = 360*i/(w-1)-180, row = 90-180*j/(h-1);
+        const lat = key==='jupiter' ? jetLatitude(lon,row) : row;
         let x = i, y = j;
         if (key==='jupiter') {
+            y += (row-lat)*(h-1)/180;
             // Advect the survey filaments through a row of counter-rotating
             // eddies. A rapidly falling angular velocity stretches their edges.
             for (const [cx,cy,width,height,spin] of [
@@ -297,8 +334,10 @@ function surfaceMap(key) {
                 y -= height*(dy*(Math.cos(turn)-1)+dx*Math.sin(turn))*h/180;
             }
         }
-        const from = (Math.round(y)*w+(Math.round(x)+w)%w)*3;
-        const rgb = paint(source.subarray(from,from+3),lon,lat);
+        // Subpixel advection keeps the narrow curls continuous.
+        const col = Math.floor(x), line = Math.floor(y);
+        const scan = j => mix(sample(col,j),sample(col+1,j),x-col);
+        const rgb = paint(key==='jupiter' ? mix(scan(line),scan(line+1),y-line) : sample(i,j),lon,lat);
         pixels.set(rgb.map(byte),3*(j*w+i));
     }
     // The two ends are encoded in independent BC7 blocks. Feather toward
@@ -361,9 +400,17 @@ function rings(pole) {
         // crepe ring over black and leave a hairline at the Encke gap.
         let rgb;
         if (r<1.525) rgb = scale([84,77,80],opacity*smooth(1.238,1.46,r));
-        else if (r<1.94) rgb = scale([170,153,125],0.83+0.18*opacity+0.003*grain);
-        else if (r<2.035) rgb = [2,2,3];
-        else rgb = scale([122,117,108],(0.97+0.002*grain)*(1-0.76*bell((r-2.216)/0.005)));
+        // The mesh already opens Cassini. Extend the icy shoulders into
+        // the unused UVs so a coarse mip never mixes them with black.
+        else if (r<1.9875) {
+            const edge = smooth(1.86,1.935,r);
+            const ice = 0.81+0.17*opacity+0.0025*grain;
+            rgb = scale([175,164,144],ice+(1.12-ice)*edge);
+        } else {
+            const edge = smooth(2.12,2.04,r);
+            const ice = 0.94+0.002*grain;
+            rgb = scale([132,128,121],(ice+(1.16-ice)*edge)*(1-0.76*bell((r-2.216)/0.005)));
+        }
         pixels.set(rgb.map(byte),3*i);
     }
     convert(['-size',n+'x1','-depth','8','rgb:-',file('rings.png')],pixels);
@@ -390,5 +437,27 @@ planet(3,0);
 planet(4,0.0649);
 planet(5,0.098);
 execFileSync('cargo',['das','import',path.join(client,'assets/sky.pack'),'pixels=235','pixels.milkyway=1024',...models],{stdio:'inherit'});
+// BC7 rate-distortion optimisation can reuse different neighbouring
+// blocks at the two ends of the same scanline. Share the western block
+// across the seam, matching its outer column even at the smallest mip.
+require('./moon.cjs').finishSkins(path.join(client,'assets/sky.pack'),['jupiter','saturn'],(bytes,w) => {
+    for (let at=0;at<bytes.length;at+=4*w) {
+        const last = at+4*w-16;
+        bytes.copy(bytes,last,at,at+16);
+        // The first BC7 index is one bit shorter. Mode 5 has a separate
+        // alpha stream, mode 6 has four-bit indices for all channels.
+        const mode5 = bytes[at]&32;
+        const bits = mode5 ? 2 : 4;
+        let selectors = bytes.readBigUInt64LE(last+8);
+        for (let row=0;row<4;row++) {
+            const start = (mode5 ? 2 : 1)+4*bits*row;
+            const from = BigInt(start-(row ? 1 : 0));
+            const to = BigInt(start+3*bits-1);
+            const first = (selectors>>from)&BigInt((1<<(row ? bits : bits-1))-1);
+            selectors = (selectors&~(BigInt((1<<bits)-1)<<to))|(first<<to);
+        }
+        bytes.writeBigUInt64LE(selectors,last+8);
+    }
+});
 fs.rmSync(dir,{recursive:true});
 if (!packOnly) execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);
