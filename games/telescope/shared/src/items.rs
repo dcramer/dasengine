@@ -251,7 +251,7 @@ const fn make_part(
 
 pub const PARTS: [PartSpec; PART_COUNT] = [
     make_part(
-        (PART_DOB_BASE, "dobBase", "Dobsonian rocker base"),
+        (PART_DOB_BASE, "dobBase", "Borealis Dobsonian rocker base"),
         [11.0, 0.08, 0.42, 24.0],
         (form::CYLINDER, true),
         [
@@ -262,31 +262,31 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         ],
     ),
     make_part(
-        (PART_BIG_TUB_8, "dob", "Big Tub 8 optical tube"),
+        (PART_BIG_TUB_8, "dob", "Borealis Big Tub 8″ f/6 Dobsonian"),
         [9.5, 0.08, 0.38, 24.0],
         (form::BOX, true),
         [[0.26, 0.26, 1.16], [0.0, 0.0, 0.0], [10.430, 1.0980064, -0.700], [0.0, -0.22, -0.82]],
     ),
     make_part(
-        (PART_FINDER_850, "finder850", "8x50 finder scope"),
+        (PART_FINDER_850, "finder850", "8×50 finder scope"),
         [0.48, 0.12, 0.20, 24.0],
         (form::BOX, false),
         [[0.086, 0.088, 0.24], [0.0, 0.0, 0.0], [10.320, 0.9950072, -2.140], [0.24, -0.20, -0.52]],
     ),
     make_part(
-        (PART_EYEPIECE_32, "e32", "32 mm Plössl eyepiece"),
+        (PART_EYEPIECE_32, "e32", "TeleVew 32 mm Plössl eyepiece"),
         [0.14, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
         [[0.040, 0.052, 0.040], [0.0, 0.0, 0.0], [10.320, 0.9775072, -1.730], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_EYEPIECE_9, "e9", "9 mm planetary eyepiece"),
+        (PART_EYEPIECE_9, "e9", "TeleVew 9 mm planetary eyepiece"),
         [0.12, 0.18, 0.16, 19.0],
         (form::CYLINDER, false),
         [[0.042, 0.052, 0.042], [0.0, 0.0, 0.0], [10.685, 0.9775072, -2.2833333], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_BARLOW_2X, "barlow2x", "2× Barlow lens"),
+        (PART_BARLOW_2X, "barlow2x", "TeleVew 2× Barlow lens"),
         [0.16, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
         [[0.042, 0.095, 0.042], [0.0, 0.0125, 0.0], [10.685, 0.9770072, -1.950], [0.22, -0.18, -0.46]],
@@ -298,7 +298,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [[0.248, 0.028, 0.248], [0.0, 0.0, 0.0], [10.790, 0.8719965, 0.370], [0.22, -0.18, -0.48]],
     ),
     make_part(
-        (PART_TRIPOD, "tripod", "Steel tripod"),
+        (PART_TRIPOD, "tripod", "Cloud-Watcher steel tripod"),
         [6.8, 0.08, 0.44, 24.0],
         (form::CYLINDER, true),
         [
@@ -309,19 +309,19 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         ],
     ),
     make_part(
-        (PART_EQ_HEAD, "eq_head", "Equatorial mount head"),
+        (PART_EQ_HEAD, "eq_head", "Cloud-Watcher EQ5 German Equatorial Mount"),
         [7.5, 0.08, 0.30, 24.0],
         (form::BOX, true),
         [[0.18, 0.45, 0.46], [0.0, 0.128, -0.138], [8.350, 0.1447139, -1.850], [0.0, -0.32, -0.78]],
     ),
     make_part(
-        (PART_CW5, "cw5", "5 kg counterweight"),
+        (PART_CW5, "cw5", "Cloud-Watcher 5 kg counterweight"),
         [5.0, 0.08, 0.20, 24.0],
         (form::CYLINDER, false),
         [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.420, 0.069, 0.850], [0.22, -0.22, -0.48]],
     ),
     make_part_turned(
-        (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm f/7.5 refractor"),
+        (PART_LARKSPUR_80, "larkspur80", "Wilson Optics Larkspur 80 f/7.5 Refractor"),
         [3.2, 0.08, 0.34, 24.0],
         (form::BOX, true),
         [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.500, 0.9419965, 0.930], [0.0, -0.22, -0.78]],
@@ -329,20 +329,20 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
     ),
     // Dedicated labelled foam wells in the redesigned shed optics case (Astra 14E).
     make_part(
-        (PART_FILTER_MOON, "moon_filter", "Moon filter (ND25)"),
+        (PART_FILTER_MOON, "moon_filter", "OptoWide ND25 Moon filter"),
         [0.03, 0.05, 0.12, 24.0],
         (form::CYLINDER, false),
         [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.500, 0.9825012, -1.820], [0.22, -0.18, -0.44]],
     ),
     make_part(
-        (PART_FILTER_UHC, "uhc_filter", "UHC nebula filter"),
+        (PART_FILTER_UHC, "uhc_filter", "OptoWide UHC Nebula filter"),
         [0.03, 0.05, 0.12, 24.0],
         (form::CYLINDER, false),
         [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.500, 0.9825012, -1.580], [0.22, -0.18, -0.44]],
     ),
     // West-wall grab-and-go shelf right beside the shed door.
     make_part_turned(
-        (PART_HAND_PAD, "hand_pad", "GoTo hand controller"),
+        (PART_HAND_PAD, "hand_pad", "Cloud-Watcher GoTo hand controller"),
         [0.38, 0.08, 0.18, 24.0],
         (form::BOX, false),
         [[0.078, 0.175, 0.026], [0.0, 0.0, 0.0], [6.158, 1.1459656, 1.000], [0.22, -0.18, -0.48]],
@@ -357,83 +357,83 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
     ),
     // Dedicated padded south-wall tube racks (`BURROW 127` & `MERIDIAN 8`) and north walnut `ALT-AZ` stand.
     make_part_turned(
-        (PART_BURROW_127, "burrow127", "Burrow 127 mm f/11.8 Mak-Cass"),
+        (PART_BURROW_127, "burrow127", "Cloud-Watcher Burrow 127 Mak-Cass"),
         [3.6, 0.08, 0.30, 24.0],
         (form::BOX, true),
         [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [8.055, 1.2569943, 1.469], [0.0, -0.24, -0.74]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part_turned(
-        (PART_MERIDIAN_8, "meridian8", "Meridian 8\" f/10 SCT"),
+        (PART_MERIDIAN_8, "meridian8", "Solestron Meridian 8″ f/10 SCT"),
         [5.7, 0.08, 0.34, 24.0],
         (form::BOX, true),
         [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [9.546, 1.2569943, 1.432], [0.0, -0.26, -0.78]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part(
-        (PART_ALTAZ_HEAD, "altaz_head", "Alt-Az tripod head"),
+        (PART_ALTAZ_HEAD, "altaz_head", "Cloud-Watcher AZ5 Alt-Az Mount"),
         [2.8, 0.08, 0.28, 24.0],
         (form::BOX, true),
         [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [7.680, 0.567038, -2.594], [0.0, -0.28, -0.74]],
     ),
     make_part(
-        (PART_EYEPIECE_40, "eyepiece_40", "40 mm wide-field eyepiece"),
+        (PART_EYEPIECE_40, "eyepiece_40", "TeleVew 40 mm eyepiece"),
         [0.18, 0.18, 0.16, 26.0],
         (form::CYLINDER, false),
         [[0.043, 0.108, 0.043], [0.0, 0.028, 0.0], [10.320, 0.9770072, -1.910], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_EYEPIECE_20, "eyepiece_20", "20 mm Plössl eyepiece"),
+        (PART_EYEPIECE_20, "eyepiece_20", "TeleVew 20 mm Plössl eyepiece"),
         [0.15, 0.18, 0.16, 23.0],
         (form::CYLINDER, false),
         [[0.043, 0.102, 0.043], [0.0, 0.025, 0.0], [10.320, 0.9770072, -1.550], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_EYEPIECE_13, "eyepiece_13", "13 mm ultra-wide eyepiece"),
+        (PART_EYEPIECE_13, "eyepiece_13", "TeleVew 13 mm 82° eyepiece"),
         [0.24, 0.18, 0.16, 21.0],
         (form::CYLINDER, false),
         [[0.054, 0.114, 0.054], [0.0, 0.031, 0.0], [10.500, 0.9770072, -2.140], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_EYEPIECE_6, "eyepiece_6", "6 mm planetary eyepiece"),
+        (PART_EYEPIECE_6, "eyepiece_6", "TeleVew 6 mm planetary eyepiece"),
         [0.13, 0.18, 0.16, 18.0],
         (form::CYLINDER, false),
         [[0.043, 0.094, 0.043], [0.0, 0.021, 0.0], [10.685, 0.9770072, -2.120], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_STAR_DIAGONAL, "star_diagonal", "90° star diagonal"),
+        (PART_STAR_DIAGONAL, "star_diagonal", "TeleVew 90° Star Diagonal"),
         [0.19, 0.16, 0.16, 24.0],
         (form::BOX, false),
         [[0.052, 0.070, 0.074], [0.0026, 0.013, 0.009], [10.435, 0.8809965, 0.370], [0.22, -0.18, -0.46]],
     ),
     make_part(
-        (PART_CMOS_CAMERA, "cmos_camera", "Cooled CMOS/IR camera"),
+        (PART_CMOS_CAMERA, "cmos_camera", "ZKO ZKI533 Cooled CMOS/IR Camera"),
         [0.42, 0.14, 0.18, 24.0],
         (form::CYLINDER, false),
         [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.435, 0.8979965, 0.565], [0.22, -0.18, -0.48]],
     ),
     // Standard 4-disc counterweight kit resting cleanly along the z = 0.85 floor counterweight tray.
     make_part(
-        (PART_CW5_2, "cw5_2", "5 kg counterweight #2"),
+        (PART_CW5_2, "cw5_2", "Cloud-Watcher 5 kg counterweight #2"),
         [5.0, 0.08, 0.20, 24.0],
         (form::CYLINDER, false),
         [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.640, 0.069, 0.850], [0.22, -0.22, -0.48]],
     ),
     make_part(
-        (PART_CW25, "cw25", "2.5 kg counterweight"),
+        (PART_CW25, "cw25", "Cloud-Watcher 2.5 kg counterweight"),
         [2.5, 0.08, 0.19, 24.0],
         (form::CYLINDER, false),
         [[0.124, 0.034, 0.124], [0.0, 0.0, 0.0], [9.840, 0.062, 0.850], [0.22, -0.22, -0.48]],
     ),
     make_part(
-        (PART_CW15, "cw15", "1.5 kg counterweight"),
+        (PART_CW15, "cw15", "Cloud-Watcher 1.5 kg counterweight"),
         [1.5, 0.08, 0.18, 24.0],
         (form::CYLINDER, false),
         [[0.104, 0.028, 0.104], [0.0, 0.0, 0.0], [10.020, 0.059, 0.850], [0.22, -0.22, -0.48]],
     ),
     // Strain-wave harmonic equatorial mount resting dead-center on the labelled north-west HARMONIC pad.
     make_part(
-        (PART_HARMONIC_HEAD, "harmonic_head", "Helios AM5 Harmonic Mount"),
+        (PART_HARMONIC_HEAD, "harmonic_head", "ZKO HM5 Harmonic Mount"),
         [5.5, 0.08, 0.28, 24.0],
         (form::BOX, true),
         [[0.200, 0.310, 0.220], [0.0, 0.155, 0.0], [7.080, 0.567038, -2.594], [0.0, -0.28, -0.74]],
@@ -827,7 +827,7 @@ pub const HARMONIC_DEC_OFFSET: Vec3 = Vec3::new(0.0, 0.049_026_844, 0.041_138_40
 /// Exact `Astra 19A` `harmonic.pack` Vixen dovetail saddle bed height along `+DEC` from the cross (metres).
 pub const HARMONIC_SADDLE_BED_Y: f32 = 0.092;
 
-/// Default Helios AM5 strain-wave harmonic mount dimensions matched to `Astra 19A` `harmonic.pack` (`0.005 mm`).
+/// Default ZKO HM5 strain-wave harmonic mount dimensions matched to `Astra 19A` `harmonic.pack` (`0.005 mm`).
 pub const HARMONIC_DEFAULT_DIMS: HarmonicDimensions = HarmonicDimensions {
     pivot: HARMONIC_PIVOT,
     ra_offset_m: 0.116,
@@ -905,7 +905,7 @@ pub fn harmonic_rig_pose_with_dims(
     }
 }
 
-/// Compute connected world-space transforms for the Helios AM5 strain-wave harmonic mount
+/// Compute connected world-space transforms for the ZKO HM5 strain-wave harmonic mount
 /// using `HARMONIC_DEFAULT_DIMS`.
 pub fn harmonic_rig_pose(
     tripod_at: Vec3,

@@ -53,30 +53,46 @@ Five walkable rooms north of the raised cedar back deck: **living room, kitchen,
   - **Bathroom**: wind-up tugboat, squeaky whale, rubber duck, flickable toothbrushes in cup.
   - **Den**: workbench with **5 playable musical chimes & model rocket lift** (secret: play chimes **3, 1, 4, 2** from left matching the colour score on the rail to launch the rocket!), **telegraph** (secret: tap 3 times quickly and wait for a reply!), Newton's cradle, spinning globe, desktop computer, desk lamp.
 
+## In-Universe Parody Brand Bible
+
+All display names, Field Guide gear copy, HUD badges, and future hardware follow one consistent, hyphen-free parody manufacturer table (keeping a hyphen **only** in **Cloud-Watcher**; internal `.pack` asset IDs such as `eq_head`, `harmonic_head`, `cw5`, `larkspur80`, `meridian8` remain unchanged):
+
+| Manufacturer | Product Lineup |
+|---|---|
+| **ZKO** | `ZKO HM5` Harmonic Mount · `ZKI533` Cooled CMOS/IR Camera · future `ZKOAir` iPad app & `ZKO SkySeer 50` Smart Scope |
+| **Solestron** | `Solestron Meridian 8″` f/10 SCT (and future `Solestron Meridian 14″` f/11 SCT) |
+| **Cloud-Watcher** | `Cloud-Watcher EQ5` German Equatorial Mount + Counterweight Kit (`5 / 2.5 / 1.5 kg`), `Cloud-Watcher Burrow 127` Mak-Cass, `Cloud-Watcher AZ5` Alt-Az Mount, `Cloud-Watcher` Steel Tripod & GoTo Hand Controller |
+| **Wilson Optics** | `Wilson Optics Larkspur 80` f/7.5 Refractor |
+| **Borealis** | `Borealis Big Tub 8″` f/6 Dobsonian + Rocker Base |
+| **TeleVew** | `TeleVew` 40 / 32 / 20 / 13 82° / 9 / 6 mm eyepieces, `TeleVew` 2× Barlow, `TeleVew` 90° Star Diagonal |
+| **OptoWide** | `OptoWide` ND25 Moon, UHC Nebula, and future Solar filters |
+
 ## Equipment Catalogue (All 33 Blender Models)
 
 ### Telescopes (6)
 | Name | Type | Aperture / Focal Length | Role |
 |---|---|---|---|
-| **Big Tub 8** | 8" Dobsonian | 203 mm / 1200 mm | Bright, simple manual nudging |
-| **Larkspur 80** | 80 mm ED Refractor | 80 mm / 600 mm | Crisp, light, wide fields |
+| **Borealis Big Tub 8″** | 8″ f/6 Dobsonian | 203 mm / 1200 mm | Bright, simple manual nudging |
+| **Wilson Optics Larkspur 80** | 80 mm f/7.5 ED Refractor | 80 mm / 600 mm | Crisp, light, wide fields |
 | **Heron 150** | 150 mm f/5 Newtonian | 150 mm / 750 mm | Fast wide-field reflector |
-| **Burrow 127** | 127 mm Maksutov | 127 mm / 1500 mm | Compact high-power lunar & planetary |
-| **Meridian 8** | 8" Schmidt-Cassegrain | 203 mm / 2032 mm | Versatile all-rounder |
-| **Meridian 14** | 14" Schmidt-Cassegrain | 356 mm / 3910 mm | Heavy deep-sky light bucket (requires Heavy EQ) |
+| **Cloud-Watcher Burrow 127** | 127 mm f/11.8 Mak-Cass | 127 mm / 1500 mm | Compact high-power lunar & planetary |
+| **Solestron Meridian 8″** | 8″ f/10 Schmidt-Cassegrain | 203 mm / 2032 mm | Versatile all-rounder |
+| **Solestron Meridian 14″** | 14″ f/11 Schmidt-Cassegrain | 356 mm / 3910 mm | Heavy deep-sky light bucket (requires Heavy EQ) |
 
-### Mounts & Tripods (6)
-- **Dobsonian base** (`dobBase`, manual alt-az ground mount for Big Tub 8)
-- **Standard Tripod** (`tripod`) & **Heavy Tripod** (`heavyTripod`, with real bubble level and leg trim)
-- **Alt-Az Head** (`altaz`)
-- **German Equatorial Mount** (`eq`, up to 14 kg payload, counterweights, polar scope, GoTo)
-- **Heavy Equatorial Mount** (`heavyEq`, 3 large weights, supports Meridian 14)
+### Mounts & Tripods (7)
+- **Borealis Dobsonian base** (`dobBase`, manual alt-az ground mount for Borealis Big Tub 8″)
+- **Cloud-Watcher Steel Tripod** (`tripod`) & **Heavy Tripod** (`heavyTripod`, with real bubble level and leg trim)
+- **Cloud-Watcher AZ5 Alt-Az Mount** (`altaz_head`)
+- **Cloud-Watcher EQ5 German Equatorial Mount** (`eq_head`, 7.5 kg payload, 4-disc `5 / 5 / 2.5 / 1.5 kg` counterweight kit, polar scope, GoTo)
+- **ZKO HM5 Harmonic Mount** (`harmonic_head`, 13.5 kg strain-wave harmonic equatorial drive, zero counterweight needed, 24°/s GoTo)
+- **Heavy Equatorial Mount** (`heavyEq`, 3 large weights, supports Solestron Meridian 14″)
 
-### Optics, Accessories & Field Tools (21)
-- **Eyepieces**: 40 mm (2", 68°), 32 mm Plössl (50°), 20 mm (68°), 13 mm (82°), 9 mm (60°), 6 mm (82°), plus **2× Barlow** and **90° Star Diagonal**.
-- **Finders**: **8×50 straight-through finder** (inverted, 7° field), **Red Dot**, **Bullseye** (0.5° / 2° / 4° rings, scroll wheel brightness).
-- **Filters & Focus**: **Moon filter**, **UHC nebula filter** (screw into eyepiece while holding both), **Bahtinov focus mask**.
-- **Weights & Tools**: 5 lb & 10 lb counterweights, headlamp (off/red/white), red flashlight, handheld compass, GoTo hand controller, wristwatch (time + compass ring), green laser pointer (`T`).
+### Optics, Accessories & Field Tools (22)
+- **TeleVew Eyepieces & Optics**: 40 mm, 32 mm Plössl (50°), 20 mm Plössl (52°), 13 mm 82° ultra-wide, 9 mm (60°), 6 mm (58°), plus **TeleVew 2× Barlow** and **TeleVew 90° Star Diagonal**.
+- **Imaging & Smart Systems**: **ZKO ZKI533 Cooled CMOS/IR Camera**, future **ZKOAir** iPad hub, and future **ZKO SkySeer 50** Smart Scope.
+- **Finders**: **8×50 straight-through finder** (inverted, 7° field), **Red-Dot** reflex finder, **Bullseye** (0.5° / 2° / 4° rings, scroll wheel brightness).
+- **OptoWide Filters & Focus**: **OptoWide ND25 Moon filter**, **OptoWide UHC Nebula filter** (screw into eyepiece while holding both), future **OptoWide Solar filter**, **Bahtinov focus mask**.
+- **Weights & Tools**: **Cloud-Watcher** `5 / 2.5 / 1.5 kg` counterweight kit, headlamp (off/red/white), red flashlight, handheld compass, GoTo hand controller, wristwatch (time + compass ring), green laser pointer (`T`).
 
 ## Sky & Optics Simulation
 

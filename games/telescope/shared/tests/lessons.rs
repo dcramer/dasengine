@@ -116,7 +116,7 @@ fn lesson_1_first_night_dob_steps_complete_one_by_one() {
 
     // Fresh world: 0/8 steps done (default shed Dob tube does NOT trigger step 6).
     let view0 = evaluate(LessonKind::FirstNightDob, &world, None, &sky);
-    assert_eq!(view0.title, "First Night: Big Tub 8");
+    assert_eq!(view0.title, "First Night: Borealis Big Tub 8″");
     assert_eq!(view0.total_count(), 8);
     assert_eq!(view0.completed_count(), 0);
     assert_eq!(view0.active_index, Some(0));
@@ -242,7 +242,7 @@ fn lesson_2_equatorial_larkspur_steps_complete_one_by_one() {
 
     // Fresh world: 0/8 done (shed tripod never pre-completes Step 1).
     let view0 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
-    assert_eq!(view0.title, "Equatorial Setup: Larkspur 80");
+    assert_eq!(view0.title, "Equatorial Setup: Wilson Optics Larkspur 80");
     assert_eq!(view0.total_count(), 8);
     assert_eq!(view0.completed_count(), 0);
     assert_eq!(view0.active_index, Some(0));

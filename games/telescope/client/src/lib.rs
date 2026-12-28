@@ -173,6 +173,20 @@ enum TitleMode {
     Eq,
 }
 
+const LATCHED_BUTTONS: &[(&str, u32)] = &[
+    ("use", USE),
+    ("leave", LEAVE),
+    ("wide", WIDE),
+    ("remove", REMOVE),
+    ("clutch", CLUTCH),
+    ("headlamp", HEADLAMP),
+    ("laser", LASER),
+    ("guide", GUIDE),
+    ("crouch", CROUCH),
+];
+/// Pure edge-triggered action bits (never held as continuous modifiers like `FINE` or `CLUTCH`).
+const EDGE_ONLY_BUTTONS: u32 = USE | LEAVE | WIDE | REMOVE | HEADLAMP | LASER | GUIDE | CROUCH;
+
 impl TitleMode {
     const fn as_u32(self) -> u32 {
         match self {
@@ -188,10 +202,10 @@ impl TitleMode {
                 "Explore the house, turn off lights, assemble any telescope, and log 36 real targets at your own pace."
             }
             Self::Dob => {
-                "Carry the 8-inch Dobsonian base, Big Tub 8, 8×50 finder, and 32 mm eyepiece out to the patio for first light."
+                "Carry the Borealis Dobsonian base, Borealis Big Tub 8″, 8×50 finder, and TeleVew 32 mm eyepiece out to the patio for first light."
             }
             Self::Eq => {
-                "Level the steel tripod, balance the 5 kg counterweight, polar-align on Polaris, and track with the Larkspur 80."
+                "Level the Cloud-Watcher tripod, balance the 5 kg counterweight on the EQ5, polar-align on Polaris, and track with the Wilson Optics Larkspur 80."
             }
         }
     }
@@ -199,8 +213,12 @@ impl TitleMode {
     const fn start_toast(self) -> Option<&'static str> {
         match self {
             Self::Free => None,
-            Self::Dob => Some("First Night: head out to the shed for the Dobsonian base & Big Tub 8"),
-            Self::Eq => Some("Equatorial Setup: carry the steel tripod, EQ head & Larkspur 80 from the shed"),
+            Self::Dob => {
+                Some("First Night: head out to the shed for the Borealis Dobsonian base & Big Tub 8″")
+            }
+            Self::Eq => Some(
+                "Equatorial Setup: carry the Cloud-Watcher tripod, EQ5 head & Wilson Optics Larkspur 80 from the shed",
+            ),
         }
     }
 }
@@ -247,7 +265,10 @@ pub struct TelescopeView {
     grab_t: f32,
     zoom_t: f32,
     zoom_held: bool,
-    escape_leave: bool,
+    pending_buttons: u32,
+    last_sent_buttons: u32,
+    pending_focus_in: bool,
+    pending_focus_out: bool,
     smooth_elapsed: Option<f64>,
     last_server_elapsed: f32,
     server_elapsed_stall_s: f32,
@@ -311,7 +332,10 @@ impl Default for TelescopeView {
             grab_t: 0.0,
             zoom_t: 0.0,
             zoom_held: false,
-            escape_leave: false,
+            pending_buttons: 0,
+            last_sent_buttons: 0,
+            pending_focus_in: false,
+            pending_focus_out: false,
             smooth_elapsed: None,
             last_server_elapsed: 0.0,
             server_elapsed_stall_s: 0.0,
@@ -587,41 +611,41 @@ impl TelescopeView {
 
 fn tube_display_name(kind: u32) -> &'static str {
     match kind {
-        PART_LARKSPUR_80 => "Larkspur 80",
-        PART_BURROW_127 => "Burrow 127",
-        PART_MERIDIAN_8 => "Meridian 8",
-        _ => "Big Tub 8",
+        PART_LARKSPUR_80 => "Wilson Optics Larkspur 80",
+        PART_BURROW_127 => "Cloud-Watcher Burrow 127",
+        PART_MERIDIAN_8 => "Solestron Meridian 8″",
+        _ => "Borealis Big Tub 8″",
     }
 }
 
 fn short_name(kind: u32) -> &'static str {
     match kind {
-        PART_DOB_BASE => "Dobsonian rocker base",
-        PART_BIG_TUB_8 => "Big Tub 8",
+        PART_DOB_BASE => "Borealis Dobsonian rocker base",
+        PART_BIG_TUB_8 => "Borealis Big Tub 8″",
         PART_FINDER_850 => "8×50 finder",
-        PART_EYEPIECE_32 => "32 mm eyepiece",
-        PART_EYEPIECE_9 => "9 mm eyepiece",
-        PART_EYEPIECE_40 => "40 mm wide-field eyepiece",
-        PART_EYEPIECE_20 => "20 mm Plössl eyepiece",
-        PART_EYEPIECE_13 => "13 mm ultra-wide eyepiece",
-        PART_EYEPIECE_6 => "6 mm planetary eyepiece",
-        PART_BARLOW_2X => "2× Barlow lens",
+        PART_EYEPIECE_32 => "TeleVew 32 mm eyepiece",
+        PART_EYEPIECE_9 => "TeleVew 9 mm eyepiece",
+        PART_EYEPIECE_40 => "TeleVew 40 mm eyepiece",
+        PART_EYEPIECE_20 => "TeleVew 20 mm Plössl eyepiece",
+        PART_EYEPIECE_13 => "TeleVew 13 mm 82° eyepiece",
+        PART_EYEPIECE_6 => "TeleVew 6 mm eyepiece",
+        PART_BARLOW_2X => "TeleVew 2× Barlow lens",
         PART_BAHTINOV => "Bahtinov focus mask",
-        PART_TRIPOD => "Steel tripod",
-        PART_EQ_HEAD => "Equatorial mount head",
-        PART_HARMONIC_HEAD => "Helios AM5 Harmonic Mount",
-        PART_ALTAZ_HEAD => "Alt-Az tripod head",
-        PART_CW5 => "5 kg counterweight",
-        PART_CW5_2 => "5 kg counterweight #2",
-        PART_CW25 => "2.5 kg counterweight",
-        PART_CW15 => "1.5 kg counterweight",
-        PART_LARKSPUR_80 => "Larkspur 80",
-        PART_BURROW_127 => "Burrow 127 Mak-Cass",
-        PART_MERIDIAN_8 => "Meridian 8\" SCT",
-        PART_STAR_DIAGONAL => "90° star diagonal",
-        PART_CMOS_CAMERA => "Cooled CMOS/IR camera",
-        PART_FILTER_MOON => "Moon filter (ND25)",
-        PART_FILTER_UHC => "UHC nebula filter",
+        PART_TRIPOD => "Cloud-Watcher steel tripod",
+        PART_EQ_HEAD => "Cloud-Watcher EQ5 mount",
+        PART_HARMONIC_HEAD => "ZKO HM5 Harmonic Mount",
+        PART_ALTAZ_HEAD => "Cloud-Watcher AZ5 Alt-Az mount",
+        PART_CW5 => "Cloud-Watcher 5 kg counterweight",
+        PART_CW5_2 => "Cloud-Watcher 5 kg counterweight #2",
+        PART_CW25 => "Cloud-Watcher 2.5 kg counterweight",
+        PART_CW15 => "Cloud-Watcher 1.5 kg counterweight",
+        PART_LARKSPUR_80 => "Wilson Optics Larkspur 80",
+        PART_BURROW_127 => "Cloud-Watcher Burrow 127 Mak-Cass",
+        PART_MERIDIAN_8 => "Solestron Meridian 8″ SCT",
+        PART_STAR_DIAGONAL => "TeleVew 90° Star Diagonal",
+        PART_CMOS_CAMERA => "ZKI533 Cooled CMOS/IR camera",
+        PART_FILTER_MOON => "OptoWide ND25 Moon filter",
+        PART_FILTER_UHC => "OptoWide UHC Nebula filter",
         PART_HAND_PAD => "GoTo hand controller",
         PART_RED_DOT => "Red-Dot reflex finder",
         _ => "equipment",
@@ -641,19 +665,54 @@ fn fit_verb(kind: u32) -> &'static str {
     }
 }
 
-/// Normalize near-zero torque/offset values so display strings never render `-0.00 N·m` or `-0.0 cm`.
-fn clean_zero(v: f32, eps: f32) -> f32 {
-    if v.abs() < eps { 0.0 } else { v }
+/// Normalize values that round to `-0.00` at 2 decimal places into positive `0.0`.
+/// Guards both `(v * 100.0).round() == 0.0` AND `v.abs() <= 0.005` because `-0.005_f32` is
+/// `-0.004999999888...` in IEEE-754 and formats as `"-0.00"` under `{:.2}`.
+fn clean_zero_2(v: f32) -> f32 {
+    if !v.is_finite() || (v * 100.0).round() == 0.0 || v.abs() <= 0.005 { 0.0 } else { v }
+}
+
+/// Normalize values that round to `-0.0` at 1 decimal place into positive `0.0`.
+fn clean_zero_1(v: f32) -> f32 {
+    if !v.is_finite() || (v * 10.0).round() == 0.0 || v.abs() < 0.05 { 0.0 } else { v }
+}
+
+/// Normalize values that round to `-0` at 0 decimal places into positive `0.0`.
+fn clean_zero_0(v: f32) -> f32 {
+    if !v.is_finite() || v.round() == 0.0 || v.abs() <= 0.5 { 0.0 } else { v }
 }
 
 fn fmt_torque_nm(v: f32) -> String {
-    let c = clean_zero(v, 0.005);
+    let c = clean_zero_2(v);
     if c == 0.0 { "0.00 N·m".to_owned() } else { format!("{c:+.2} N·m") }
 }
 
 fn fmt_signed_cm(m: f32) -> String {
-    let cm = clean_zero(m * 100.0, 0.05);
+    let cm = clean_zero_1(m * 100.0);
     if cm == 0.0 { "0.0 cm".to_owned() } else { format!("{cm:+.1} cm") }
+}
+
+fn fmt_signed_deg_1(deg: f32) -> String {
+    let d = clean_zero_1(deg);
+    if d == 0.0 { "0.0°".to_owned() } else { format!("{d:+.1}°") }
+}
+
+fn fmt_deg_2(deg: f32) -> String {
+    format!("{:.2}°", clean_zero_2(deg))
+}
+
+fn fmt_deg_1(deg: f32) -> String {
+    format!("{:.1}°", clean_zero_1(deg))
+}
+
+fn fmt_signed_temp_1(c: f32) -> String {
+    let t = clean_zero_1(c);
+    if t == 0.0 { "0.0°C".to_owned() } else { format!("{t:+.1}°C") }
+}
+
+fn fmt_signed_temp_0(c: f32) -> String {
+    let t = clean_zero_0(c);
+    if t == 0.0 { "0°C".to_owned() } else { format!("{t:+.0}°C") }
 }
 
 fn format_cw_discs(discs: &[(f32, f32)]) -> String {
@@ -673,12 +732,15 @@ fn format_cw_discs(discs: &[(f32, f32)]) -> String {
 
 fn format_mount_payload(mount_kind: u32, payload_kg: f32) -> String {
     let limit = items::mount_max_payload_kg(mount_kind);
+    let payload = clean_zero_2(payload_kg);
     if items::is_harmonic_mount(mount_kind) {
-        format!("{payload_kg:.2} / {limit:.1} kg Harmonic — Zero CW Needed!")
+        format!("{payload:.2} / {limit:.1} kg ZKO HM5 — Zero CW Needed!")
     } else if mount_kind == PART_EQ_HEAD {
-        format!("{payload_kg:.2} / {limit:.1} kg GEM")
+        format!("{payload:.2} / {limit:.1} kg EQ5 GEM")
+    } else if mount_kind == PART_ALTAZ_HEAD {
+        format!("{payload:.2} / {limit:.1} kg AZ5")
     } else {
-        format!("{payload_kg:.2} / {limit:.1} kg")
+        format!("{payload:.2} / {limit:.1} kg")
     }
 }
 
@@ -714,31 +776,31 @@ fn bortle_class(sqm: f32) -> u8 {
 
 fn remove_verb(kind: u32) -> String {
     match kind {
-        PART_BIG_TUB_8 => "Lift Big Tub 8 off base".to_owned(),
+        PART_BIG_TUB_8 => "Lift Borealis Big Tub 8″ off base".to_owned(),
         PART_FINDER_850 => "Take off 8×50 finder".to_owned(),
-        PART_EYEPIECE_32 => "Take out 32 mm eyepiece".to_owned(),
-        PART_EYEPIECE_9 => "Take out 9 mm eyepiece".to_owned(),
-        PART_EYEPIECE_40 => "Take out 40 mm eyepiece".to_owned(),
-        PART_EYEPIECE_20 => "Take out 20 mm eyepiece".to_owned(),
-        PART_EYEPIECE_13 => "Take out 13 mm eyepiece".to_owned(),
-        PART_EYEPIECE_6 => "Take out 6 mm eyepiece".to_owned(),
-        PART_STAR_DIAGONAL => "Take out 90° star diagonal".to_owned(),
-        PART_CMOS_CAMERA => "Take out Cooled CMOS/IR camera".to_owned(),
-        PART_BARLOW_2X => "Take out 2× Barlow lens".to_owned(),
+        PART_EYEPIECE_32 => "Take out TeleVew 32 mm eyepiece".to_owned(),
+        PART_EYEPIECE_9 => "Take out TeleVew 9 mm eyepiece".to_owned(),
+        PART_EYEPIECE_40 => "Take out TeleVew 40 mm eyepiece".to_owned(),
+        PART_EYEPIECE_20 => "Take out TeleVew 20 mm eyepiece".to_owned(),
+        PART_EYEPIECE_13 => "Take out TeleVew 13 mm 82° eyepiece".to_owned(),
+        PART_EYEPIECE_6 => "Take out TeleVew 6 mm eyepiece".to_owned(),
+        PART_STAR_DIAGONAL => "Take out TeleVew 90° Star Diagonal".to_owned(),
+        PART_CMOS_CAMERA => "Take out ZKI533 Cooled CMOS/IR camera".to_owned(),
+        PART_BARLOW_2X => "Take out TeleVew 2× Barlow lens".to_owned(),
         PART_BAHTINOV => "Take off Bahtinov focus mask".to_owned(),
-        PART_TRIPOD => "Pick up tripod".to_owned(),
-        PART_EQ_HEAD => "Take off EQ head".to_owned(),
-        PART_HARMONIC_HEAD => "Take off Helios AM5 Harmonic Mount".to_owned(),
-        PART_ALTAZ_HEAD => "Take off Alt-Az head".to_owned(),
-        PART_CW5 => "Take off 5 kg counterweight".to_owned(),
-        PART_CW5_2 => "Take off 5 kg counterweight #2".to_owned(),
-        PART_CW25 => "Take off 2.5 kg counterweight".to_owned(),
-        PART_CW15 => "Take off 1.5 kg counterweight".to_owned(),
-        PART_LARKSPUR_80 => "Lift Larkspur 80 off mount".to_owned(),
-        PART_BURROW_127 => "Lift Burrow 127 off mount".to_owned(),
-        PART_MERIDIAN_8 => "Lift Meridian 8\" off mount".to_owned(),
-        PART_FILTER_MOON => "Unscrew Moon filter (ND25)".to_owned(),
-        PART_FILTER_UHC => "Unscrew UHC nebula filter".to_owned(),
+        PART_TRIPOD => "Pick up Cloud-Watcher tripod".to_owned(),
+        PART_EQ_HEAD => "Take off Cloud-Watcher EQ5 mount".to_owned(),
+        PART_HARMONIC_HEAD => "Take off ZKO HM5 Harmonic Mount".to_owned(),
+        PART_ALTAZ_HEAD => "Take off Cloud-Watcher AZ5 mount".to_owned(),
+        PART_CW5 => "Take off Cloud-Watcher 5 kg counterweight".to_owned(),
+        PART_CW5_2 => "Take off Cloud-Watcher 5 kg counterweight #2".to_owned(),
+        PART_CW25 => "Take off Cloud-Watcher 2.5 kg counterweight".to_owned(),
+        PART_CW15 => "Take off Cloud-Watcher 1.5 kg counterweight".to_owned(),
+        PART_LARKSPUR_80 => "Lift Wilson Optics Larkspur 80 off mount".to_owned(),
+        PART_BURROW_127 => "Lift Cloud-Watcher Burrow 127 off mount".to_owned(),
+        PART_MERIDIAN_8 => "Lift Solestron Meridian 8″ off mount".to_owned(),
+        PART_FILTER_MOON => "Unscrew OptoWide ND25 Moon filter".to_owned(),
+        PART_FILTER_UHC => "Unscrew OptoWide UHC Nebula filter".to_owned(),
         PART_HAND_PAD => "Unplug GoTo hand controller".to_owned(),
         PART_RED_DOT => "Take off Red-Dot reflex finder".to_owned(),
         _ => format!("Pick up {}", short_name(kind)),
@@ -747,31 +809,31 @@ fn remove_verb(kind: u32) -> String {
 
 fn remove_phrase(kind: u32) -> String {
     match kind {
-        PART_BIG_TUB_8 => "X lift Big Tub 8 off base".to_owned(),
+        PART_BIG_TUB_8 => "X lift Borealis Big Tub 8″ off base".to_owned(),
         PART_FINDER_850 => "X take off 8×50 finder".to_owned(),
-        PART_EYEPIECE_32 => "X take out 32 mm eyepiece".to_owned(),
-        PART_EYEPIECE_9 => "X take out 9 mm eyepiece".to_owned(),
-        PART_EYEPIECE_40 => "X take out 40 mm eyepiece".to_owned(),
-        PART_EYEPIECE_20 => "X take out 20 mm eyepiece".to_owned(),
-        PART_EYEPIECE_13 => "X take out 13 mm eyepiece".to_owned(),
-        PART_EYEPIECE_6 => "X take out 6 mm eyepiece".to_owned(),
-        PART_STAR_DIAGONAL => "X take out 90° star diagonal".to_owned(),
-        PART_CMOS_CAMERA => "X take out Cooled CMOS/IR camera".to_owned(),
-        PART_BARLOW_2X => "X take out 2× Barlow lens".to_owned(),
+        PART_EYEPIECE_32 => "X take out TeleVew 32 mm eyepiece".to_owned(),
+        PART_EYEPIECE_9 => "X take out TeleVew 9 mm eyepiece".to_owned(),
+        PART_EYEPIECE_40 => "X take out TeleVew 40 mm eyepiece".to_owned(),
+        PART_EYEPIECE_20 => "X take out TeleVew 20 mm eyepiece".to_owned(),
+        PART_EYEPIECE_13 => "X take out TeleVew 13 mm 82° eyepiece".to_owned(),
+        PART_EYEPIECE_6 => "X take out TeleVew 6 mm eyepiece".to_owned(),
+        PART_STAR_DIAGONAL => "X take out TeleVew 90° Star Diagonal".to_owned(),
+        PART_CMOS_CAMERA => "X take out ZKI533 Cooled CMOS/IR camera".to_owned(),
+        PART_BARLOW_2X => "X take out TeleVew 2× Barlow lens".to_owned(),
         PART_BAHTINOV => "X take off Bahtinov focus mask".to_owned(),
-        PART_TRIPOD => "X pick up tripod".to_owned(),
-        PART_EQ_HEAD => "X take off EQ head".to_owned(),
-        PART_HARMONIC_HEAD => "X take off Helios AM5 Harmonic Mount".to_owned(),
-        PART_ALTAZ_HEAD => "X take off Alt-Az head".to_owned(),
-        PART_CW5 => "X take off 5 kg counterweight".to_owned(),
-        PART_CW5_2 => "X take off 5 kg counterweight #2".to_owned(),
-        PART_CW25 => "X take off 2.5 kg counterweight".to_owned(),
-        PART_CW15 => "X take off 1.5 kg counterweight".to_owned(),
-        PART_LARKSPUR_80 => "X lift Larkspur 80 off mount".to_owned(),
-        PART_BURROW_127 => "X lift Burrow 127 off mount".to_owned(),
-        PART_MERIDIAN_8 => "X lift Meridian 8\" off mount".to_owned(),
-        PART_FILTER_MOON => "X unscrew Moon filter (ND25)".to_owned(),
-        PART_FILTER_UHC => "X unscrew UHC nebula filter".to_owned(),
+        PART_TRIPOD => "X pick up Cloud-Watcher tripod".to_owned(),
+        PART_EQ_HEAD => "X take off Cloud-Watcher EQ5 mount".to_owned(),
+        PART_HARMONIC_HEAD => "X take off ZKO HM5 Harmonic Mount".to_owned(),
+        PART_ALTAZ_HEAD => "X take off Cloud-Watcher AZ5 mount".to_owned(),
+        PART_CW5 => "X take off Cloud-Watcher 5 kg counterweight".to_owned(),
+        PART_CW5_2 => "X take off Cloud-Watcher 5 kg counterweight #2".to_owned(),
+        PART_CW25 => "X take off Cloud-Watcher 2.5 kg counterweight".to_owned(),
+        PART_CW15 => "X take off Cloud-Watcher 1.5 kg counterweight".to_owned(),
+        PART_LARKSPUR_80 => "X lift Wilson Optics Larkspur 80 off mount".to_owned(),
+        PART_BURROW_127 => "X lift Cloud-Watcher Burrow 127 off mount".to_owned(),
+        PART_MERIDIAN_8 => "X lift Solestron Meridian 8″ off mount".to_owned(),
+        PART_FILTER_MOON => "X unscrew OptoWide ND25 Moon filter".to_owned(),
+        PART_FILTER_UHC => "X unscrew OptoWide UHC Nebula filter".to_owned(),
         PART_HAND_PAD => "X unplug GoTo hand controller".to_owned(),
         PART_RED_DOT => "X take off Red-Dot reflex finder".to_owned(),
         _ => format!("X pick up {}", short_name(kind)),
@@ -1292,7 +1354,7 @@ fn build_prompt(
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let sub_kind = kind_of(sub);
                         let (flat_verb, ui_verb) = if sub_kind == PART_CMOS_CAMERA {
-                            ("E open Cooled CMOS/IR camera", "Open Cooled CMOS/IR camera")
+                            ("E open ZKI533 Cooled CMOS/IR camera", "Open ZKI533 Cooled CMOS/IR camera")
                         } else if items::is_eyepiece(sub_kind)
                             || sub_kind == PART_BARLOW_2X
                             || sub_kind == PART_STAR_DIAGONAL
@@ -1556,16 +1618,17 @@ fn format_obs_mini_readout(
         }
         Optic::Camera { .. } => {
             let mode = obs_prog.mode().label();
+            let temp = fmt_signed_temp_0(obs_prog.sensor_temp_c);
             let stack_part = if obs_prog.sub_count > 0 {
                 let live_tag = if obs_prog.stacking_active { " · stacking" } else { "" };
                 format!(
-                    "{} subs ({:.0}s) · SNR {:.1} · {:+.0}°C{live_tag}",
-                    obs_prog.sub_count, obs_prog.sub_exposure_s, obs_prog.stack_snr, obs_prog.sensor_temp_c
+                    "{} subs ({:.0}s) · SNR {:.1} · {temp}{live_tag}",
+                    obs_prog.sub_count, obs_prog.sub_exposure_s, obs_prog.stack_snr
                 )
             } else if obs_prog.stacking_active {
-                format!("{:.0}s stacking · {:+.0}°C", obs_prog.sub_exposure_s, obs_prog.sensor_temp_c)
+                format!("{:.0}s stacking · {temp}", obs_prog.sub_exposure_s)
             } else {
-                format!("Live · {:+.0}°C", obs_prog.sensor_temp_c)
+                format!("Live · {temp}")
             };
             format!("{mode} · {stack_part}{focus_tag}")
         }
@@ -1656,10 +1719,10 @@ fn populate_gear_tab(
     let aperture_mm = items::tube_aperture_mm(tube_kind);
     let focal_mm = items::tube_focal_mm(tube_kind);
     let (scope_name, specs) = match tube_kind {
-        PART_LARKSPUR_80 => ("Larkspur 80", "80 mm f/7.5 Achromatic Refractor · 600 mm FL"),
-        PART_BURROW_127 => ("Burrow 127", "127 mm f/11.8 Maksutov-Cassegrain · 1500 mm FL"),
-        PART_MERIDIAN_8 => ("Meridian 8\"", "203 mm f/10 Schmidt-Cassegrain · 2032 mm FL"),
-        _ => ("Big Tub 8", "203 mm f/5.9 Dobsonian · 1200 mm FL"),
+        PART_LARKSPUR_80 => ("Wilson Optics Larkspur 80", "80 mm f/7.5 Achromatic Refractor · 600 mm FL"),
+        PART_BURROW_127 => ("Cloud-Watcher Burrow 127", "127 mm f/11.8 Maksutov-Cassegrain · 1500 mm FL"),
+        PART_MERIDIAN_8 => ("Solestron Meridian 8″", "203 mm f/10 Schmidt-Cassegrain · 2032 mm FL"),
+        _ => ("Borealis Big Tub 8″", "203 mm f/6 Dobsonian · 1200 mm FL"),
     };
     let ep_fl = items::eyepiece_focal_mm(ep_kind).unwrap_or(32.0);
     let power = optic.power();
@@ -1675,7 +1738,7 @@ fn populate_gear_tab(
         page.set(
             "gear_power_formula",
             format!(
-                "CMOS Prime Focus · {:.0} mm FL ({:.2}° FOV)",
+                "ZKI533 Prime Focus · {:.0} mm FL ({:.2}° FOV)",
                 focal_mm * if has_barlow { 2.0 } else { 1.0 },
                 fov_deg
             ),
@@ -1686,11 +1749,11 @@ fn populate_gear_tab(
         page.set("gear_power_formula", format!("{power:.1}× = {:.0} mm ÷ {:.0} mm", focal_mm, ep_fl));
     }
     let ep_label = if has_cam {
-        "Cooled CMOS/IR Camera (1.25\" nosepiece)".to_owned()
+        "ZKO ZKI533 Cooled CMOS/IR Camera (1.25\" nosepiece)".to_owned()
     } else if let Some(ek) = fitted_ep {
         format!("{} ({:.0}° AFOV)", short_name(ek), items::eyepiece_afov_deg(ek))
     } else {
-        "None fitted (showing 32 mm ref.)".to_owned()
+        "None fitted (showing TeleVew 32 mm ref.)".to_owned()
     };
     page.set("gear_eyepiece", ep_label);
     page.set("gear_fov", format!("{fov_deg:.2}° ({moons_wide:.1} Moons wide)"));
@@ -1705,21 +1768,21 @@ fn populate_gear_tab(
         None => {}
     }
     if has_diag {
-        acc.push("90° Star Diagonal");
+        acc.push("TeleVew 90° Star Diagonal");
     }
     if has_cam {
-        acc.push("Cooled CMOS/IR Camera");
+        acc.push("ZKI533 Cooled CMOS/IR Camera");
     }
     if has_barlow {
-        acc.push("2× Barlow");
+        acc.push("TeleVew 2× Barlow");
     }
     if has_bahtinov {
         acc.push("Bahtinov mask");
     }
     if active_filter == FILTER_MOON {
-        acc.push("Moon ND25");
+        acc.push("OptoWide ND25 Moon");
     } else if active_filter == FILTER_UHC {
-        acc.push("UHC Nebula");
+        acc.push("OptoWide UHC Nebula");
     }
     if is_dob {
         acc.push(if cap_on { "Dust cap ON" } else { "Dust cap off" });
@@ -1756,17 +1819,17 @@ fn populate_gear_tab(
     page.set(
         "gear_seeing",
         format!(
-            "{see:.1}\" {} · ΔT {:+.1}°C · Dew {:.0}%",
+            "{see:.1}\" {} · ΔT {} · Dew {:.0}%",
             wm.short_label(),
-            optics.mirror_delta_c,
+            fmt_signed_temp_1(optics.mirror_delta_c),
             optics.dew_fraction * 100.0
         ),
     );
 
     // Read-only per-eyepiece filter telemetry
     let filter_label = |code: u8| match code {
-        FILTER_MOON => "Moon Filter (ND25) threaded",
-        FILTER_UHC => "UHC Nebula Filter threaded",
+        FILTER_MOON => "OptoWide ND25 Moon filter threaded",
+        FILTER_UHC => "OptoWide UHC Nebula filter threaded",
         _ => "No filter threaded",
     };
     page.set("gear_filter_32", filter_label(optics.filter_for(PART_EYEPIECE_32)));
@@ -1779,7 +1842,7 @@ fn populate_gear_tab(
         AlignmentMode::Unaligned => "Unaligned (run 1-Star / 2-Star Align on pad)".to_owned(),
         AlignmentMode::OneStar => "1-Star Aligned ✓".to_owned(),
         AlignmentMode::TwoStar => {
-            format!("2-Star Aligned ✓ (est. polar err {:.2}°)", pad.polar_error_est_deg)
+            format!("2-Star Aligned ✓ (est. polar err {})", fmt_deg_2(pad.polar_error_est_deg))
         }
     };
     let active_eq = items::active_equatorial_head(world);
@@ -1816,9 +1879,9 @@ fn populate_gear_tab(
     {
         let tilt = eq.tilt_deg();
         let level_text = if eq.is_level() {
-            format!("Level ✓ ({tilt:.2}°)")
+            format!("Level ✓ ({})", fmt_deg_2(tilt))
         } else {
-            format!("Tilt {tilt:.1}° (press E on tripod)")
+            format!("Tilt {} (press E on tripod)", fmt_deg_1(tilt))
         };
         page.set("eq_status_level", level_text);
 
@@ -1826,9 +1889,9 @@ fn populate_gear_tab(
             page.set(
                 "eq_status_mount",
                 if is_harmonic {
-                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+                    "ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW"
                 } else {
-                    "Classic GEM · 7.5 kg rated · Counterweighted"
+                    "Cloud-Watcher EQ5 · 7.5 kg rated · Counterweighted"
                 },
             );
             page.set(
@@ -1857,10 +1920,10 @@ fn populate_gear_tab(
                 if eq_tube.is_some() {
                     format!("Zero CW ✓ ({payload_tag})")
                 } else {
-                    "Zero CW ✓ (0.00 / 13.5 kg Harmonic — Zero CW Needed!)".to_owned()
+                    "Zero CW ✓ (0.00 / 13.5 kg ZKO HM5 — Zero CW Needed!)".to_owned()
                 }
             } else if eq_tube.is_none() {
-                format!("{cw_label} · {:.1} cm (mount OTA to balance)", eq.cw_pos * 100.0)
+                format!("{cw_label} · {:.1} cm (mount OTA to balance)", clean_zero_1(eq.cw_pos * 100.0))
             } else if eq.is_balanced_discs(tube_mass_kg, &discs) {
                 format!("Balanced ✓ ({nm_str} · {cw_label} · {payload_tag})")
             } else if total_cw_kg + 0.01 < rec_kg && nm > 0.0 {
@@ -1929,19 +1992,19 @@ fn populate_gear_tab(
             page.set("eq_status_rough_north", rough_text);
             let lat = eq.latitude_deg();
             let lat_text = if eq.is_latitude_set() {
-                format!("{lat:.1}° ✓ (Boulder 40.0°)")
+                format!("{} ✓ (Boulder 40.0°)", fmt_deg_1(lat))
             } else {
-                format!("{lat:.1}° → 40.0° (aim at side scale)")
+                format!("{} → 40.0° (aim at side scale)", fmt_deg_1(lat))
             };
             page.set("eq_status_latitude", lat_text);
             let polar_text = if eq.is_polar_aligned() {
-                format!("{err:.2}° ✓ · drift {drift:.1}\"/min")
+                format!("{} ✓ · drift {:.1}\"/min", fmt_deg_2(err), clean_zero_1(drift))
             } else {
-                format!("{err:.2}° · drift {drift:.1}\"/min")
+                format!("{} · drift {:.1}\"/min", fmt_deg_2(err), clean_zero_1(drift))
             };
             page.set("eq_status_polar", polar_text);
         } else {
-            page.set("eq_status_mount", "Fit EQ or Helios AM5 head on tripod");
+            page.set("eq_status_mount", "Fit Cloud-Watcher EQ5 or ZKO HM5 head on tripod");
             page.set("eq_status_screws", "Fit EQ head on tripod");
             page.set("eq_status_rough_north", "—");
             page.set("eq_status_latitude", "—");
@@ -2186,7 +2249,7 @@ fn populate_astro_cam_overlay(page: &mut Page, obs: &ObservatoryProgress) {
     } else {
         "OFF"
     };
-    page.set("cam_temp", format!("{:+.1}°C ({tec_tag})", obs.sensor_temp_c));
+    page.set("cam_temp", format!("{} ({tec_tag})", fmt_signed_temp_1(obs.sensor_temp_c)));
     page.set(
         "cam_dark",
         format!("{:.2} e⁻/s ({:.1}× cut)", obs.dark_current_e_per_s(), obs.thermal_noise_reduction_factor()),
@@ -2548,7 +2611,7 @@ impl View for TelescopeView {
                     | VIEW_CAMERA
             )
         {
-            self.escape_leave = true;
+            self.pending_buttons |= LEAVE;
         }
 
         for asked in &controls.asked {
@@ -2783,17 +2846,23 @@ impl View for TelescopeView {
             let dir = if controls.is_down("fine") { 1 } else { 2 };
             if controls.struck.contains("Digit1") {
                 self.commands.push_back(GuideCommand::TurnSecScrew { screw: 0, dir });
-            } else if controls.struck.contains("Digit2") {
+            }
+            if controls.struck.contains("Digit2") {
                 self.commands.push_back(GuideCommand::TurnSecScrew { screw: 1, dir });
-            } else if controls.struck.contains("Digit3") {
+            }
+            if controls.struck.contains("Digit3") {
                 self.commands.push_back(GuideCommand::TurnSecScrew { screw: 2, dir });
-            } else if controls.struck.contains("Digit4") {
+            }
+            if controls.struck.contains("Digit4") {
                 self.commands.push_back(GuideCommand::TurnPriKnob { knob: 0, dir });
-            } else if controls.struck.contains("Digit5") {
+            }
+            if controls.struck.contains("Digit5") {
                 self.commands.push_back(GuideCommand::TurnPriKnob { knob: 1, dir });
-            } else if controls.struck.contains("Digit6") {
+            }
+            if controls.struck.contains("Digit6") {
                 self.commands.push_back(GuideCommand::TurnPriKnob { knob: 2, dir });
-            } else if controls.struck.contains("leave") {
+            }
+            if controls.struck.contains("leave") {
                 self.commands.push_back(GuideCommand::CloseWorkbench);
             }
             self.zoom_held = false;
@@ -2803,13 +2872,17 @@ impl View for TelescopeView {
         if view == VIEW_PAD {
             if controls.struck.contains("ahead") || controls.struck.contains("ArrowUp") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Up)));
-            } else if controls.struck.contains("back") || controls.struck.contains("ArrowDown") {
+            }
+            if controls.struck.contains("back") || controls.struck.contains("ArrowDown") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Down)));
-            } else if controls.struck.contains("left") || controls.struck.contains("ArrowLeft") {
+            }
+            if controls.struck.contains("left") || controls.struck.contains("ArrowLeft") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Left)));
-            } else if controls.struck.contains("right") || controls.struck.contains("ArrowRight") {
+            }
+            if controls.struck.contains("right") || controls.struck.contains("ArrowRight") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Right)));
-            } else if controls.struck.contains("Enter") || controls.struck.contains("Space") {
+            }
+            if controls.struck.contains("Enter") || controls.struck.contains("Space") {
                 if pad.screen() == PadScreen::AlignSelect
                     && pad.align_step == goto_pad::ALIGN_STEP_CENTER
                     && (optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed)
@@ -2817,19 +2890,33 @@ impl View for TelescopeView {
                     self.set_toast(PadNotice::MountObstructed.message(), 4.2, "warn");
                 }
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter)));
-            } else if controls.struck.contains("Backspace") {
+            }
+            if controls.struck.contains("Backspace") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back)));
-            } else if controls.struck.contains("clutch") || controls.struck.contains("KeyR") {
+            }
+            if controls.struck.contains("clutch") || controls.struck.contains("KeyR") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Rate)));
-            } else if controls.struck.contains("KeyM") {
+            }
+            if controls.struck.contains("KeyM") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Menu)));
-            } else if controls.struck.contains("remove") || controls.struck.contains("KeyX") {
+            }
+            if controls.struck.contains("remove") || controls.struck.contains("KeyX") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Stop)));
-            } else if controls.struck.contains("leave") || controls.struck.contains("goto") {
+            }
+            if controls.struck.contains("leave") || controls.struck.contains("goto") {
                 self.commands.push_back(GuideCommand::ClosePad);
             }
             self.zoom_held = false;
             return;
+        }
+
+        // Latch EVERY brief rising-edge key tap recorded in `controls.struck` into a persistent
+        // bitmask so 1-frame taps (keydown+keyup within 1 render frame) survive across multiple
+        // 60 Hz `look()` frames until the 20 Hz `control()` tick actually delivers them.
+        for &(action, bit) in LATCHED_BUTTONS {
+            if controls.struck.contains(action) {
+                self.pending_buttons |= bit;
+            }
         }
 
         if controls.struck.contains("chart") {
@@ -2988,8 +3075,16 @@ impl View for TelescopeView {
             if controls.struck.contains("focus_in") {
                 self.red_dot_brightness = (self.red_dot_brightness - 0.05).clamp(0.15, 1.0);
             }
-        } else if (view == 2 || view == VIEW_CAMERA || view == VIEW_EQ_BALANCE) && controls.wheel != 0.0 {
-            self.focus += controls.wheel * 0.5;
+        } else if view == 2 || view == VIEW_CAMERA || view == VIEW_EQ_BALANCE {
+            if controls.wheel != 0.0 {
+                self.focus += controls.wheel * 0.5;
+            }
+            if controls.struck.contains("focus_out") {
+                self.pending_focus_out = true;
+            }
+            if controls.struck.contains("focus_in") {
+                self.pending_focus_in = true;
+            }
         }
     }
 
@@ -2997,9 +3092,20 @@ impl View for TelescopeView {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
         if self.title_open || self.guide_open || self.pad_open || self.workbench_open {
             self.manual_slew_active = false;
+            self.last_sent_buttons = 0;
             return Input { command, ..Input::default() };
         }
-        let key_focus = controls.axis("focus_out", "focus_in") * 0.25;
+        let mut key_focus = controls.axis("focus_out", "focus_in") * 0.25;
+        let pending_out = std::mem::take(&mut self.pending_focus_out);
+        let pending_in = std::mem::take(&mut self.pending_focus_in);
+        if key_focus == 0.0 {
+            if pending_out {
+                key_focus += 0.25;
+            }
+            if pending_in {
+                key_focus -= 0.25;
+            }
+        }
         let right = controls.axis("right", "left");
         let ahead = controls.axis("ahead", "back");
         self.eq_input_right = right;
@@ -3009,7 +3115,7 @@ impl View for TelescopeView {
         let look_up = std::mem::take(&mut self.up);
         self.manual_slew_active =
             right.abs() > 1e-4 || ahead.abs() > 1e-4 || look_left.abs() > 1e-5 || look_up.abs() > 1e-5;
-        let mut buttons = controls.buttons(&[
+        let held_buttons = controls.buttons(&[
             ("use", USE),
             ("leave", LEAVE),
             ("wide", WIDE),
@@ -3021,9 +3127,17 @@ impl View for TelescopeView {
             ("guide", GUIDE),
             ("crouch", CROUCH),
         ]);
-        if std::mem::take(&mut self.escape_leave) {
-            buttons |= LEAVE;
-        }
+        // Deliver latched rising-edge taps from `look()`. If a freshly tapped edge button (or a
+        // released brief tap of `CLUTCH`) was ALREADY high on the previous 20 Hz tick, force a
+        // 1-tick `0` gap and keep the bit latched for the very next tick so the server's
+        // `input.buttons & !aim.held` rising-edge detector never drops it — while never punching
+        // a gap into a continuously held `CLUTCH` (`R+WASD` finder align / collimation).
+        let latched = self.pending_buttons;
+        let retrigger = latched & self.last_sent_buttons & (EDGE_ONLY_BUTTONS | !held_buttons);
+        let deliver = latched & !retrigger;
+        self.pending_buttons = retrigger;
+        let buttons = (held_buttons & !retrigger) | deliver;
+        self.last_sent_buttons = buttons;
         Input {
             right,
             ahead,
@@ -4619,7 +4733,7 @@ impl View for TelescopeView {
             page.set(
                 "pad_pier_badge",
                 if pad_is_harmonic {
-                    format!("AM5 · Zero CW · PIER {}", pad.pier_side().label())
+                    format!("ZKO HM5 · Zero CW · PIER {}", pad.pier_side().label())
                 } else {
                     format!("PIER {}", pad.pier_side().label())
                 },
@@ -4671,9 +4785,14 @@ impl View for TelescopeView {
             page.set("bubble_ok", if eq.is_level() { "ok" } else { "" });
             let tilt = eq.tilt_deg();
             let status = if eq.is_level() {
-                format!("Level ✓ ({tilt:.2}°)")
+                format!("Level ✓ ({})", fmt_deg_2(tilt))
             } else {
-                format!("Tilt {tilt:.1}° (x {:+.1}°, z {:+.1}°)", eq.level_x_deg, eq.level_z_deg)
+                format!(
+                    "Tilt {} (x {}, z {})",
+                    fmt_deg_1(tilt),
+                    fmt_signed_deg_1(eq.level_x_deg),
+                    fmt_signed_deg_1(eq.level_z_deg)
+                )
             };
             page.set("bubble_readout", &status);
             apply_prompt(page, None, false);
@@ -4773,7 +4892,7 @@ impl View for TelescopeView {
                 if is_harmonic {
                     "Zero CW ✓ (0.00 N·m)".to_owned()
                 } else if eq_tube.is_none() {
-                    format!("{:.1} cm", eq.cw_pos * 100.0)
+                    format!("{:.1} cm", clean_zero_1(eq.cw_pos * 100.0))
                 } else if balanced {
                     format!("Balanced ✓ ({nm_str})")
                 } else if nm > 0.0 {
@@ -4785,9 +4904,9 @@ impl View for TelescopeView {
             page.set(
                 "eqb_ra_cm",
                 if is_harmonic {
-                    "Helios AM5 · Strain-Wave".to_owned()
+                    "ZKO HM5 · Strain-Wave".to_owned()
                 } else {
-                    format!("Shaft {:.1} cm", eq.cw_pos * 100.0)
+                    format!("Shaft {:.1} cm", clean_zero_1(eq.cw_pos * 100.0))
                 },
             );
 
@@ -4838,9 +4957,9 @@ impl View for TelescopeView {
                 "Clutches unlocked · R lock clutches"
             };
             let balance_msg = if is_harmonic {
-                format!("Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW{dec_tag}")
+                format!("ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW{dec_tag}")
             } else if eq_tube.is_none() {
-                format!("Counterweight at {:.1} cm (mount OTA to balance)", eq.cw_pos * 100.0)
+                format!("Counterweight at {:.1} cm (mount OTA to balance)", clean_zero_1(eq.cw_pos * 100.0))
             } else if balanced {
                 if eq.clutches_locked() {
                     format!("RA Balanced ✓ ({nm_str}){dec_tag} · Clutches locked ✓")
@@ -4855,10 +4974,11 @@ impl View for TelescopeView {
                 format!("RA {nm_str} CW-heavy (W){dec_tag} · {clutch_hint}")
             };
             apply_prompt(page, None, false);
+            let cw_cm = clean_zero_1(eq.cw_pos * 100.0);
             let balance_note = if is_harmonic {
                 balance_msg.clone()
             } else {
-                format!("EQ Balance ({:.1} cm) · {balance_msg}", eq.cw_pos * 100.0)
+                format!("EQ Balance ({cw_cm:.1} cm) · {balance_msg}")
             };
             set_note(
                 page,
@@ -4879,8 +4999,7 @@ impl View for TelescopeView {
             page.set(
                 "hint",
                 format!(
-                    "EQ Balance ({:.1} cm) · {balance_msg} · W/S or Scroll RA · A/D DEC · Shift fine · R clutches · Q/Esc done",
-                    eq.cw_pos * 100.0
+                    "EQ Balance ({cw_cm:.1} cm) · {balance_msg} · W/S or Scroll RA · A/D DEC · Shift fine · R clutches · Q/Esc done"
                 ),
             );
             return;
@@ -4950,9 +5069,12 @@ impl View for TelescopeView {
             let lat = eq.latitude_deg();
             let lat_ok = eq.is_latitude_set();
             let note = if lat_ok {
-                format!("Latitude {lat:.1}° set ✓ — now look through Polar Scope")
+                format!("Latitude {} set ✓ — now look through Polar Scope", fmt_deg_1(lat))
             } else {
-                format!("Stage 2: Latitude Dial · {lat:.1}° → 40.0° Boulder · W/S crank altitude jack screw")
+                format!(
+                    "Stage 2: Latitude Dial · {} → 40.0° Boulder · W/S crank altitude jack screw",
+                    fmt_deg_1(lat)
+                )
             };
             apply_prompt(page, None, false);
             set_note(page, if menu_open { "" } else { &note }, if lat_ok { "ok" } else { "" });
@@ -4976,7 +5098,7 @@ impl View for TelescopeView {
             let err = eq.polar_error_deg();
             let drift = eq.tracking_drift_magnitude();
             let clutch_label = if is_harmonic {
-                "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+                "ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW"
             } else if eq.clutches_locked() {
                 "Clutches locked ✓"
             } else {
@@ -4987,17 +5109,24 @@ impl View for TelescopeView {
                     .to_owned()
             } else if err > 2.5 {
                 format!(
-                    "Polar Scope · Az {:+.1}° (bolt {:+.1}°/±8°) · Lat {:.1}° · Err {err:.1}°",
-                    eq.polar_az_err_deg,
-                    eq.bolt_az_deg,
-                    eq.latitude_deg()
+                    "Polar Scope · Az {} (bolt {}/±8°) · Lat {} · Err {}",
+                    fmt_signed_deg_1(eq.polar_az_err_deg),
+                    fmt_signed_deg_1(eq.bolt_az_deg),
+                    fmt_deg_1(eq.latitude_deg()),
+                    fmt_deg_1(err)
                 )
             } else if eq.is_polar_aligned() {
-                format!("Polar error {err:.2}° ✓ · Drift {drift:.1}\"/min · {clutch_label}")
+                format!(
+                    "Polar error {} ✓ · Drift {:.1}\"/min · {clutch_label}",
+                    fmt_deg_2(err),
+                    clean_zero_1(drift)
+                )
             } else {
                 format!(
-                    "Polar error {err:.2}° (aim < 0.15°) · Bolt {:+.1}° · Drift {drift:.1}\"/min",
-                    eq.bolt_az_deg
+                    "Polar error {} (aim < 0.15°) · Bolt {} · Drift {:.1}\"/min",
+                    fmt_deg_2(err),
+                    fmt_signed_deg_1(eq.bolt_az_deg),
+                    clean_zero_1(drift)
                 )
             };
             page.set("polar_readout", &readout);
@@ -5070,7 +5199,7 @@ impl View for TelescopeView {
                 format!("⚠ Tripod leg clash — swing around pier · Alt {alt_deg}° · Az {az_deg}°")
             } else if on_harmonic {
                 format!(
-                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°"
+                    "ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name}{goto_tag} · Alt {alt_deg}° · Az {az_deg}°"
                 )
             } else if eq_locked {
                 format!(
@@ -5118,7 +5247,7 @@ impl View for TelescopeView {
             set_corner_hints(page, !menu_open, &hints);
             let hint = if on_harmonic {
                 format!(
-                    "Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name} · WASD Electronic Slew · E eyepiece · V sight · G GoTo · Q release"
+                    "ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW · {tube_name} · WASD Electronic Slew · E eyepiece · V sight · G GoTo · Q release"
                 )
             } else if eq_locked {
                 format!(
@@ -5159,14 +5288,14 @@ impl View for TelescopeView {
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
             let filter_tag = match active_filter {
-                FILTER_MOON => " · Moon ND25",
-                FILTER_UHC => " · UHC Nebula",
+                FILTER_MOON => " · OptoWide ND25",
+                FILTER_UHC => " · OptoWide UHC",
                 _ => "",
             };
             let track_tag = if on_harmonic && optics.goto_active {
-                " · Helios AM5 GoTo (24°/s)"
+                " · ZKO HM5 GoTo (24°/s)"
             } else if on_harmonic {
-                " · Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"
+                " · ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW"
             } else if on_eq_mount && optics.goto_active {
                 " · GoTo slewing"
             } else if aim.is_tracking() {
@@ -5290,10 +5419,10 @@ impl View for TelescopeView {
                     Optic::Camera { tube_kind: tk, barlow } => {
                         let barlow_str = if barlow { " + 2× Barlow" } else { "" };
                         format!(
-                            "CMOS/IR · {}{barlow_str} · {} · {:+.1}°C · {} subs (SNR {:.1} · {}) · {:.1} mm ({focus_status}){track_tag}",
+                            "ZKI533 CMOS/IR · {}{barlow_str} · {} · {} · {} subs (SNR {:.1} · {}) · {:.1} mm ({focus_status}){track_tag}",
                             short_name(tk),
                             obs_prog.mode().label(),
-                            obs_prog.sensor_temp_c,
+                            fmt_signed_temp_1(obs_prog.sensor_temp_c),
                             obs_prog.sub_count,
                             obs_prog.stack_snr,
                             obs_prog.quality_grade().label(),
@@ -5463,18 +5592,18 @@ impl View for TelescopeView {
                         )
                     }
                     Optic::Camera { tube_kind: tk, .. } if on_eq_mount => format!(
-                        "Cooled CMOS/IR · {} · {} · {:+.1}°C · {} subs · SNR {:.1} · WASD/Arrows: Electronic Slew · Shift: Fine · R: Clutches · G: GoTo Pad · Scroll/[ ] focus · Q exit",
+                        "ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD/Arrows: Electronic Slew · Shift: Fine · R: Clutches · G: GoTo Pad · Scroll/[ ] focus · Q exit",
                         short_name(tk),
                         obs_prog.mode().label(),
-                        obs_prog.sensor_temp_c,
+                        fmt_signed_temp_1(obs_prog.sensor_temp_c),
                         obs_prog.sub_count,
                         obs_prog.stack_snr
                     ),
                     Optic::Camera { tube_kind: tk, .. } => format!(
-                        "Cooled CMOS/IR · {} · {} · {:+.1}°C · {} subs · SNR {:.1} · WASD aim · Scroll/[ ] focus · Q exit",
+                        "ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD aim · Scroll/[ ] focus · Q exit",
                         short_name(tk),
                         obs_prog.mode().label(),
-                        obs_prog.sensor_temp_c,
+                        fmt_signed_temp_1(obs_prog.sensor_temp_c),
                         obs_prog.sub_count,
                         obs_prog.stack_snr
                     ),
@@ -5769,5 +5898,136 @@ mod wave16_art_direction_tests {
             collim_warn.contains("collimation") && collim_warn.contains("off"),
             "miscollimated Big Tub 8 must retain quiet warning, got: {collim_warn}"
         );
+    }
+}
+
+#[cfg(test)]
+mod wave20c_zero_formatting_and_input_latch_tests {
+    use super::*;
+    use das_client::Keys;
+
+    #[test]
+    fn negative_zero_is_mathematically_impossible_including_critic_26_dec_slides() {
+        // 1. Critic #26 exact Windows Chrome reproduction #1:
+        //    Solestron Meridian 8″ with TeleVew 90° diagonal only at DEC slide -0.002344598 m.
+        let mut opt_meridian = RigOptics { dec_slide_m: -0.002_344_598, ..RigOptics::default() };
+        let mer_dec_nm =
+            opt_meridian.dec_torque_nm_full(PART_MERIDIAN_8, false, false, false, false, true, false);
+        let mer_str = fmt_torque_nm(mer_dec_nm);
+        let mer_cm = fmt_signed_cm(opt_meridian.dec_slide_m);
+        assert!(
+            !mer_str.contains("-0.00"),
+            "Meridian diagonal at -0.002344598 m (raw={mer_dec_nm}) must never show -0.00: {mer_str}"
+        );
+        assert!(!mer_cm.contains("-0.0"), "Meridian DEC slide cm must never show -0.0: {mer_cm}");
+
+        // 2. Critic #26 exact Windows Chrome reproduction #2:
+        //    Wilson Optics Larkspur 80 with 8×50 finder only at DEC slide -0.0018776326 m.
+        opt_meridian.dec_slide_m = -0.001_877_632_6;
+        let lark_dec_nm =
+            opt_meridian.dec_torque_nm_full(PART_LARKSPUR_80, true, false, false, false, false, false);
+        let lark_str = fmt_torque_nm(lark_dec_nm);
+        let lark_cm = fmt_signed_cm(opt_meridian.dec_slide_m);
+        assert!(
+            !lark_str.contains("-0.00"),
+            "Larkspur finder at -0.0018776326 m (raw={lark_dec_nm}) must never show -0.00: {lark_str}"
+        );
+        assert!(!lark_cm.contains("-0.0"), "Larkspur DEC slide cm must never show -0.0: {lark_cm}");
+
+        // 3. Explicit edge values around -0.005, -0.00499, -0.0001, -0.0, and dense sweep.
+        for v in
+            [-0.0_f32, 0.0, -1e-7, -0.0001, -0.0049, -0.00499, -0.004_999_9, -0.005, 0.00499, 0.005, f32::NAN]
+        {
+            assert_eq!(fmt_torque_nm(v), "0.00 N·m", "expected 0.00 N·m for {v}");
+        }
+        assert_eq!(fmt_torque_nm(-0.005_001), "-0.01 N·m");
+        assert_eq!(fmt_torque_nm(0.005_001), "+0.01 N·m");
+
+        // Dense sweep across [-0.02, +0.02] in 0.00002 steps: -0.00 / -0.0 / -0° must NEVER appear.
+        for i in -1000..=1000 {
+            let v = (i as f32) * 0.000_02;
+            let nm = fmt_torque_nm(v);
+            assert!(!nm.contains("-0.00"), "fmt_torque_nm({v}) produced {nm}");
+            let cm = fmt_signed_cm(v);
+            assert!(!cm.contains("-0.0"), "fmt_signed_cm({v}) produced {cm}");
+            let deg1 = fmt_signed_deg_1(v * 5.0);
+            assert!(!deg1.contains("-0.0"), "fmt_signed_deg_1({}) produced {deg1}", v * 5.0);
+            let deg2 = fmt_deg_2(v);
+            assert!(!deg2.contains("-0.00"), "fmt_deg_2({v}) produced {deg2}");
+            let t1 = fmt_signed_temp_1(v * 5.0);
+            assert!(!t1.contains("-0.0"), "fmt_signed_temp_1({}) produced {t1}", v * 5.0);
+            let t0 = fmt_signed_temp_0(v * 40.0);
+            assert!(!t0.starts_with("-0°"), "fmt_signed_temp_0({}) produced {t0}", v * 40.0);
+        }
+    }
+
+    #[test]
+    fn short_1_frame_key_pulses_survive_multiple_look_frames_before_control_and_rapid_retaps_retrigger() {
+        let mut world = World::new();
+        let me = world.spawn((Aim::default(),));
+        let mut ft = FieldTools::default();
+        telescope_shared::set_tools_compass_owned(&mut ft, true);
+        world.spawn((ft,));
+
+        let mut view = TelescopeView::default();
+        view.set_title_open(false);
+        let keys = Keys::new(TelescopeView::actions()).expect("valid actions");
+        let mut controls = Controls { locked: true, aspect: 1.6, keys, ..Controls::default() };
+
+        // 1. 1-frame KeyE + KeyQ + KeyR + KeyK pulse (keydown + keyup in the same render frame!),
+        //    followed by 4 render frames (`look()`) with `struck` AND `pressed` cleared before `control()`.
+        for code in ["KeyE", "KeyQ", "KeyR", "KeyK"] {
+            controls.push(code, 1.0);
+            controls.push(code, 0.0);
+        }
+        view.look(&controls, &world, me);
+        controls.struck.clear();
+        controls.pressed.clear();
+
+        for _ in 0..4 {
+            view.look(&controls, &world, me);
+            controls.struck.clear();
+            controls.pressed.clear();
+        }
+
+        let input1 = view.control(&controls, &world, me);
+        assert_ne!(input1.buttons & USE, 0, "1-frame KeyE pulse must be preserved until control()");
+        assert_ne!(input1.buttons & LEAVE, 0, "1-frame KeyQ pulse must be preserved until control()");
+        assert_ne!(input1.buttons & CLUTCH, 0, "1-frame KeyR pulse must be preserved until control()");
+        assert_eq!(
+            GuideCommand::from_packed(input1.command),
+            GuideCommand::ToggleCompass,
+            "1-frame KeyK pulse must queue ToggleCompass command cleanly"
+        );
+
+        // 2. Rapid back-to-back KeyE tap BEFORE the next server tick (while `last_sent_buttons` still has USE!):
+        //    Must emit a 1-tick `0` gap on tick 2 and deliver the rising edge `USE` on tick 3 so server's
+        //    `input.buttons & !aim.held` NEVER drops the second tap!
+        controls.push("KeyE", 1.0);
+        controls.push("KeyE", 0.0);
+        view.look(&controls, &world, me);
+        controls.struck.clear();
+        controls.pressed.clear();
+
+        let input2 = view.control(&controls, &world, me);
+        assert_eq!(input2.buttons & USE, 0, "rapid second KeyE tap must emit 1-tick 0 reset gap first");
+        let input3 = view.control(&controls, &world, me);
+        assert_ne!(input3.buttons & USE, 0, "rapid second KeyE tap must deliver rising edge on next tick");
+
+        // Next idle tick clears back to 0 (no stuck button!).
+        let input4 = view.control(&controls, &world, me);
+        assert_eq!(input4.buttons & USE, 0, "latched KeyE bit must clear once delivered");
+
+        // 3. Held KeyR (`CLUTCH` for R+WASD finder/collimation) stays continuously high across ticks.
+        controls.push("KeyR", 1.0);
+        view.look(&controls, &world, me);
+        controls.struck.clear();
+        let hold1 = view.control(&controls, &world, me);
+        controls.pressed.clear();
+        view.look(&controls, &world, me);
+        controls.struck.clear();
+        let hold2 = view.control(&controls, &world, me);
+        assert_ne!(hold1.buttons & CLUTCH, 0);
+        assert_ne!(hold2.buttons & CLUTCH, 0);
     }
 }

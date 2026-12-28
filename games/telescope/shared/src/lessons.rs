@@ -59,25 +59,25 @@ impl LessonKind {
     pub const fn title(self) -> &'static str {
         match self {
             Self::FreePlay => "Free Play (Sandbox)",
-            Self::FirstNightDob => "First Night: Big Tub 8",
-            Self::EquatorialLarkspur => "Equatorial Setup: Larkspur 80",
+            Self::FirstNightDob => "First Night: Borealis Big Tub 8″",
+            Self::EquatorialLarkspur => "Equatorial Setup: Wilson Optics Larkspur 80",
         }
     }
 
     pub const fn blurb(self) -> &'static str {
         match self {
             Self::FreePlay => {
-                "Take any mount from the shed to the patio, try both the 8\" Dobsonian and \
-                 Equatorial Larkspur 80, or hunt tonight's 36 Field Guide targets — including \
-                 an ISS pass and Orionid meteors."
+                "Take any mount from the shed to the patio, try the Borealis Big Tub 8″, \
+                 Cloud-Watcher EQ5, or ZKO HM5 harmonic rig, or hunt tonight's 36 Field Guide \
+                 targets — including an ISS pass and Orionid meteors."
             }
             Self::FirstNightDob => {
-                "Kill the stray lights, wheel out the 8-inch Dobsonian, pull the dust cap, \
-                 and log first light on the Moon before stepping up to planetary power."
+                "Kill the stray lights, wheel out the Borealis Big Tub 8″ Dobsonian, pull the dust cap, \
+                 and log first light on the Moon before stepping up to TeleVew planetary power."
             }
             Self::EquatorialLarkspur => {
-                "Set the steel tripod outdoors, level the spirit bubble, balance the 5 kg \
-                 counterweight, polar-align on Polaris, and track tonight's sky with Larkspur 80."
+                "Set the Cloud-Watcher tripod outdoors, level the spirit bubble, balance the 5 kg \
+                 counterweight on the EQ5, polar-align on Polaris, and track tonight's sky with Wilson Optics Larkspur 80."
             }
         }
     }
@@ -103,26 +103,26 @@ const DOB_STEPS: [StepSpec; 8] = [
         None,
     ),
     (
-        "Carry the Dobsonian rocker base out to the patio/yard",
-        "Pick up the rocker base inside the shed with E and place it outside on open ground.",
+        "Carry the Borealis Dobsonian rocker base out to the patio/yard",
+        "Pick up the Borealis rocker base inside the shed with E and place it outside on open ground.",
         "Setting up clear of walls and eaves opens the sky and keeps warm roof air out of the view.",
         None,
     ),
     (
-        "Lift Big Tub 8 onto the rocker base",
-        "Carry the 8-inch white tube from its shed cradle and press E on the rocker base.",
+        "Lift Borealis Big Tub 8″ onto the rocker base",
+        "Carry the 8-inch Borealis optical tube from its shed cradle and press E on the rocker base.",
         "The 203 mm primary mirror gathers over 800× more light than your unaided eye.",
         None,
     ),
     (
         "Take off the front dust cap",
-        "Step to the front mouth of Big Tub 8 and press E to pop off the dust cap.",
+        "Step to the front mouth of Borealis Big Tub 8″ and press E to pop off the dust cap.",
         "Every astronomer forgets the cap at least once.",
         None,
     ),
     (
-        "Fit the 8×50 finder & 32 mm Plössl eyepiece",
-        "Bring the 8×50 finder scope and 32 mm eyepiece from the shed bench and press E on the tube.",
+        "Fit the 8×50 finder & TeleVew 32 mm Plössl eyepiece",
+        "Bring the 8×50 finder scope and TeleVew 32 mm eyepiece from the shed bench and press E on the tube.",
         "Start at low power (37.5×, 1.33° field) so centering bright targets stays effortless.",
         None,
     ),
@@ -139,8 +139,8 @@ const DOB_STEPS: [StepSpec; 8] = [
         Some(TARGET_MOON),
     ),
     (
-        "Try higher power — swap in the 9 mm eyepiece or 2× Barlow",
-        "Press X on the eyepiece to fit the 9 mm planetary eyepiece or 2× Barlow, or log a bright planet.",
+        "Try higher power — swap in the TeleVew 9 mm eyepiece or 2× Barlow",
+        "Press X on the eyepiece to fit the TeleVew 9 mm planetary eyepiece or 2× Barlow, or log a bright planet.",
         "Shorter focal length boosts magnification (133×–267×) to split Jupiter's belts and Saturn's rings.",
         Some(TARGET_JUPITER),
     ),
@@ -148,26 +148,26 @@ const DOB_STEPS: [StepSpec; 8] = [
 
 const EQ_STEPS: [StepSpec; 8] = [
     (
-        "Set the steel tripod outside & level the bubble",
-        "Carry the steel tripod out of the shed (E), set it upright, then press E on it and trim WASD (Shift fine) inside the green ring.",
+        "Set the Cloud-Watcher steel tripod outside & level the bubble",
+        "Carry the Cloud-Watcher tripod out of the shed (E), set it upright, then press E on it and trim WASD (Shift fine) inside the green ring.",
         "An unlevel base tilts your polar axis even if you dial North and latitude right.",
         None,
     ),
     (
-        "Mount the EQ head & tighten all 4 pier bolts",
-        "Fit the equatorial mount head onto the tripod plateau (E), then aim at each of the 4 pier bolts and press E to seat them.",
+        "Mount the Cloud-Watcher EQ5 & tighten all 4 pier bolts",
+        "Fit the Cloud-Watcher EQ5 head onto the tripod plateau (E), then aim at each of the 4 pier bolts and press E to seat them.",
         "Four tight pier bolts lock the azimuth base to the steel tripod so the mount cannot slip under load.",
         None,
     ),
     (
         "Rough-align North with the brass compass",
-        "Pick up the brass compass from the west shed shelf (E), aim at the lower EQ azimuth base (E), and swing A/D until 000° N.",
+        "Pick up the brass compass from the west shed shelf (E), aim at the lower EQ5 azimuth base (E), and swing A/D until 000° N.",
         "Fine polar scope tangent bolts only travel ±8° — rough-aligning North first puts Polaris right in front of the bore.",
         None,
     ),
     (
         "Set Latitude to 40° on the side dial",
-        "Aim at the engraved 0°–70° latitude scale on the side of the EQ head (E) and crank W/S from 31° to Boulder's 40.0°.",
+        "Aim at the engraved 0°–70° latitude scale on the side of the EQ5 head (E) and crank W/S from 31° to Boulder's 40.0°.",
         "Matching your observing site's latitude tilts the polar axis straight up toward the North Celestial Pole.",
         None,
     ),
@@ -178,8 +178,8 @@ const EQ_STEPS: [StepSpec; 8] = [
         None,
     ),
     (
-        "Fit the 5 kg counterweight, Larkspur 80 & eyepiece",
-        "Hang the 5 kg counterweight on the shaft first (E), clamp Larkspur 80 on the saddle (E), and insert the 32 mm or 9 mm eyepiece.",
+        "Fit the 5 kg counterweight, Wilson Optics Larkspur 80 & TeleVew eyepiece",
+        "Hang the Cloud-Watcher 5 kg counterweight on the shaft first (E), clamp Wilson Optics Larkspur 80 on the saddle (E), and insert the TeleVew 32 mm or 9 mm eyepiece.",
         "Always hang the counterweight before the refractor so the RA axis never swings freely.",
         None,
     ),
@@ -191,7 +191,7 @@ const EQ_STEPS: [StepSpec; 8] = [
     ),
     (
         "Observe & log Jupiter, Saturn, or a Deep-Sky cluster",
-        "Aim Larkspur 80 at Jupiter, Saturn, or a bright cluster and focus sharp until it logs automatically.",
+        "Aim Wilson Optics Larkspur 80 at Jupiter, Saturn, or a bright cluster and focus sharp until it logs automatically.",
         "With 3-stage polar alignment dialed in, high-power views stay rock-steady while you study faint detail.",
         Some(TARGET_JUPITER),
     ),

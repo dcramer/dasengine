@@ -698,7 +698,7 @@ fn pick_up_eyepiece_first_without_lockout_and_drop_with_das_forces() {
 
     // Walk up to workbench foam case and pick up 32 mm eyepiece FIRST while base & tube are untouched!
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
     assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_HOME);
     assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_HOME);
@@ -707,7 +707,7 @@ fn pick_up_eyepiece_first_without_lockout_and_drop_with_das_forces() {
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
     face(&mut game, Vec3::new(0.0, 1.2, -1.2));
-    assert!(game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece"));
+    assert!(game.seats[0].page.value("prompt").contains("Q drop TeleVew 32 mm eyepiece"));
     game.seats[0].press("KeyQ");
     game.steps(12);
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_LOOSE);
@@ -723,12 +723,12 @@ fn pick_up_eyepiece_first_without_lockout_and_drop_with_das_forces() {
     // Pick loose eyepiece back up right off the patio and put it back in its shed home slot!
     let loose_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
     walk_to(&mut game, Vec3::new(loose_at.x, 0.035, loose_at.z + 0.8));
-    press_e_at(&mut game, loose_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, loose_at, "pick up TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put TeleVew 32 mm eyepiece back");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
 }
 
@@ -743,14 +743,14 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     // 1. Pick up Dobsonian rocker base from shed floor (not pre-placed on patio!).
     assert!(gear_state(&game, PART_DOB_BASE).1.at.narrow().distance(SHED_BASE) < 0.01);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_CARRIED);
 
     // 2. Carry out onto a custom spot on the stone patio and set upright.
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
     let place_target = Vec3::new(-0.8, 0.035, 0.1);
-    press_e_at(&mut game, place_target, "set down Dobsonian rocker base");
+    press_e_at(&mut game, place_target, "set down Borealis Dobsonian rocker base");
     let (base_item, base_spot) = gear_state(&game, PART_DOB_BASE);
     assert_eq!(base_item.state, STATE_FITTED);
     let base_at = base_spot.at.narrow();
@@ -759,10 +759,10 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     // 3. Pick up Big Tub 8 from workbench cradles and fit onto our placed DobBase.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
     assert!(bearing.distance(base_at + Vec3::Y * BEARING_HEIGHT) < 1e-4);
@@ -779,10 +779,10 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     // 5. Pick up 32 mm eyepiece and insert into Big Tub 8, then remove front dust cap!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_FITTED);
     take_off_dob_cap(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
@@ -870,20 +870,20 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
 
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
     walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
-    press_x_at(&mut game, e32_at, "X take out 32 mm eyepiece");
+    press_x_at(&mut game, e32_at, "X take out TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put TeleVew 32 mm eyepiece back");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
 
     walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up TeleVew 9 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_CARRIED);
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 9 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_FITTED);
 
     // Observe at 133× through 9 mm planetary eyepiece and focus to 19.0 mm!
@@ -904,10 +904,10 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     // 8. Disassemble EVERYTHING in reverse order with KeyX and return every part to shed home!
     let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
     walk_to(&mut game, Vec3::new(e9_at.x + 0.7, 0.035, e9_at.z + 0.5));
-    press_x_at(&mut game, e9_at, "X take out 9 mm eyepiece");
+    press_x_at(&mut game, e9_at, "X take out TeleVew 9 mm eyepiece");
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.65, 0.045, -2.28));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "put 9 mm eyepiece back");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "put TeleVew 9 mm eyepiece back");
 
     walk_shed_to_patio(&mut game);
     let finder_at = gear_state(&game, PART_FINDER_850).1.at.narrow();
@@ -919,17 +919,17 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
 
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_x_at(&mut game, bearing, "X lift Big Tub 8 off base");
+    press_x_at(&mut game, bearing, "X lift Borealis Big Tub 8″ off base");
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "put Big Tub 8 back");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "put Borealis Big Tub 8″ back");
 
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_x_at(&mut game, base_at + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_x_at(&mut game, base_at + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE, "put Dobsonian rocker base back");
+    press_e_at(&mut game, SHED_BASE, "put Borealis Dobsonian rocker base back");
 
     for kind in [PART_DOB_BASE, PART_BIG_TUB_8, PART_FINDER_850, PART_EYEPIECE_32, PART_EYEPIECE_9] {
         assert_eq!(gear_state(&game, kind).0.state, STATE_HOME, "part {kind} not returned home");
@@ -1076,18 +1076,18 @@ fn step_away_from_a_tube_slewed_across_the_observer() {
 
     // Place DobBase, fit BigTub8 + Finder850 on the patio.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -1364,26 +1364,26 @@ fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
 
     // Assemble DobBase + BigTub8 + Eyepiece32 (no finder, so E enters 32 mm eyepiece directly while defocused!).
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
     take_off_dob_cap(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
@@ -1461,18 +1461,18 @@ fn dust_cap_blocks_eyepiece_until_removed_at_front_aperture() {
 
     // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 leaving dust cap ON.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -1484,10 +1484,10 @@ fn dust_cap_blocks_eyepiece_until_removed_at_front_aperture() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
 
     // Verify dob_cap mesh is rendered while cap is ON.
     assert!(items::cap_on(&gear_state(&game, PART_BIG_TUB_8).0));
@@ -1543,37 +1543,37 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
 
     // Place DobBase + BigTub8 and take off dust cap.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
     take_off_dob_cap(&mut game);
 
     // Pick up 2× Barlow from shed foam case and insert into Big Tub 8 BEFORE eyepiece.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.65, 0.045, -1.95));
-    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up TeleVew 2× Barlow lens");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 2× Barlow lens");
+    press_e_at(&mut game, bearing, "insert TeleVew 2× Barlow lens");
     assert_eq!(gear_state(&game, PART_BARLOW_2X).0.state, STATE_FITTED);
 
     // Insert 32 mm eyepiece -> 75×!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
 
     press_e_at(&mut game, bearing, "grab & aim telescope");
     walk(&mut game, "KeyE", 8);
@@ -1586,15 +1586,15 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
     walk(&mut game, "KeyQ", 8);
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
     walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
-    press_x_at(&mut game, e32_at, "X take out 32 mm eyepiece");
+    press_x_at(&mut game, e32_at, "X take out TeleVew 32 mm eyepiece");
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put TeleVew 32 mm eyepiece back");
     walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up TeleVew 9 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 9 mm eyepiece");
 
     press_e_at(&mut game, bearing, "grab & aim telescope");
     walk(&mut game, "KeyE", 8);
@@ -1613,27 +1613,27 @@ fn bahtinov_mask_emits_three_spike_diffraction_centering_at_exact_focus() {
 
     // Assemble DobBase + BigTub8 + Eyepiece32, remove dust cap, snap Bahtinov onto front mouth!
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
     take_off_dob_cap(&mut game);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.65, 0.045, 0.37));
@@ -1718,10 +1718,14 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
 
     // 1. Pick up Steel tripod from shed floor and set down on the stone patio.
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.8, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.8, 0.035, 0.0), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(0.8, 0.035, 0.0), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
     assert_eq!(gear_state(&game, PART_TRIPOD).0.state, STATE_FITTED);
 
@@ -1731,40 +1735,40 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     assert_eq!(gear_state(&game, PART_EQ_HEAD).0.state, STATE_FITTED);
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
 
     // 3. Pick up 5 kg counterweight and attach onto EQ head shaft.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
     assert_eq!(gear_state(&game, PART_CW5).0.state, STATE_FITTED);
 
     // 4. Pick up Larkspur 80 mm ED refractor from south workbench and fit onto EQ head saddle.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     assert_eq!(gear_state(&game, PART_LARKSPUR_80).0.state, STATE_FITTED);
     let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
 
     // 5. Insert 32 mm eyepiece into Larkspur 80 diagonal!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, saddle_at, "insert 32 mm eyepiece");
+    press_e_at(&mut game, saddle_at, "insert TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_FITTED);
 
     // Verify all 4 EQ meshes render in the scene.
@@ -1792,7 +1796,7 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
     assert!((aim(&game).optic().field() / DEG - (50.0 / 18.75)).abs() < 1e-3);
     let hint = game.seats[0].page.value("hint");
     assert!(
-        hint.contains("Larkspur 80 · 32 mm eyepiece (18.8×)")
+        hint.contains("Wilson Optics Larkspur 80 · TeleVew 32 mm eyepiece (18.8×)")
             && hint.contains("inverted")
             && hint.contains("EQ tracking"),
         "unexpected Larkspur 80 hint: {hint}"
@@ -1805,7 +1809,7 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
     // 7. Exit, lift Larkspur 80 off mount, drop via Q, and confirm zero drift after settling!
     walk(&mut game, "KeyQ", 8);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_x_at(&mut game, saddle_at, "X lift Larkspur 80 off mount");
+    press_x_at(&mut game, saddle_at, "X lift Wilson Optics Larkspur 80 off mount");
     assert_eq!(gear_state(&game, PART_LARKSPUR_80).0.state, STATE_CARRIED);
     walk_to(&mut game, Vec3::new(-0.5, 0.035, 1.0));
     face(&mut game, Vec3::new(-0.5, 1.2, -1.0));
@@ -1832,7 +1836,7 @@ fn highlight_strictly_matches_actionable_selection_with_no_loose_proximity_glow(
 
     // Pick up 32 mm eyepiece and drop it on the patio.
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 0.4));
     face(&mut game, Vec3::new(0.0, 1.2, -1.2));
@@ -1874,7 +1878,7 @@ fn highlight_strictly_matches_actionable_selection_with_no_loose_proximity_glow(
 
     // 3. Aimed directly at the loose eyepiece within reach: ONLY e32 highlights AND prompt matches AND E picks it up!
     face(&mut game, loose_at);
-    assert_eq!(game.seats[0].page.value("prompt"), "E pick up 32 mm eyepiece");
+    assert_eq!(game.seats[0].page.value("prompt"), "E pick up TeleVew 32 mm eyepiece");
     assert_eq!(highlighted_bodies(&game), vec![named("equipment", 2)]);
     game.seats[0].press("KeyE");
     game.steps(12);
@@ -1891,18 +1895,18 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
 
     // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 on the patio and remove dust cap.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -1914,10 +1918,10 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
     take_off_dob_cap(&mut game);
 
     // Stand beside BigTub8 and aim at the main optical tube body -> "E grab & aim telescope".
@@ -1925,7 +1929,7 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
     face(&mut game, bearing);
     let prompt = game.seats[0].page.value("prompt");
     assert!(
-        prompt.contains("E grab & aim telescope") && prompt.contains("X lift Big Tub 8 off base"),
+        prompt.contains("E grab & aim telescope") && prompt.contains("X lift Borealis Big Tub 8″ off base"),
         "unexpected tube prompt: {prompt}"
     );
 
@@ -2032,18 +2036,18 @@ fn direct_part_specific_targeting_enters_eyepiece_or_finder_directly() {
 
     // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 on the patio and take off dust cap.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -2055,10 +2059,10 @@ fn direct_part_specific_targeting_enters_eyepiece_or_finder_directly() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
     take_off_dob_cap(&mut game);
 
     // 1. Aim directly at fitted 32 mm eyepiece -> "E look through eyepiece" enters aim.view == 2 immediately!
@@ -2067,7 +2071,8 @@ fn direct_part_specific_targeting_enters_eyepiece_or_finder_directly() {
     face(&mut game, e32_at);
     let ep_prompt = game.seats[0].page.value("prompt");
     assert!(
-        ep_prompt.contains("E look through eyepiece") && ep_prompt.contains("X take out 32 mm eyepiece"),
+        ep_prompt.contains("E look through eyepiece")
+            && ep_prompt.contains("X take out TeleVew 32 mm eyepiece"),
         "unexpected eyepiece prompt: {ep_prompt}"
     );
     game.seats[0].press("KeyE");
@@ -2198,11 +2203,15 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
 
     // 1. Carry Steel tripod onto uneven backyard grass (outside ±2.3 m stone patio) and set down.
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
     walk_to(&mut game, Vec3::new(3.6, 0.02, 2.5));
-    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
     assert!(!eq_sim::is_on_patio(tripod_at), "expected tripod on grass, got {tripod_at:?}");
     let eq0 = eq_host(&game);
@@ -2219,12 +2228,12 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     assert_eq!(rig_optics(&game).lock_screws, 0);
 
@@ -2235,30 +2244,30 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
 
     walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
     walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, saddle_at, "insert 32 mm eyepiece");
+    press_e_at(&mut game, saddle_at, "insert TeleVew 32 mm eyepiece");
 
     // 3. Level the tripod via VIEW_EQ_LEVEL using WASD + Shift until is_level() == true!
     press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "E level tripod");
@@ -2564,18 +2573,18 @@ fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
 
     // 1. Assemble Dobsonian at (0.0, 0.035, -0.7) and stand beside it at (1.02, 0.039, -0.66).
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Borealis Dobsonian rocker base");
     let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.02, 0.039, -0.66));
-    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -2628,10 +2637,14 @@ fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
     // 2. Assemble Larkspur 80 on the Equatorial mount and verify VIEW_GRAB framing at 15° and 75°.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-1.1, 0.035, 1.8));
-    press_e_at(&mut game, Vec3::new(-1.1, 0.035, 0.6), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(-1.1, 0.035, 0.6), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -2639,26 +2652,26 @@ fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     let larkspur_pivot = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
 
     press_e_at(&mut game, larkspur_pivot, "grab & aim telescope");
@@ -2809,25 +2822,25 @@ fn hud_keycap_prompts_dot_hot_notebook_tabs_red_mode_and_steep_grab_laser() {
     //    enter VIEW_GRAB at 1.18 rad (~67.6°) elevation, and verify green laser starts within <= 0.05 m of barrel tip!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Borealis Dobsonian rocker base");
     let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     face(&mut game, dob_pivot);
     assert_eq!(game.seats[0].page.value("prompt_key"), "E");
     assert_eq!(game.seats[0].page.value("prompt_verb"), "Grab & aim telescope");
     assert_eq!(game.seats[0].page.value("prompt_sec_key"), "X");
-    assert_eq!(game.seats[0].page.value("prompt_sec_verb"), "Lift Big Tub 8 off base");
+    assert_eq!(game.seats[0].page.value("prompt_sec_verb"), "Lift Borealis Big Tub 8″ off base");
     assert_eq!(game.seats[0].page.value("prompt_has_more"), "1");
     assert_eq!(game.seats[0].page.value("dot_hot"), "hot");
 
@@ -2948,10 +2961,10 @@ fn restart_world_through_packed_input_command_resets_player_clock_and_gear() {
     exit_house_to_patio(&mut game);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_FITTED);
 
     game.seats[0].press("Tab");
@@ -3068,7 +3081,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
 
     // 4. Assemble Dobsonian + Finder + Eyepiece; verify live lesson checklist ticks off!
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     // Flashlight beam must be suppressed while carrying equipment (no orphaned shoulder glow).
     game.seats[0].press("KeyF");
     game.steps(10);
@@ -3079,7 +3092,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.1), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.1), "set down Borealis Dobsonian rocker base");
     // Once empty-handed again (after arm retract + torch raise), the red flashlight beam returns.
     game.steps(35);
     assert!(
@@ -3099,15 +3112,15 @@ fn beyond_parity_wave7_full_observatory_integration() {
     // Drop Big Tub 8 once to test Newtonian collimation knock, then pick up and mount it!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
     game.seats[0].press("KeyQ");
     game.steps(30);
     assert!(!rig_optics(&game).is_collimated(), "dropping Big Tub 8 must knock mirror collimation off");
     let dropped_tube_at = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
-    press_e_at(&mut game, dropped_tube_at, "pick up Big Tub 8");
-    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, dropped_tube_at, "pick up Borealis Big Tub 8″");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
     take_off_dob_cap(&mut game);
 
@@ -3121,16 +3134,16 @@ fn beyond_parity_wave7_full_observatory_integration() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
 
     // Check Field Guide: Lesson 1 steps 2..5 are now ticked off automatically!
     game.seats[0].press("Tab");
     game.steps(6);
     assert!(
-        game.seats[0].page.value("lesson_steps").contains("✓\tCarry the Dobsonian rocker base"),
+        game.seats[0].page.value("lesson_steps").contains("✓\tCarry the Borealis Dobsonian rocker base"),
         "expected lesson step 2 checked off: {}",
         game.seats[0].page.value("lesson_steps")
     );
@@ -3146,12 +3159,12 @@ fn beyond_parity_wave7_full_observatory_integration() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
-    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up Moon filter (ND25)");
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up OptoWide ND25 Moon filter");
     assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_CARRIED);
     walk_shed_to_patio(&mut game);
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
     walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
-    press_e_at(&mut game, e32_at, "thread Moon filter (ND25) onto 32 mm eyepiece");
+    press_e_at(&mut game, e32_at, "thread OptoWide ND25 Moon filter onto TeleVew 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_FITTED);
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_MOON);
 
@@ -3159,32 +3172,32 @@ fn beyond_parity_wave7_full_observatory_integration() {
     game.steps(6);
     game.seats[0].controls.asked.push("tab_gear".to_owned());
     game.steps(4);
-    assert!(game.seats[0].page.value("gear_filter_32").contains("Moon Filter (ND25)"));
+    assert!(game.seats[0].page.value("gear_filter_32").contains("OptoWide ND25 Moon filter"));
     game.seats[0].press("Escape");
     game.steps(6);
 
     // Unscrew Moon filter with X and return it to shed tray; then thread UHC filter and unscrew!
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
-    press_x_at(&mut game, e32_at, "X unscrew Moon filter (ND25)");
+    press_x_at(&mut game, e32_at, "X unscrew OptoWide ND25 Moon filter");
     assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_CARRIED);
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.60, 0.045, -1.82));
-    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "put Moon filter (ND25) back");
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "put OptoWide ND25 Moon filter back");
 
-    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "pick up UHC nebula filter");
+    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "pick up OptoWide UHC Nebula filter");
     walk_shed_to_patio(&mut game);
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
     walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
-    press_e_at(&mut game, e32_at, "thread UHC nebula filter onto 32 mm eyepiece");
+    press_e_at(&mut game, e32_at, "thread OptoWide UHC Nebula filter onto TeleVew 32 mm eyepiece");
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_UHC);
 
     let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
-    press_x_at(&mut game, e32_at, "X unscrew UHC nebula filter");
+    press_x_at(&mut game, e32_at, "X unscrew OptoWide UHC Nebula filter");
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.60, 0.045, -1.82));
-    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "put UHC nebula filter back");
+    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "put OptoWide UHC Nebula filter back");
     walk_shed_to_patio(&mut game);
 
     game.seats[0].press("Tab");
@@ -3281,10 +3294,14 @@ fn beyond_parity_wave7_full_observatory_integration() {
     // 7. Test EQ loose-screw slip, lock screws 0->4, plugged GoTo hand pad, and GoTo slew (KeyG)!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -3292,21 +3309,21 @@ fn beyond_parity_wave7_full_observatory_integration() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     assert_eq!(rig_optics(&game).lock_screws, 0);
 
     // Mount Larkspur 80 BEFORE tightening the 4 lock screws -> triggers loose-screw polar slip & warning toast!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     assert!(
         rig_optics(&game).polar_bump_error_deg() > 0.5,
         "mounting Larkspur 80 with 0/4 lock screws must trigger loose-screw slip"
@@ -3321,10 +3338,10 @@ fn beyond_parity_wave7_full_observatory_integration() {
     tighten_all_pier_bolts(&mut game, tripod_at);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     // Physically pick up GoTo hand controller from west-wall grab-and-go shelf and plug it into the EQ mount with E!
     walk_patio_to_shed(&mut game);
@@ -3393,10 +3410,14 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
 
     // 1. Assemble Steel tripod + EQ head + 4 tight lock screws + Larkspur 80 on the patio.
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -3404,11 +3425,11 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
 
     tighten_all_pier_bolts(&mut game, tripod_at);
@@ -3424,17 +3445,17 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     // Physically pick up GoTo hand controller from shed bench and plug into EQ mount!
     let (m33_idx, _) = guide::find_target("M33").expect("M33 exists");
@@ -3671,34 +3692,34 @@ fn wave_8_realism_integration_end_to_end() {
     // 3. Assemble Big Tub 8 + 2× Barlow + 9 mm eyepiece, take off dust cap.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
     let bearing = base_at + Vec3::Y * BEARING_HEIGHT;
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "fit Big Tub 8");
+    press_e_at(&mut game, bearing, "fit Borealis Big Tub 8″");
     take_off_dob_cap(&mut game);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.65, 0.045, -1.95));
-    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up TeleVew 2× Barlow lens");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 2× Barlow lens");
+    press_e_at(&mut game, bearing, "insert TeleVew 2× Barlow lens");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up TeleVew 9 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 9 mm eyepiece");
 
     let tube_entity = gear_entity(&game, PART_BIG_TUB_8);
     let drawtube_scale_y = |g: &Game| {
@@ -3803,12 +3824,12 @@ fn wave_8_realism_integration_end_to_end() {
     walk(&mut game, "KeyQ", 8);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
-    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up Moon filter (ND25)");
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up OptoWide ND25 Moon filter");
     walk_shed_to_patio(&mut game);
     let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
     walk_to(&mut game, Vec3::new(e9_at.x + 0.7, 0.035, e9_at.z + 0.5));
     let _ = game.seats[0].page.heard();
-    press_e_at(&mut game, e9_at, "thread Moon filter (ND25) onto 9 mm eyepiece");
+    press_e_at(&mut game, e9_at, "thread OptoWide ND25 Moon filter onto TeleVew 9 mm eyepiece");
     game.until("client receives Moon ND25 filter", 30, |g| {
         items::rig_optics(g.seats[0].world()).is_some_and(|o| o.filter_for(PART_EYEPIECE_9) == FILTER_MOON)
     });
@@ -3863,10 +3884,14 @@ fn wave_8_realism_integration_end_to_end() {
     // Pick up Tripod, place on patio, level it -> bolt_tick plays!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(3.6, 0.02, 2.5));
-    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "level tripod");
@@ -3885,11 +3910,11 @@ fn wave_8_realism_integration_end_to_end() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     let bolt_order =
         [FastenerId::PierBoltFR, FastenerId::PierBoltRR, FastenerId::PierBoltRL, FastenerId::PierBoltFL];
@@ -3941,25 +3966,25 @@ fn wave_8_realism_integration_end_to_end() {
     // Fit 5 kg CW + Larkspur 80 + 32 mm eyepiece and verify Achromat optics on Vega (no Newtonian spikes, violet halo present!).
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     let lark_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
-    press_e_at(&mut game, lark_at, "insert 32 mm eyepiece");
+    press_e_at(&mut game, lark_at, "insert TeleVew 32 mm eyepiece");
     // Balance the 5 kg counterweight for Larkspur 80 + 32 mm so unlocking clutches does not sag off Vega.
     let lark_mass = items::tube_total_mass_kg(&game.host.world, gear_entity(&game, PART_LARKSPUR_80));
     if let Some(eq_e) = items::eq_setup_entity(&game.host.world) {
@@ -4086,10 +4111,14 @@ fn individual_3d_fasteners_highlight_spin_travel_blocking_unscrew_saddle_and_clu
 
     // 2. Place tripod on patio and mount EQ head (4 pier bolts start backed out 10 mm, clutches unlocked).
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -4097,11 +4126,11 @@ fn individual_3d_fasteners_highlight_spin_travel_blocking_unscrew_saddle_and_clu
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     assert_eq!(rig_fasteners(&game).pier_bolts_tight(), 0);
     assert!(!eq_host(&game).ra_locked && !eq_host(&game).dec_locked);
@@ -4216,28 +4245,28 @@ fn individual_3d_fasteners_highlight_spin_travel_blocking_unscrew_saddle_and_clu
     walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     let head_body = eq_head_body_at(&game);
-    press_x_at(&mut game, head_body, "X take off EQ head");
+    press_x_at(&mut game, head_body, "X take off Cloud-Watcher EQ5 mount");
     assert_eq!(gear_state(&game, PART_EQ_HEAD).0.state, STATE_CARRIED);
 
     // 6. Re-fit EQ head, tighten all 4 pier bolts, fit CW5 & Larkspur 80, then clamp both gold saddle knobs
     //    and flip both RA/DEC clutch levers individually by crosshair!
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     tighten_all_pier_bolts(&mut game, tripod_at);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
     assert!(!rig_fasteners(&game).cw_locked(), "newly fitted CW5 lock knob starts loose ready to slide");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     assert!(!eq_host(&game).saddle_locked, "saddle knobs start backed out when Larkspur 80 is newly seated");
 
     for knob in FastenerId::SADDLE_KNOBS {
@@ -4338,10 +4367,14 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     //    and verify sub-frame camera tracking stays within < 0.25 native px across 30 consecutive frames!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -4349,11 +4382,11 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     tighten_all_pier_bolts(&mut game, tripod_at);
 
@@ -4388,32 +4421,32 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     // Mount 5 kg counterweight + Larkspur 80 + 2x Barlow + 9 mm eyepiece (133x magnification).
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
     let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.5, 0.045, -1.95));
-    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up TeleVew 2× Barlow lens");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, saddle_at, "insert 2× Barlow lens");
+    press_e_at(&mut game, saddle_at, "insert TeleVew 2× Barlow lens");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.6, 0.045, -2.28));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up TeleVew 9 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, saddle_at, "insert 9 mm eyepiece");
+    press_e_at(&mut game, saddle_at, "insert TeleVew 9 mm eyepiece");
 
     // Balance 5 kg counterweight for Larkspur 80 + 2x Barlow + 9 mm (3.50 kg) so EQ sidereal tracking engages cleanly.
     let lark_mass = items::tube_total_mass_kg(&game.host.world, gear_entity(&game, PART_LARKSPUR_80));
@@ -4590,10 +4623,14 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     // 2. Carry & assemble Steel Tripod + EQ Head (tighten all 4 pier bolts) + CW5 + Larkspur 80 on the patio.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     // Level tripod cleanly to < 0.05° first so polar scope error reflects pure az/lat offsets.
@@ -4626,11 +4663,11 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     // Verify fresh rough-unaligned EQ head starts at 42° East of North & 31.0° latitude.
     assert!((eq_host(&game).azimuth_deg() - 42.0).abs() < 0.2);
@@ -4641,17 +4678,17 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     // Mount 5 kg counterweight & Larkspur 80 so we can verify ZERO floating/disconnected parts during Stage 2 cradle pitching!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.7, 0.045, 0.85));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     // 3. Skip Stage 1 -> enter VIEW_EQ_POLAR directly via rear polar bore -> verify ±8° azimuth bolt stop!
     let rig0 = items::live_eq_rig_pose(&game.host.world).unwrap();
@@ -4932,18 +4969,18 @@ fn wave_11_red_dot_finder_and_larkspur_finder_shoe_reflex_sight_and_brightness()
     // 1. Assemble Big Tub 8 on patio, then pick up physical Red-Dot reflex finder from shed bench!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -5030,10 +5067,14 @@ fn wave_11_red_dot_finder_and_larkspur_finder_shoe_reflex_sight_and_brightness()
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -5041,20 +5082,20 @@ fn wave_11_red_dot_finder_and_larkspur_finder_shoe_reflex_sight_and_brightness()
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     tighten_all_pier_bolts(&mut game, tripod_at);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     // Pick up Red-Dot and attach directly to Larkspur 80's finder shoe!
     let rd_loose = gear_state(&game, PART_RED_DOT).1.at.narrow();
@@ -5164,10 +5205,14 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     // 1. Assemble polar-aligned EQ rig + Larkspur 80 + plugged-in GoTo hand controller.
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -5175,28 +5220,28 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     tighten_all_pier_bolts(&mut game, tripod_at);
     polar_align_3_stage(&mut game, tripod_at, 0.15);
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
@@ -5526,19 +5571,19 @@ fn critic_14_polar_boundary_polaris_in_view_and_smooth_60fps_eq_aim_camera() {
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, 0.35));
     let tripod_home = gear_state(&game, PART_TRIPOD).1.at.narrow();
-    press_e_at(&mut game, tripod_home + Vec3::Y * 0.4, "Steel tripod");
+    press_e_at(&mut game, tripod_home + Vec3::Y * 0.4, "Cloud-Watcher steel tripod");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.55));
     let eq_home = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
-    press_e_at(&mut game, eq_home, "Equatorial mount head");
+    press_e_at(&mut game, eq_home, "Cloud-Watcher EQ5 mount");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(tripod_at.x, tripod_at.y, tripod_at.z + 1.15));
-    press_e_at(&mut game, tripod_at + Vec3::Y * items::TRIPOD_TOP_HEIGHT, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * items::TRIPOD_TOP_HEIGHT, "fit Cloud-Watcher EQ5 mount");
     tighten_all_pier_bolts(&mut game, tripod_at);
 
     // Enter Stage 1 (VIEW_EQ_AIM) and swing smoothly with KeyA for 24 consecutive 60 Hz frames.
@@ -5911,7 +5956,7 @@ fn gap8_physical_rear_collimation_knobs_on_big_tub_8() {
     press_e_at(&mut game, base_home + Vec3::Y * 0.35, "Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Borealis Dobsonian rocker base");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
@@ -5920,7 +5965,7 @@ fn gap8_physical_rear_collimation_knobs_on_big_tub_8() {
     walk_shed_to_patio(&mut game);
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     game.steps(8);
 
     // Point Big Tub 8 due North (`az = 0`, `alt = 15°`) so the rear mirror cell faces South (`+Z`) at waist height.
@@ -6520,7 +6565,7 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     press_e_at(&mut game, base_home + Vec3::Y * 0.35, "Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.1), "set down Borealis Dobsonian rocker base");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
@@ -6529,7 +6574,7 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     walk_shed_to_patio(&mut game);
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let dob_e = gear_entity(&game, PART_BIG_TUB_8);
     {
         let mut g = game.host.world.get_mut::<GearItem>(dob_e).unwrap();
@@ -6579,10 +6624,10 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     //    alignment slew is cleanly refused by BOTH pad_enter and ConfirmAlign (does NOT corrupt alignment!).
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.4, 0.045, 0.35));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.35, "Steel tripod");
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.35, "Cloud-Watcher steel tripod");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-1.8, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(-1.8, 0.035, 0.1), "set down Steel tripod");
+    press_e_at(&mut game, Vec3::new(-1.8, 0.035, 0.1), "set down Cloud-Watcher steel tripod");
     let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -6590,11 +6635,11 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     press_e_at(
         &mut game,
         items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
-        "pick up Equatorial mount head",
+        "pick up Cloud-Watcher EQ5 mount",
     );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.1));
-    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Cloud-Watcher EQ5 mount");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     tighten_all_pier_bolts(&mut game, tripod_at);
 
@@ -6609,17 +6654,17 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
-    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up Cloud-Watcher 5 kg counterweight");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.1));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach Cloud-Watcher 5 kg counterweight");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
-    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Wilson Optics Larkspur 80");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.1));
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Wilson Optics Larkspur 80");
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
@@ -6714,9 +6759,19 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
     //    directly pickable with E while standing!
     let yard_solids = telescope_shared::yard::layout();
     let shed_picks = [
-        (PART_ALTAZ_HEAD, 0.567038_f32, Vec3::new(6.85, 0.045, -1.75), "pick up Alt-Az tripod head"),
-        (PART_BURROW_127, 1.2569943_f32, Vec3::new(7.80, 0.045, 0.45), "pick up Burrow 127 Mak-Cass"),
-        (PART_MERIDIAN_8, 1.2569943_f32, Vec3::new(9.45, 0.045, 0.45), "pick up Meridian 8\" SCT"),
+        (
+            PART_ALTAZ_HEAD,
+            0.567038_f32,
+            Vec3::new(6.85, 0.045, -1.75),
+            "pick up Cloud-Watcher AZ5 Alt-Az mount",
+        ),
+        (
+            PART_BURROW_127,
+            1.2569943_f32,
+            Vec3::new(7.80, 0.045, 0.45),
+            "pick up Cloud-Watcher Burrow 127 Mak-Cass",
+        ),
+        (PART_MERIDIAN_8, 1.2569943_f32, Vec3::new(9.45, 0.045, 0.45), "pick up Solestron Meridian 8″ SCT"),
     ];
     for (kind, expected_y, stand_at, expected_prompt) in shed_picks {
         let part = items::spec(kind);
@@ -8126,12 +8181,12 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
     // 1. Q (Drop in front) on small item (32 mm eyepiece) on grass: drops ~0.55 m directly ahead
     //    with near-zero horizontal toss and never snaps to shed home!
     walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(3.2, 0.0, 2.2));
     face(&mut game, Vec3::new(3.2, 1.3, 0.0));
     assert!(
-        game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece in front"),
+        game.seats[0].page.value("prompt").contains("Q drop TeleVew 32 mm eyepiece in front"),
         "expected Q drop in front prompt, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8161,13 +8216,13 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
         "Q drop must NOT toss eyepiece horizontally: vel={ep_vel:?}"
     );
     // Pick it back up off the grass and test E arbitrary surface placement on stone patio!
-    press_e_at(&mut game, ep_spot.at.narrow(), "pick up 32 mm eyepiece");
+    press_e_at(&mut game, ep_spot.at.narrow(), "pick up TeleVew 32 mm eyepiece");
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.0));
     let aim_patio = Vec3::new(0.0, 0.035, 0.25);
     face(&mut game, aim_patio);
     game.steps(6);
     assert!(
-        game.seats[0].page.value("prompt").contains("E set down 32 mm eyepiece here"),
+        game.seats[0].page.value("prompt").contains("E set down TeleVew 32 mm eyepiece here"),
         "E aiming at flat patio surface within arm's reach must offer PlaceSurface, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8182,13 +8237,13 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
         aim_patio
     );
     // Pick up again and verify E refuses PutHome when standing > 1.35 m away, then succeeds up close!
-    press_e_at(&mut game, ep_surf_spot.at.narrow(), "pick up 32 mm eyepiece");
+    press_e_at(&mut game, ep_surf_spot.at.narrow(), "pick up TeleVew 32 mm eyepiece");
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.70, 0.045, -1.73));
     face(&mut game, items::spec(PART_EYEPIECE_32).home_at);
     game.steps(6);
     assert!(
-        !game.seats[0].page.value("prompt").contains("put 32 mm eyepiece back"),
+        !game.seats[0].page.value("prompt").contains("put TeleVew 32 mm eyepiece back"),
         "E must refuse PutHome when > 1.35 m away from foam well, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8197,12 +8252,16 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
 
     walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back (case)");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put TeleVew 32 mm eyepiece back (case)");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
 
     // 2. Q on Steel tripod NEVER snaps to distant crosshair spot — sets upright right in front (~0.78 m)!
     walk_to(&mut game, Vec3::new(8.55, 0.045, -0.10));
-    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    press_e_at(
+        &mut game,
+        items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45,
+        "pick up Cloud-Watcher steel tripod",
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(3.0, 0.0, 1.8));
     // Look far across the yard (2.2 m away) so old Q would have snapped via find_ground_placement.
@@ -8237,15 +8296,15 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
     //    sets Big Tub 8 gently onto arbitrary flat grass with ZERO collimation shock!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(7.40, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Dobsonian rocker base here");
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Borealis Dobsonian rocker base here");
     let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.35, 0.045, -0.70));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     assert!(rig_optics(&game).is_collimated(), "Big Tub 8 starts collimated");
 
     // Gently set Big Tub 8 down on arbitrary flat grass using E -> ZERO collimation shock!
@@ -8255,7 +8314,7 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
     face(&mut game, grass_aim);
     game.steps(6);
     assert!(
-        game.seats[0].page.value("prompt").contains("E set down Big Tub 8 here"),
+        game.seats[0].page.value("prompt").contains("E set down Borealis Big Tub 8″ here"),
         "E aiming at flat grass within 1.60 m must offer PlaceSurface for tube, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8269,17 +8328,17 @@ fn wave15a_non_arcade_drop_in_front_vs_tight_reach_use_and_arbitrary_surface_pla
 
     // Pick Big Tub 8 back up, stand > 1.60 m from DobBase -> Fit REFUSED; step inside 1.60 m -> Fit SUCCEEDS!
     let tube_on_grass = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
-    press_e_at(&mut game, tube_on_grass, "pick up Big Tub 8");
+    press_e_at(&mut game, tube_on_grass, "pick up Borealis Big Tub 8″");
     walk_to(&mut game, dob_base_at + Vec3::new(0.0, 0.0, 2.25));
     face(&mut game, dob_base_at + Vec3::Y * 0.35);
     game.steps(6);
     assert!(
-        !game.seats[0].page.value("prompt").contains("fit Big Tub 8"),
+        !game.seats[0].page.value("prompt").contains("fit Borealis Big Tub 8″"),
         "E must refuse Fit(BigTub8 -> DobBase) beyond 1.60 m reach, got {:?}",
         game.seats[0].page.value("prompt")
     );
     walk_to(&mut game, dob_base_at + Vec3::new(0.0, 0.0, 1.10));
-    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
 }
 
@@ -8342,7 +8401,7 @@ fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
     walk_patio_to_shed(&mut game);
 
     walk_to(&mut game, Vec3::new(9.50, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     game.steps(6);
 
     // P2 #2: While carrying (aiming at home well -> E put back · Q drop in front), corner_hints
@@ -8366,7 +8425,7 @@ fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
     face(&mut game, Vec3::new(-1.35, 1.85, -3.50));
     game.steps(6);
     assert!(
-        game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece in front"),
+        game.seats[0].page.value("prompt").contains("Q drop TeleVew 32 mm eyepiece in front"),
         "expected solo Q drop prompt in open air, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8383,7 +8442,7 @@ fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
     face(&mut game, table_aim);
     game.steps(6);
     assert!(
-        game.seats[0].page.value("prompt").contains("E set down 32 mm eyepiece here"),
+        game.seats[0].page.value("prompt").contains("E set down TeleVew 32 mm eyepiece here"),
         "E aiming at wooden patio table must offer PlaceSurface, got {:?}",
         game.seats[0].page.value("prompt")
     );
@@ -8463,18 +8522,18 @@ fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
 
     // Assemble Dobsonian base + Big Tub 8 + 8x50 finder + 32 mm eyepiece on patio.
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
-    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
-    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Borealis Dobsonian rocker base");
     let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
-    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
     let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
 
     walk_patio_to_shed(&mut game);
@@ -8486,10 +8545,10 @@ fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
 
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
-    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up TeleVew 32 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    press_e_at(&mut game, bearing, "insert TeleVew 32 mm eyepiece");
     take_off_dob_cap(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
@@ -9142,7 +9201,7 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
         game.seats[0].page.value("eqb_cw")
     );
     assert!(
-        game.seats[0].page.value("eqb_ota").contains("/ 7.5 kg GEM"),
+        game.seats[0].page.value("eqb_ota").contains("/ 7.5 kg EQ5 GEM"),
         "expected GEM payload rating, got {:?}",
         game.seats[0].page.value("eqb_ota")
     );
@@ -9280,8 +9339,8 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
     press_e_at(&mut game, polar_bore, "polar scope");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
     assert!(
-        game.seats[0].page.value("polar_readout").contains("Helios AM5"),
-        "Polar scope readout should badge Helios AM5, got {:?}",
+        game.seats[0].page.value("polar_readout").contains("ZKO HM5"),
+        "Polar scope readout should badge ZKO HM5, got {:?}",
         game.seats[0].page.value("polar_readout")
     );
     walk(&mut game, "KeyQ", 8);
@@ -9319,8 +9378,8 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
         game.seats[0]
             .page
             .value("eq_status_mount")
-            .contains("Helios AM5 · Strain-Wave · 13.5 kg rated · Zero CW"),
-        "expected Helios AM5 Field Guide badge, got {:?}",
+            .contains("ZKO HM5 · Strain-Wave · 13.5 kg rated · Zero CW"),
+        "expected ZKO HM5 Field Guide badge, got {:?}",
         game.seats[0].page.value("eq_status_mount")
     );
     game.seats[0].press("Tab");
@@ -9358,8 +9417,8 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
     assert_eq!(aim(&game).view, 2);
     assert!(aim(&game).is_eq_mounted() && aim(&game).is_eq_locked());
     assert!(
-        game.seats[0].page.value("note_text").contains("Helios AM5"),
-        "eyepiece note must badge Helios AM5, got {:?}",
+        game.seats[0].page.value("note_text").contains("ZKO HM5"),
+        "eyepiece note must badge ZKO HM5, got {:?}",
         game.seats[0].page.value("note_text")
     );
     let az0 = aim(&game).az;

@@ -57,7 +57,7 @@ pub struct TargetSpec {
     pub body_index: Option<usize>,
     /// Angular acceptance cone radius (degrees) for auto-logging.
     pub radius_deg: f32,
-    /// Recommended magnification range for the 8-inch Dobsonian (`32 mm = 37.5×`, `9 mm = 133×`).
+    /// Recommended magnification range for the Borealis Big Tub 8″ Dobsonian (`TeleVew 32 mm = 37.5×`, `TeleVew 9 mm = 133×`).
     pub best_power: &'static str,
     /// Evocative one-sentence astronomer's eyepiece description.
     pub see: &'static str,
