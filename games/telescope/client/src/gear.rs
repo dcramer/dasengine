@@ -3564,10 +3564,10 @@ mod tests {
                         break;
                     }
                 }
-                if let Some((joint, point)) = hit {
-                    if failures.last().is_none_or(|&(y, _, j, _)| y != yaw || j != joint) {
-                        failures.push((yaw, tick, joint, point));
-                    }
+                if let Some((joint, point)) = hit
+                    && failures.last().is_none_or(|&(y, _, j, _)| y != yaw || j != joint)
+                {
+                    failures.push((yaw, tick, joint, point));
                 }
             }
         }

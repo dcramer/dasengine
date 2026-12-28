@@ -3093,8 +3093,8 @@ fn beyond_parity_wave7_full_observatory_integration() {
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
     press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.1), "set down Borealis Dobsonian rocker base");
-    // Once empty-handed again (after arm retract + torch raise), the red flashlight beam returns.
-    game.steps(35);
+    // Once empty-handed again (after heavy placement + arm retract + torch raise), the red flashlight beam returns.
+    game.steps(60);
     assert!(
         game.seats[0]
             .scene
@@ -8639,7 +8639,7 @@ fn wave18_meridian8_altaz_bahtinov_and_dual_cw_eq_balance_goto() {
     assert!(items::pick_up(&mut game.host.world, player, bahtinov));
     assert!(items::fit_item(&mut game.host.world, player, bahtinov, meridian));
     items::sync_fitted_transforms(&mut game.host.world);
-    game.steps(24);
+    game.steps(48);
 
     assert_eq!(gear_state(&game, PART_MERIDIAN_8).0.parent, altaz);
     assert_eq!(gear_state(&game, PART_BAHTINOV).0.parent, meridian);
@@ -8725,7 +8725,7 @@ fn wave18_meridian8_altaz_bahtinov_and_dual_cw_eq_balance_goto() {
         eq.lock_clutches();
     }
     items::sync_fitted_transforms(&mut game.host.world);
-    game.steps(24);
+    game.steps(48);
     assert!(eq_host(&game).is_balanced(total_mass, 2));
     {
         let scene = game.seats[0].scene.as_ref().unwrap();
@@ -9178,7 +9178,7 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
         ft.select_target(Some(m45_idx));
     }
     items::sync_fitted_transforms(&mut game.host.world);
-    game.steps(24);
+    game.steps(48);
 
     // Check flush rendered spacing between 5 kg (id 11) and 2.5 kg (id 31): 0.5*(48+34) = 41 mm!
     {
@@ -9352,7 +9352,7 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
     assert!(items::fit_item(&mut game.host.world, player, e32, meridian));
     assert_eq!(items::fitted_cw_count(&game.host.world, harmonic), 0);
     items::sync_fitted_transforms(&mut game.host.world);
-    game.steps(24);
+    game.steps(48);
 
     // All 4 articulated Helios AM5 meshes render & Meridian 8 seats 0.00 mm flush on +0.092*DEC!
     {
