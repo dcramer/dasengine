@@ -1,6 +1,7 @@
 //! Standalone deterministic verification suite for the beyond-parity optical and mechanical
 //! observatory physics module (`optics_sim.rs`).
 
+#[allow(dead_code)]
 #[path = "../src/optics_sim.rs"]
 mod optics_sim;
 

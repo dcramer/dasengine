@@ -100,6 +100,14 @@ pub const AIM_BURROW: u32 = 1 << 8;
 pub const AIM_MERIDIAN: u32 = 1 << 9;
 pub const AIM_DIAGONAL: u32 = 1 << 10;
 pub const AIM_CMOS: u32 = 1 << 11;
+/// Set whenever the observed/grabbed optical tube is mounted on `PART_EQ_HEAD`.
+pub const AIM_EQ_MOUNTED: u32 = 1 << 12;
+/// Set whenever the observed/grabbed EQ-mounted tube has its RA & Dec clutches locked.
+pub const AIM_EQ_LOCKED: u32 = 1 << 13;
+
+/// Motorized EQ handset slew rate in optics views (`0.6°/s` normal, `0.08°/s` Shift-fine).
+pub const EQ_MOTOR_SLEW_DEG_S: f32 = 0.6;
+pub const EQ_MOTOR_FINE_DEG_S: f32 = 0.08;
 
 /// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
 pub const VIEW_GRAB: u32 = 4;
@@ -247,6 +255,7 @@ pub enum GuideCommand {
     PadKey(u8),
     SetNightPreset(u8),
     SetMoonMode(u8),
+    SetWeather(u8),
     SetRealTonight(u64),
     // Gap #9: Shed Workbench Repair Shop, Laser Collimation & Economy
     OpenWorkbench,
@@ -343,6 +352,8 @@ impl GuideCommand {
             Self::SetNightPreset(_) => 0,
             Self::SetMoonMode(mode) if mode <= 3 => 1020 + mode as u32,
             Self::SetMoonMode(_) => 0,
+            Self::SetWeather(mode) if mode <= 3 => 1030 + mode as u32,
+            Self::SetWeather(_) => 0,
             Self::OpenWorkbench => 2000,
             Self::CloseWorkbench => 2001,
             Self::AcceptRepairTicket(id) if (id as usize) < repair_sim::COMMISSION_COUNT => 2010 + id as u32,
@@ -421,6 +432,7 @@ impl GuideCommand {
             100..=1000 => Self::WaitMinutes(raw - 100),
             1010..=1014 => Self::SetNightPreset((raw - 1010) as u8),
             1020..=1023 => Self::SetMoonMode((raw - 1020) as u8),
+            1030..=1033 => Self::SetWeather((raw - 1030) as u8),
             2000 => Self::OpenWorkbench,
             2001 => Self::CloseWorkbench,
             2010..=2017 => Self::AcceptRepairTicket((raw - 2010) as u8),
@@ -591,6 +603,16 @@ impl Aim {
         (self.flags & (AIM_LARKSPUR | AIM_BURROW | AIM_MERIDIAN)) != 0
     }
 
+    /// True whenever the observed/grabbed optical tube is mounted on the motorized `PART_EQ_HEAD`.
+    pub const fn is_eq_mounted(self) -> bool {
+        (self.flags & AIM_EQ_MOUNTED) != 0
+    }
+
+    /// True whenever the EQ-mounted tube's RA & Dec clutches are locked onto the worm gears.
+    pub const fn is_eq_locked(self) -> bool {
+        (self.flags & AIM_EQ_LOCKED) != 0
+    }
+
     pub const fn cap_blocked(self) -> bool {
         (self.view == 2 || self.view == VIEW_CAMERA) && (self.flags & AIM_CAP_ON) != 0
     }
@@ -653,6 +675,26 @@ impl Aim {
         let gain = 1.0 / optic.power();
         self.az = (self.az + right * sx * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
         self.alt = (self.alt + up * sy * gain).clamp(-4.0 * DEG, 90.0 * DEG);
+    }
+
+    /// Motorized EQ handset slew (`0.6°/s` normal, `0.08°/s` Shift-fine) driven by directional
+    /// keys in EQ optics views when RA/Dec clutches are locked.
+    pub fn motor_slew(&mut self, right: f32, up: f32, fine: bool, seconds: f32) {
+        if seconds <= 0.0 {
+            return;
+        }
+        let optic = self.optic();
+        let (sx, sy) = if optic.is_inverted() {
+            (-1.0, -1.0)
+        } else if optic.is_mirror_flipped() {
+            (-1.0, 1.0)
+        } else {
+            (1.0, 1.0)
+        };
+        let rate = if fine { EQ_MOTOR_FINE_DEG_S } else { EQ_MOTOR_SLEW_DEG_S } * DEG;
+        let step = rate * seconds;
+        self.az = (self.az + right * sx * step / cos(self.alt).max(0.1)).rem_euclid(TAU);
+        self.alt = (self.alt + up * sy * step).clamp(-4.0 * DEG, 90.0 * DEG);
     }
 }
 
@@ -1308,8 +1350,8 @@ impl Game for Telescope {
                 aim.view = 0;
             }
         } else {
-            let adjusting_optics =
-                (aim.held & CLUTCH != 0) && (aim.view == 1 || (aim.view == 2 && !aim.is_larkspur()));
+            let adjusting_optics = (aim.held & CLUTCH != 0)
+                && (aim.view == 1 || (aim.view == 2 && optics_sim::is_newtonian(aim.tube_kind())));
             if adjusting_optics {
                 world.tell(OpticsAdjustInput {
                     player,
@@ -1319,7 +1361,22 @@ impl Game for Telescope {
                     fine: aim.held & FINE != 0,
                     seconds,
                 });
+            } else if aim.is_eq_mounted() {
+                if aim.view == 1 || aim.view == 2 || aim.view == VIEW_CAMERA {
+                    // Motorized EQ optics views: NEVER allow mouse-drag to manually shove the OTA!
+                    // Electronic motorized slew via WASD/Arrow keys ONLY while clutches are locked.
+                    if aim.is_eq_locked() && (input.right.abs() > 1e-4 || input.ahead.abs() > 1e-4) {
+                        aim.motor_slew(input.right, input.ahead, aim.held & FINE != 0, seconds);
+                    }
+                } else if !aim.is_eq_locked() {
+                    // VIEW_GRAB (or sky glance from grab) on EQ mount: allow manual hand-slewing
+                    // ONLY when RA/Dec clutches are unlocked!
+                    let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
+                    let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
+                    aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+                }
             } else {
+                // Manual mounts (Big Tub 8 Dobsonian & ANY tube on Alt-Az head): full manual panning.
                 let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
                 let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
                 aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);

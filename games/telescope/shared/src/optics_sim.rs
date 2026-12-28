@@ -23,6 +23,8 @@ pub const GRAVITY_M_S2: f32 = 9.81;
 /// Tube and eyepiece part kinds matching `items.rs`.
 pub const TUBE_BIG_TUB_8: u32 = 1;
 pub const TUBE_LARKSPUR_80: u32 = 10;
+pub const TUBE_BURROW_127: u32 = 15;
+pub const TUBE_MERIDIAN_8: u32 = 16;
 pub const EYEPIECE_32: u32 = 3;
 pub const EYEPIECE_9: u32 = 4;
 
@@ -64,6 +66,8 @@ const FINDER_MASS_KG: f32 = 0.48;
 const BARLOW_MASS_KG: f32 = 0.16;
 const EYEPIECE_MASS_KG: f32 = 0.14;
 const BAHTINOV_MASS_KG: f32 = 0.22;
+const DIAGONAL_MASS_KG: f32 = 0.19;
+const CMOS_CAMERA_MASS_KG: f32 = 0.42;
 
 pub const LOCK_SCREWS_TOTAL: u8 = 4;
 pub const TRIPOD_BUMP_THRESHOLD_MPS: f32 = 0.6;
@@ -86,6 +90,42 @@ pub const DEW_CLEAR_INDOORS_RATE_PER_S: f32 = 1.0 / 120.0;
 pub const ZENITH_SEEING_ARCSEC: f32 = 0.9;
 pub const AIRMASS_MIN_SIN_ALT: f32 = 0.12;
 const KOLMOGOROV_EXPONENT: f32 = 0.56;
+/// Atmospheric airmass seeing power-law exponent `sec(z)^0.6` used by weather-aware seeing.
+pub const AIRMASS_SEEING_EXPONENT: f32 = 0.6;
+
+/// Atmospheric weather condition seeing FWHM at zenith (`Antoniadi I–IV`, arcseconds).
+pub const fn weather_seeing_arcsec(weather: u8) -> f32 {
+    match weather {
+        0 => 0.7, // Crystal (Antoniadi I)
+        1 => 1.2, // Good (Antoniadi II, default)
+        2 => 2.1, // Average (Antoniadi III)
+        3 => 3.4, // Poor (Antoniadi IV)
+        _ => 1.2,
+    }
+}
+
+/// Atmospheric sky transparency fraction in `(0, 1]` for a `WeatherMode` code (`0..=3`).
+pub const fn weather_transparency(weather: u8) -> f32 {
+    match weather {
+        0 => 0.96, // Crystal
+        1 => 0.88, // Good
+        2 => 0.78, // Average
+        3 => 0.62, // Poor
+        _ => 0.88,
+    }
+}
+
+/// Multiplicative humidity / dew-rate scale factor for a `WeatherMode` code (`0..=3`).
+/// Humid/poor nights drive faster outdoor dew buildup on uncapped objectives and correctors.
+pub const fn weather_humidity_scale(weather: u8) -> f32 {
+    match weather {
+        0 => 0.65, // Crystal (dry mountain air)
+        1 => 1.00, // Good (baseline)
+        2 => 1.45, // Average (moderate humidity)
+        3 => 2.40, // Poor (damp / fast dew)
+        _ => 1.00,
+    }
+}
 
 // ---- 7. GoTo hand controller constants ---------------------------------------------------------
 pub const GOTO_IDLE: u8 = 0;
@@ -93,6 +133,7 @@ pub const GOTO_SLEWING: u8 = 1;
 pub const GOTO_ARRIVED: u8 = 2;
 pub const GOTO_OBSTRUCTED: u8 = 3;
 pub const GOTO_ABORTED: u8 = 4;
+pub const GOTO_UNBALANCED: u8 = 5;
 
 pub const GOTO_SLEW_RATE_DEG_S: f32 = 8.0;
 pub const GOTO_SLEW_RATE_RAD_S: f32 = GOTO_SLEW_RATE_DEG_S * DEG;
@@ -203,6 +244,23 @@ pub fn seeing_arcsec_at_site(altitude_rad: f32, mirror_delta_c: f32, site_seeing
     (atm * atm + thermal * thermal).sqrt()
 }
 
+/// Weather- and site-aware atmospheric + tube thermal-current seeing FWHM in arcseconds.
+/// Combines site baseline (`site_seeing_arcsec`), atmospheric weather condition (`weather`:
+/// `0=Crystal`, `1=Good`, `2=Average`, `3=Poor`), Kolmogorov airmass `sec(z)^0.6`, and tube
+/// thermal delta (`mirror_delta_c`).
+pub fn seeing_arcsec_with_weather(
+    altitude_rad: f32,
+    mirror_delta_c: f32,
+    site_seeing_arcsec: f32,
+    weather: u8,
+) -> f32 {
+    let site_scale = (site_seeing_arcsec / 1.6).clamp(0.35, 2.0);
+    let weather_base = weather_seeing_arcsec(weather);
+    let atm = (weather_base * site_scale) * powf(airmass(altitude_rad), AIRMASS_SEEING_EXPONENT);
+    let thermal = mirror_delta_c.abs() * THERMAL_SEEING_ARCSEC_PER_C;
+    (atm * atm + thermal * thermal).sqrt()
+}
+
 /// Shortest signed angular difference `to - from` wrapped into `(-π, π]`.
 pub fn shortest_angle_diff(from_rad: f32, to_rad: f32) -> f32 {
     (to_rad - from_rad + PI).rem_euclid(TAU) - PI
@@ -285,30 +343,37 @@ pub fn check_tripod_clash(az_rad: f32, alt_rad: f32, is_equatorial: bool) -> boo
 }
 
 /// `(total_mass_kg, base_moment_kg_m)` at `dec_slide_m == 0` (`+` front-heavy, `-` eyepiece-heavy).
-fn dec_mass_and_moment(
+fn dec_mass_and_moment_full(
     tube_kind: u32,
     has_finder: bool,
     has_barlow: bool,
     has_eyepiece: bool,
     has_bahtinov: bool,
+    has_diagonal: bool,
+    has_camera: bool,
 ) -> (f32, f32) {
-    let (tube_mass, tube_cg, finder_arm, barlow_arm, ep_arm, ep_shift, mask_arm) = if is_newtonian(tube_kind)
-    {
-        (BIG_TUB_MASS_KG, BIG_TUB_CG_M, 0.36, 0.44, 0.44, 0.06, 0.58)
-    } else if tube_kind == 15 {
-        // Burrow 127 mm Mak-Cass
-        (3.6, 0.015, -0.10, -0.18, -0.22, -0.05, 0.18)
-    } else if tube_kind == 16 {
-        // Meridian 8" SCT
-        (5.7, 0.010, -0.12, -0.21, -0.25, -0.05, 0.21)
-    } else {
-        (LARKSPUR_MASS_KG, LARKSPUR_CG_M, -0.22, -0.38, -0.38, -0.06, 0.39)
-    };
+    let (tube_mass, tube_cg, finder_arm, barlow_arm, ep_arm, ep_shift, mask_arm, diag_arm, cam_arm) =
+        if is_newtonian(tube_kind) {
+            (BIG_TUB_MASS_KG, BIG_TUB_CG_M, 0.36, 0.44, 0.44, 0.06, 0.58, 0.44, 0.46)
+        } else if tube_kind == TUBE_BURROW_127 {
+            // Burrow 127 mm Mak-Cass
+            (3.6, 0.015, -0.10, -0.18, -0.22, -0.05, 0.18, -0.20, -0.23)
+        } else if tube_kind == TUBE_MERIDIAN_8 {
+            // Meridian 8" SCT
+            (5.7, 0.010, -0.12, -0.21, -0.25, -0.05, 0.22, -0.23, -0.26)
+        } else {
+            // Larkspur 80 mm ED refractor
+            (LARKSPUR_MASS_KG, LARKSPUR_CG_M, -0.22, -0.38, -0.38, -0.06, 0.39, -0.39, -0.41)
+        };
     let mut mass = tube_mass;
     let mut moment = tube_mass * tube_cg;
     if has_finder {
         mass += FINDER_MASS_KG;
         moment += FINDER_MASS_KG * finder_arm;
+    }
+    if has_diagonal {
+        mass += DIAGONAL_MASS_KG;
+        moment += DIAGONAL_MASS_KG * diag_arm;
     }
     if has_barlow {
         mass += BARLOW_MASS_KG;
@@ -317,6 +382,10 @@ fn dec_mass_and_moment(
     if has_eyepiece {
         mass += EYEPIECE_MASS_KG;
         moment += EYEPIECE_MASS_KG * if has_barlow { ep_arm + ep_shift } else { ep_arm };
+    }
+    if has_camera {
+        mass += CMOS_CAMERA_MASS_KG;
+        moment += CMOS_CAMERA_MASS_KG * if has_barlow { cam_arm + ep_shift } else { cam_arm };
     }
     if has_bahtinov {
         mass += BAHTINOV_MASS_KG;
@@ -497,6 +566,31 @@ impl RigOptics {
     // ---- 3. DEC saddle balance, lock screws & tripod bump --------------------------------------
 
     /// Front-vs-back torque around the declination saddle in `N·m` (`> 0` front-heavy,
+    /// `< 0` eyepiece-heavy for refractors), including optional star diagonal & cooled CMOS camera.
+    #[allow(clippy::too_many_arguments)]
+    pub fn dec_torque_nm_full(
+        &self,
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+        has_diagonal: bool,
+        has_camera: bool,
+    ) -> f32 {
+        let (mass, moment) = dec_mass_and_moment_full(
+            tube_kind,
+            has_finder,
+            has_barlow,
+            has_eyepiece,
+            has_bahtinov,
+            has_diagonal,
+            has_camera,
+        );
+        (moment + mass * self.dec_slide_m) * GRAVITY_M_S2
+    }
+
+    /// Front-vs-back torque around the declination saddle in `N·m` (`> 0` front-heavy,
     /// `< 0` eyepiece-heavy for refractors).
     pub fn dec_torque_nm(
         &self,
@@ -506,9 +600,30 @@ impl RigOptics {
         has_eyepiece: bool,
         has_bahtinov: bool,
     ) -> f32 {
-        let (mass, moment) =
-            dec_mass_and_moment(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov);
-        (moment + mass * self.dec_slide_m) * GRAVITY_M_S2
+        self.dec_torque_nm_full(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov, false, false)
+    }
+
+    /// Exact Vixen dovetail slide position in `-0.08..=0.08` m that zeroes DEC torque,
+    /// including optional star diagonal & cooled CMOS camera.
+    pub fn ideal_dec_slide_m_full(
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+        has_diagonal: bool,
+        has_camera: bool,
+    ) -> f32 {
+        let (mass, moment) = dec_mass_and_moment_full(
+            tube_kind,
+            has_finder,
+            has_barlow,
+            has_eyepiece,
+            has_bahtinov,
+            has_diagonal,
+            has_camera,
+        );
+        (-moment / mass.max(0.01)).clamp(DEC_SLIDE_MIN_M, DEC_SLIDE_MAX_M)
     }
 
     /// Exact Vixen dovetail slide position in `-0.08..=0.08` m that zeroes DEC torque.
@@ -519,9 +634,15 @@ impl RigOptics {
         has_eyepiece: bool,
         has_bahtinov: bool,
     ) -> f32 {
-        let (mass, moment) =
-            dec_mass_and_moment(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov);
-        (-moment / mass.max(0.01)).clamp(DEC_SLIDE_MIN_M, DEC_SLIDE_MAX_M)
+        Self::ideal_dec_slide_m_full(
+            tube_kind,
+            has_finder,
+            has_barlow,
+            has_eyepiece,
+            has_bahtinov,
+            false,
+            false,
+        )
     }
 
     /// Slides the tube forward (`+`) or backward (`-`) in the Vixen dovetail clamp.
@@ -529,6 +650,31 @@ impl RigOptics {
         let scale = if fine { DEC_SLIDE_FINE_SCALE } else { 1.0 };
         self.dec_slide_m = (self.dec_slide_m + delta_m * scale).clamp(DEC_SLIDE_MIN_M, DEC_SLIDE_MAX_M);
         self.dec_slide_m
+    }
+
+    /// True when DEC saddle torque imbalance is within `±0.18 N·m`, including diagonal & CMOS camera.
+    #[allow(clippy::too_many_arguments)]
+    pub fn is_dec_balanced_full(
+        &self,
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+        has_diagonal: bool,
+        has_camera: bool,
+    ) -> bool {
+        self.dec_torque_nm_full(
+            tube_kind,
+            has_finder,
+            has_barlow,
+            has_eyepiece,
+            has_bahtinov,
+            has_diagonal,
+            has_camera,
+        )
+        .abs()
+            <= DEC_BALANCE_TOLERANCE_NM
     }
 
     /// True when DEC saddle torque imbalance is within `±0.18 N·m`.
@@ -665,8 +811,15 @@ impl RigOptics {
         1.0 - 0.65 * self.dew_fraction.clamp(0.0, 1.0)
     }
 
-    /// Advances mirror thermal equilibration and objective/secondary dew state by `dt` seconds.
+    /// Advances mirror thermal equilibration and objective/secondary dew state by `dt` seconds
+    /// using baseline `Good` weather humidity (`1.0×`).
     pub fn tick_environment(&mut self, dt: f32, outdoors: bool, cap_on: bool) {
+        self.tick_environment_with_weather(dt, outdoors, cap_on, 1);
+    }
+
+    /// Advances mirror thermal equilibration and objective/secondary dew state by `dt` seconds,
+    /// scaling outdoor dew buildup by `weather_humidity_scale(weather)`.
+    pub fn tick_environment_with_weather(&mut self, dt: f32, outdoors: bool, cap_on: bool, weather: u8) {
         if dt <= 0.0 {
             return;
         }
@@ -683,7 +836,7 @@ impl RigOptics {
         }
         let dew_delta = if outdoors && !cap_on {
             let cool = 1.0 - 0.5 * (self.mirror_delta_c / SHED_WARM_DELTA_C).clamp(0.0, 1.0);
-            DEW_BUILDUP_RATE_PER_S * cool * dt
+            DEW_BUILDUP_RATE_PER_S * weather_humidity_scale(weather) * cool * dt
         } else if !outdoors {
             -DEW_CLEAR_INDOORS_RATE_PER_S * dt
         } else {
@@ -705,6 +858,21 @@ impl RigOptics {
         site_seeing_arcsec: f32,
     ) -> f32 {
         let see = seeing_arcsec_at_site(altitude_rad, self.mirror_delta_c, site_seeing_arcsec);
+        let col = self.collimation_blur_arcsec(tube_kind);
+        (see * see + col * col).sqrt()
+    }
+
+    /// Weather- and site-aware total optical blur FWHM in arcseconds combining site baseline,
+    /// atmospheric weather condition (`0=Crystal..3=Poor`), airmass `sec(z)^0.6`, tube thermal
+    /// currents, and Newtonian coma blur.
+    pub fn total_seeing_with_weather(
+        &self,
+        altitude_rad: f32,
+        tube_kind: u32,
+        site_seeing_arcsec: f32,
+        weather: u8,
+    ) -> f32 {
+        let see = seeing_arcsec_with_weather(altitude_rad, self.mirror_delta_c, site_seeing_arcsec, weather);
         let col = self.collimation_blur_arcsec(tube_kind);
         (see * see + col * col).sqrt()
     }
@@ -752,9 +920,20 @@ impl RigOptics {
         self.goto_status = GOTO_OBSTRUCTED;
     }
 
+    /// Rejects or halts a GoTo slew because the equatorial rig is severely unbalanced.
+    pub fn halt_goto_unbalanced(&mut self) {
+        self.goto_active = false;
+        self.goto_status = GOTO_UNBALANCED;
+    }
+
     /// True when the last GoTo slew was halted by a German-equatorial tripod-leg obstruction.
     pub const fn goto_obstructed(&self) -> bool {
         self.goto_status == GOTO_OBSTRUCTED
+    }
+
+    /// True when the last GoTo slew was rejected because the equatorial mount is severely unbalanced.
+    pub const fn goto_unbalanced(&self) -> bool {
+        self.goto_status == GOTO_UNBALANCED
     }
 
     /// True when the last GoTo slew was cancelled or aborted before arriving.

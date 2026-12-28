@@ -9,7 +9,7 @@
 //! 4. Polar scope alignment on Polaris's `0.66°` hour-angle ring & exact sidereal drift rate.
 
 use das_entity::{World, component};
-use das_math::{Quat, Vec3, acos, atan2, cos, sin_cos};
+use das_math::{Quat, Vec3, acos, atan2, cos, sin, sin_cos};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub const DEG: f32 = PI / 180.0;
@@ -36,17 +36,26 @@ pub const LEVEL_FINE_STEP_DEG: f32 = 0.15;
 
 /// Counterweight slide travel along the 32 cm steel shaft, in metres.
 pub const CW_MIN_POS_M: f32 = 0.05;
-pub const CW_MAX_POS_M: f32 = 0.30;
-/// Initial counterweight position near the head (starts Larkspur 80 at `+1.4 N·m` tube-heavy).
-pub const CW_DEFAULT_POS_M: f32 = 0.07;
+pub const CW_MAX_POS_M: f32 = 0.25;
+/// Initial counterweight position near the head (starts Larkspur 80 at `+1.35 N·m` tube-heavy).
+pub const CW_DEFAULT_POS_M: f32 = 0.134;
 pub const CW_SHAFT_LENGTH_M: f32 = 0.32;
 pub const CW_SHAFT_MASS_KG: f32 = 0.55;
 pub const CW5_MASS_KG: f32 = 5.0;
 pub const CW5_THICKNESS_M: f32 = 0.048;
-/// Bare mass of `PART_LARKSPUR_80` (matches `items.rs`) and its saddle lever arm.
+/// Bare mass of `PART_LARKSPUR_80` (matches `items.rs`) and effective OTA saddle lever arm.
+/// Tuned so 80–127 mm OTAs (3.2–4.6 kg) balance mid-shaft with 1 × 5 kg counterweight, while
+/// the heavy 8" SCT (`Meridian 8`, 5.7–6.6+ kg) genuinely requires 2 × 5 kg discs.
 pub const LARKSPUR_MASS_KG: f32 = 3.2;
-pub const TUBE_LEVER_ARM_M: f32 = 0.18;
+pub const TUBE_LEVER_ARM_M: f32 = 0.28;
 pub const BALANCE_TOLERANCE_NM: f32 = 0.35;
+/// Torque threshold above which the mount is considered severely unbalanced and GoTo/tracking reject.
+pub const SEVERE_IMBALANCE_NM: f32 = 2.0;
+/// Maximum angular speed for smooth joint-space meridian flip slew (`18°/s`).
+pub const MERIDIAN_FLIP_MAX_RATE_DEG_S: f32 = 18.0;
+pub const MERIDIAN_FLIP_MAX_RATE_RAD_S: f32 = MERIDIAN_FLIP_MAX_RATE_DEG_S * DEG;
+/// Smooth acceleration/deceleration ramp duration for joint-space meridian flips (seconds).
+pub const MERIDIAN_FLIP_RAMP_S: f32 = 0.5;
 pub const RA_STOP_RAD: f32 = 105.0 * DEG;
 /// Maximum smooth angular speed of unlocked RA gravity sag (rad/s) for heavy steel-mount feel.
 pub const RA_MAX_VEL_RAD_S: f32 = 1.35;
@@ -79,16 +88,18 @@ pub const INIT_POLAR_ALT_ERR_DEG: f32 = 2.4;
 /// `42°` East of True North (`042° NE`) and `31.0°` latitude (`9.015°` below Boulder's `40.015°`).
 pub const ROUGH_POLAR_AZ_ERR_DEG: f32 = 42.0;
 pub const ROUGH_POLAR_ALT_ERR_DEG: f32 = 31.0 - SITE_LAT_DEG;
-/// Mechanical latitude jack-screw stops (`15°..=68°` matching `eq_gear.pack`).
-pub const LAT_MIN_DEG: f32 = 15.0;
-pub const LAT_MAX_DEG: f32 = 68.0;
+/// Mechanical latitude jack-screw stops (`20°..=60°`).
+pub const LAT_MIN_DEG: f32 = 20.0;
+pub const LAT_MAX_DEG: f32 = 60.0;
 /// Stage 1 Rough North acceptance threshold (`±2.0°` of True North — guarantees Polaris inside 6° polar scope).
 pub const ROUGH_NORTH_TOLERANCE_DEG: f32 = 2.0;
 /// Stage 2 Latitude Dial acceptance threshold (`±1.05°` of Boulder's `40.015°` — accepts
 /// `39.000°..=41.000°` without HUD rounding ambiguity while keeping Polaris inside the 6° polar scope).
 pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.05;
-/// Realistic fine azimuth tangent-bolt travel limit (`±14°`) inside Stage 3 Polar Scope.
-pub const POLAR_BOLT_AZ_LIMIT_DEG: f32 = 14.0;
+/// Realistic fine azimuth tangent-bolt travel limit (`±8.0°`) inside Stage 3 Polar Scope.
+pub const BOLT_AZ_LIMIT_DEG: f32 = 8.0;
+/// Alias for `BOLT_AZ_LIMIT_DEG` retained for backward compatibility.
+pub const POLAR_BOLT_AZ_LIMIT_DEG: f32 = BOLT_AZ_LIMIT_DEG;
 /// Polar alignment threshold (`< 0.15°` keeps targets dead-center for 10+ minutes).
 pub const POLAR_ALIGN_TOLERANCE_DEG: f32 = 0.15;
 pub const POLAR_AZ_LIMIT_DEG: f32 = 180.0;
@@ -220,12 +231,25 @@ impl EqSetup {
         (needed_kg_m / (cw_count as f32 * CW5_MASS_KG) - stack_offset).clamp(CW_MIN_POS_M, CW_MAX_POS_M)
     }
 
+    /// Recommended number of 5 kg counterweight discs (`1` for light/medium OTAs, `2` for heavy
+    /// 8" SCT rigs like `Meridian 8` that cannot balance within `CW_MAX_POS_M` on a single disc).
+    pub fn recommended_cw_count(tube_mass_kg: f32) -> u32 {
+        let probe = Self { cw_pos: CW_MAX_POS_M, ..Self::default() };
+        if probe.ra_imbalance_nm(tube_mass_kg, 1) > BALANCE_TOLERANCE_NM { 2 } else { 1 }
+    }
+
+    /// True when the mount has zero counterweights or RA torque imbalance exceeds `±2.0 N·m`.
+    /// GoTo slewing and sidereal tracking refuse to operate while severely unbalanced.
+    pub fn is_severely_unbalanced(&self, tube_mass_kg: f32, cw_count: u32) -> bool {
+        cw_count == 0 || self.ra_imbalance_nm(tube_mass_kg, cw_count).abs() > SEVERE_IMBALANCE_NM
+    }
+
     /// Net RA axis torque imbalance in `N·m` (`> 0` tube-heavy, `< 0` counterweight-heavy).
     pub fn ra_imbalance_nm(&self, tube_mass_kg: f32, cw_count: u32) -> f32 {
         let tube_moment = tube_mass_kg.max(0.0) * TUBE_LEVER_ARM_M;
         let mut cw_moment = CW_SHAFT_MASS_KG * (CW_SHAFT_LENGTH_M * 0.5);
         for i in 0..cw_count {
-            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_MAX_POS_M);
+            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_SHAFT_LENGTH_M);
             cw_moment += CW5_MASS_KG * pos;
         }
         (tube_moment - cw_moment) * GRAVITY_M_S2
@@ -242,7 +266,7 @@ impl EqSetup {
         let shaft_i = CW_SHAFT_MASS_KG * CW_SHAFT_LENGTH_M * CW_SHAFT_LENGTH_M / 3.0;
         let mut cw_i = 0.0;
         for i in 0..cw_count {
-            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_MAX_POS_M);
+            let pos = (self.cw_pos + i as f32 * CW5_THICKNESS_M).min(CW_SHAFT_LENGTH_M);
             cw_i += CW5_MASS_KG * pos * pos;
         }
         RA_HEAD_INERTIA_KG_M2 + tube_i + shaft_i + cw_i
@@ -545,8 +569,9 @@ impl EqSetup {
     pub fn adjust_polar_deg(&mut self, d_az_deg: f32, d_alt_deg: f32) {
         self.polar_az_err_deg =
             (self.polar_az_err_deg + d_az_deg).clamp(-POLAR_AZ_LIMIT_DEG, POLAR_AZ_LIMIT_DEG);
-        self.polar_alt_err_deg =
-            (self.polar_alt_err_deg + d_alt_deg).clamp(-POLAR_ALT_LIMIT_DEG, POLAR_ALT_LIMIT_DEG);
+        let min_alt_err = (LAT_MIN_DEG - SITE_LAT_DEG).max(-POLAR_ALT_LIMIT_DEG);
+        let max_alt_err = (LAT_MAX_DEG - SITE_LAT_DEG).min(POLAR_ALT_LIMIT_DEG);
+        self.polar_alt_err_deg = (self.polar_alt_err_deg + d_alt_deg).clamp(min_alt_err, max_alt_err);
     }
 
     /// Turns polar azimuth knobs and latitude altitude bolts (`fine` for precision).
@@ -623,6 +648,12 @@ impl EqSetup {
             if cw_count == 0 && nm > 0.0 {
                 return format!("Add 5 kg counterweight — tube-heavy (+{nm:.1} N·m)");
             }
+            if cw_count < Self::recommended_cw_count(tube_mass_kg)
+                && nm > 0.0
+                && self.cw_pos >= CW_MAX_POS_M - 0.01
+            {
+                return format!("Add 2nd 5 kg counterweight — tube-heavy (+{nm:.1} N·m)");
+            }
             return if nm > 0.0 {
                 format!("Slide counterweight out — tube-heavy (+{nm:.1} N·m)")
             } else {
@@ -648,4 +679,60 @@ impl EqSetup {
         }
         format!("Level ✓ · Balanced ✓ · Clutches locked · Polar error {polar_err:.2}°")
     }
+}
+
+/// Total duration in seconds for a smooth S-curve joint-space meridian flip from
+/// `(start_ra, start_dec)` to `(target_ra, target_dec)` capped at `<= 18°/s`.
+pub fn meridian_flip_duration_s(start_ra: f32, start_dec: f32, target_ra: f32, target_dec: f32) -> f32 {
+    let d_ra = target_ra - start_ra;
+    let d_dec = target_dec - start_dec;
+    let dist = (d_ra * d_ra + d_dec * d_dec).sqrt();
+    if dist < 1e-6 {
+        return 0.0;
+    }
+    if dist <= MERIDIAN_FLIP_MAX_RATE_RAD_S * MERIDIAN_FLIP_RAMP_S {
+        (dist * (PI * 0.5) / MERIDIAN_FLIP_MAX_RATE_RAD_S).max(0.25)
+    } else {
+        MERIDIAN_FLIP_RAMP_S + dist / MERIDIAN_FLIP_MAX_RATE_RAD_S
+    }
+}
+
+/// Evaluates continuous joint-space `(ra_rad, dec_rad, arrived)` at `elapsed_s` along a smooth
+/// velocity-ramped meridian flip (`<= 18°/s`, zero `±π` wrap discontinuity).
+pub fn sample_meridian_flip(
+    start_ra: f32,
+    start_dec: f32,
+    target_ra: f32,
+    target_dec: f32,
+    elapsed_s: f32,
+    duration_s: f32,
+) -> (f32, f32, bool) {
+    if duration_s <= 1e-6 || elapsed_s >= duration_s {
+        return (target_ra, target_dec, true);
+    }
+    let t = elapsed_s.max(0.0);
+    let d_ra = target_ra - start_ra;
+    let d_dec = target_dec - start_dec;
+    let dist = (d_ra * d_ra + d_dec * d_dec).sqrt();
+    if dist < 1e-6 {
+        return (target_ra, target_dec, true);
+    }
+    let v = MERIDIAN_FLIP_MAX_RATE_RAD_S;
+    let r = MERIDIAN_FLIP_RAMP_S;
+    let s = if dist <= v * r {
+        let frac = (t / duration_s).clamp(0.0, 1.0);
+        0.5 * (1.0 - cos(PI * frac))
+    } else {
+        let t_cruise = (duration_s - 2.0 * r).max(0.0);
+        let traveled = if t < r {
+            0.5 * v * (t - (r / PI) * sin(PI * t / r))
+        } else if t <= r + t_cruise {
+            0.5 * v * r + v * (t - r)
+        } else {
+            let u = (duration_s - t).max(0.0);
+            dist - 0.5 * v * (u - (r / PI) * sin(PI * u / r))
+        };
+        (traveled / dist).clamp(0.0, 1.0)
+    };
+    (start_ra + d_ra * s, start_dec + d_dec * s, false)
 }

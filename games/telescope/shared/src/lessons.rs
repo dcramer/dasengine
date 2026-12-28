@@ -162,7 +162,7 @@ const EQ_STEPS: [StepSpec; 8] = [
     (
         "Rough-align North with the brass compass",
         "Pick up the brass compass from the west shed shelf (E), aim at the lower EQ azimuth base (E), and swing A/D until 000° N.",
-        "Fine polar scope tangent bolts only travel ±14° — rough-aligning North first puts Polaris right in front of the bore.",
+        "Fine polar scope tangent bolts only travel ±8° — rough-aligning North first puts Polaris right in front of the bore.",
         None,
     ),
     (
@@ -303,7 +303,9 @@ impl LessonProgress {
 
         let dob_aimed_at_moon = if let (true, Some(dob)) = (dob_on_base, dob_gear) {
             let tube_dir = match aim {
-                Some(a) if a.view != 0 && !a.is_eq_setup() && !a.is_pad() && !a.is_larkspur() => {
+                Some(a)
+                    if a.view != 0 && !a.is_eq_setup() && !a.is_pad() && a.tube_kind() == PART_BIG_TUB_8 =>
+                {
                     a.tube().forward()
                 }
                 _ => pointing(dob.az, dob.alt).forward(),
@@ -333,15 +335,16 @@ impl LessonProgress {
             );
         let eq_rough_north_set = eq_head_fitted && eq.is_some_and(|e| e.is_rough_north_set());
         let eq_latitude_set = eq_head_fitted && eq.is_some_and(|e| e.is_latitude_set());
-        let eq_cw5_fitted = eq_head.is_some_and(|h| items::fitted_cw5(world, h).is_some());
+        let eq_cw_count = eq_head.map_or(0, |h| items::fitted_cw_count(world, h));
+        let eq_cw5_fitted = eq_cw_count > 0;
 
-        let larkspur = eq_head.and_then(|h| items::fitted_larkspur(world, h));
-        let larkspur_fitted = eq_head_fitted && larkspur.is_some();
-        let larkspur_has_eyepiece = larkspur.is_some_and(|l| items::fitted_eyepiece(world, l).is_some());
+        let eq_tube = eq_head.and_then(|h| items::fitted_eq_tube(world, h));
+        let larkspur_fitted = eq_head_fitted && eq_tube.is_some();
+        let larkspur_has_eyepiece = eq_tube.is_some_and(|l| items::fitted_eyepiece(world, l).is_some());
 
-        let eq_balanced = match (eq, larkspur) {
-            (Some(eq_state), Some(lark)) if larkspur_fitted && eq_cw5_fitted => {
-                eq_state.is_balanced(items::tube_total_mass_kg(world, lark), 1)
+        let eq_balanced = match (eq, eq_tube) {
+            (Some(eq_state), Some(tube)) if larkspur_fitted && eq_cw5_fitted => {
+                eq_state.is_balanced(items::tube_total_mass_kg(world, tube), eq_cw_count)
             }
             _ => false,
         };

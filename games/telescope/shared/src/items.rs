@@ -44,7 +44,8 @@ pub const PART_EYEPIECE_13: u32 = 20;
 pub const PART_EYEPIECE_6: u32 = 21;
 pub const PART_STAR_DIAGONAL: u32 = 22;
 pub const PART_CMOS_CAMERA: u32 = 23;
-pub const PART_COUNT: usize = 24;
+pub const PART_CW5_2: u32 = 24;
+pub const PART_COUNT: usize = 25;
 
 /// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
 pub const CAP_ON: u32 = 1;
@@ -402,10 +403,22 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (form::CYLINDER, false),
         [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.435, 0.8979965, 0.565], [0.22, -0.18, -0.48]],
     ),
+    // Second 5 kg counterweight resting beside the floor counterweight cradle (clear of cradle rail & workbench leg).
+    make_part(
+        (PART_CW5_2, "cw5_2", "5 kg counterweight #2"),
+        [5.0, 0.08, 0.20, 24.0],
+        (form::CYLINDER, false),
+        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.820, 0.0689959, 0.850], [0.22, -0.22, -0.48]],
+    ),
 ];
 
 pub fn spec(kind: u32) -> &'static PartSpec {
     &PARTS[(kind as usize).min(PART_COUNT - 1)]
+}
+
+/// Asset mesh name for `kind` (`PART_CW5_2` shares the `"cw5"` mesh).
+pub fn mesh_id(kind: u32) -> &'static str {
+    if kind == PART_CW5_2 { "cw5" } else { spec(kind).id }
 }
 
 /// Tight placement/fitting reach for `kind` (`1.35 m` small, `1.60 m` large).
@@ -475,6 +488,11 @@ pub const fn filter_code(kind: u32) -> u8 {
     }
 }
 
+/// True for 5 kg equatorial counterweights (`PART_CW5` or `PART_CW5_2`).
+pub const fn is_counterweight(kind: u32) -> bool {
+    matches!(kind, PART_CW5 | PART_CW5_2)
+}
+
 pub const fn is_tube(kind: u32) -> bool {
     matches!(kind, PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
 }
@@ -484,9 +502,21 @@ pub const fn is_eq_tube(kind: u32) -> bool {
     matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
 }
 
-/// True for grab-and-go optical tubes compatible with `PART_ALTAZ_HEAD`.
+/// True for every Vixen-rail optical tube compatible with `PART_ALTAZ_HEAD`
+/// (`Larkspur 80`, `Burrow 127`, and `Meridian 8`; only `Big Tub 8` is Dobsonian-only).
 pub const fn is_altaz_tube(kind: u32) -> bool {
-    matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127)
+    matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
+}
+
+/// True for 8" (~203 mm) optical tubes that accept the 8" `PART_BAHTINOV` focusing mask.
+pub const fn accepts_bahtinov(kind: u32) -> bool {
+    matches!(kind, PART_BIG_TUB_8 | PART_MERIDIAN_8)
+}
+
+/// Vertical offset from a Vixen saddle bed to the optical tube's local origin (`0.080 m` for
+/// `Larkspur 80`, `0.0 m` for `Burrow 127` and `Meridian 8` whose dovetail sole sits at `Y = 0`).
+pub const fn vixen_rail_offset_y(tube_kind: u32) -> f32 {
+    if tube_kind == PART_LARKSPUR_80 { VIXEN_RAIL_OFFSET_Y } else { 0.0 }
 }
 
 /// True for rear-visual-back optical tubes that accept a physical `90° star diagonal`.
@@ -548,6 +578,15 @@ pub fn tube_cap_on(world: &World, tube: Entity) -> bool {
 /// World position of `BigTub8`'s front aperture mouth (0.58 m ahead of the side bearing).
 pub fn front_aperture(spot: &Spot) -> Vec3 {
     spot.at.narrow() + spot.turn.forward() * 0.58
+}
+
+/// World position of the front aperture mouth for any 8" tube accepting `PART_BAHTINOV`.
+pub fn front_aperture_for(spot: &Spot, tube_kind: u32) -> Vec3 {
+    if tube_kind == PART_MERIDIAN_8 {
+        spot.at.narrow() + spot.turn.turn(Vec3::new(0.0, 0.146, -0.220))
+    } else {
+        front_aperture(spot)
+    }
 }
 
 /// Latitude pivot origin in `eq_head`-local metres (Astra 10A `eq_gear.pack`).
@@ -742,6 +781,53 @@ pub fn solve_eq_angles(head_turn: Quat, target_dir: Vec3, current_ra: f32) -> (f
     }
 }
 
+/// Solve exact German Equatorial `(ra_angle_rad, dec_angle_rad)` targeting a specific pier side
+/// (`prefer_east_pier = true` chooses the East-pier `dec >= 0` branch; `false` chooses the
+/// West-pier `dec <= 0` branch) within `±RA_STOP_RAD`, used for smooth joint-space meridian flips.
+pub fn solve_eq_angles_for_pier(
+    head_turn: Quat,
+    target_dir: Vec3,
+    prefer_east_pier: bool,
+    fallback_ra: f32,
+) -> (f32, f32) {
+    let ra_axis = eq_ra_axis();
+    let dec_axis = eq_dec_axis();
+    let local_dir = head_turn.inverse().turn(target_dir).direction_or(ra_axis);
+    let c_ra = local_dir.dot(ra_axis).clamp(-1.0, 1.0);
+    let c_x = local_dir.dot(Vec3::X);
+    let c_dec = local_dir.dot(dec_axis);
+    let sin_dec = (c_x * c_x + c_dec * c_dec).sqrt();
+    let dec_mag = acos(c_ra);
+    if sin_dec < 1e-5 {
+        return (
+            fallback_ra.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD),
+            if c_ra >= 0.0 { 0.0 } else { PI },
+        );
+    }
+    let ra1 = atan2(c_dec, -c_x);
+    let dec1 = dec_mag;
+    let ra2 = atan2(-c_dec, c_x);
+    let dec2 = -dec_mag;
+
+    let ok1 = ra1.abs() <= eq_sim::RA_STOP_RAD;
+    let ok2 = ra2.abs() <= eq_sim::RA_STOP_RAD;
+    if prefer_east_pier {
+        if ok1 {
+            (ra1, dec1)
+        } else if ok2 {
+            (ra2, dec2)
+        } else {
+            (ra1.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD), dec1)
+        }
+    } else if ok2 {
+        (ra2, dec2)
+    } else if ok1 {
+        (ra1, dec1)
+    } else {
+        (ra2.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD), dec2)
+    }
+}
+
 /// Articulated world `(saddle_at, saddle_turn)` for `burrow.pack::altaz_saddle`.
 /// Local origin `(0, 0, 0)` sits at `ALTAZ_PIVOT` `(0, 0.300, 0)` in `altaz_head`-local space and
 /// pitches around local `+X` by `+alt_rad` so `-Z` (tube front) tilts upward toward `+Y`.
@@ -752,18 +838,13 @@ pub fn altaz_saddle_pose(head_at: Vec3, head_turn: Quat, alt_rad: f32) -> (Vec3,
     (pivot_world, saddle_turn)
 }
 
-/// World `(tube_at, tube_turn)` for an optical tube (`PART_BURROW_127` or `PART_LARKSPUR_80`)
-/// seated on `altaz_saddle` so its Vixen dovetail rail rests 0.00 mm flush at every altitude.
+/// World `(tube_at, tube_turn)` for any Vixen-rail optical tube (`PART_LARKSPUR_80`,
+/// `PART_BURROW_127`, or `PART_MERIDIAN_8`) seated on `altaz_saddle` so its dovetail rail
+/// rests 0.00 mm flush at every altitude.
 pub fn altaz_tube_pose(head_at: Vec3, head_turn: Quat, alt_rad: f32, tube_kind: u32) -> (Vec3, Quat) {
     let (pivot_world, saddle_turn) = altaz_saddle_pose(head_at, head_turn, alt_rad);
     let seat_world = pivot_world + saddle_turn.turn(ALTAZ_SADDLE_SEAT_LOCAL);
-    let tube_at = if tube_kind == PART_LARKSPUR_80 {
-        // `larkspur80` Vixen rail sole sits at local `Y = -VIXEN_RAIL_OFFSET_Y` (-80 mm).
-        seat_world + saddle_turn.up() * VIXEN_RAIL_OFFSET_Y
-    } else {
-        // `burrow127` Vixen rail sole sits at local `Y = 0.0`.
-        seat_world
-    };
+    let tube_at = seat_world + saddle_turn.up() * vixen_rail_offset_y(tube_kind);
     (tube_at, saddle_turn)
 }
 
@@ -970,8 +1051,24 @@ pub fn fitted_altaz_head(world: &World, tripod: Entity) -> Option<Entity> {
     fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_ALTAZ_HEAD).map(|(e, _)| e)
 }
 
+/// Ordered list of all 5 kg counterweight entities currently fitted onto `eq_head` (`0`, `1`, or `2`).
+pub fn fitted_cws(world: &World, eq_head: Entity) -> Vec<Entity> {
+    let mut cws: Vec<(u32, Entity)> = fitted_children(world, eq_head)
+        .into_iter()
+        .filter(|(_, g)| is_counterweight(g.kind))
+        .map(|(e, g)| (g.kind, e))
+        .collect();
+    cws.sort_unstable();
+    cws.into_iter().map(|(_, e)| e).collect()
+}
+
+/// Number of 5 kg counterweight discs currently fitted onto `eq_head` (`0`, `1`, or `2`).
+pub fn fitted_cw_count(world: &World, eq_head: Entity) -> u32 {
+    fitted_cws(world, eq_head).len() as u32
+}
+
 pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
-    fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_CW5).map(|(e, _)| e)
+    fitted_cws(world, eq_head).into_iter().next()
 }
 
 pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
@@ -1156,7 +1253,9 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
         }
     }
 
-    if let Some(cw_e) = find_kind(world, PART_CW5)
+    if let Some(cw_e) = find_kind(world, PART_EQ_HEAD)
+        .and_then(|h| fitted_cw5(world, h))
+        .or_else(|| find_kind(world, PART_CW5))
         && let Some(cw_item) = world.get::<GearItem>(cw_e)
         && cw_item.state == STATE_FITTED
         && let Some((cw_at, cw_turn)) = eq_rig
@@ -1187,9 +1286,13 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
     if let Some(lark_e) = find_kind(world, PART_LARKSPUR_80)
         && let Some(lark_item) = world.get::<GearItem>(lark_e)
         && lark_item.state == STATE_FITTED
-        && let Some((lark_at, lark_turn)) = eq_rig
-            .map(|r| (r.tube_at, r.tube_turn))
-            .or_else(|| world.get::<Spot>(lark_e).map(|s| (s.at.narrow(), s.turn)))
+        && let Some((lark_at, lark_turn)) = (world
+            .get::<GearItem>(lark_item.parent)
+            .is_some_and(|p| p.kind == PART_EQ_HEAD)
+            .then_some(eq_rig)
+            .flatten()
+            .map(|r| (r.tube_at, r.tube_turn)))
+        .or_else(|| world.get::<Spot>(lark_e).map(|s| (s.at.narrow(), s.turn)))
     {
         let id = FastenerId::LarkFocuserLock;
         let (anchor, axis) = fastener_local_anchor(id);
@@ -1344,10 +1447,17 @@ pub fn raycast_collim_knobs(
     best
 }
 
-/// Total optical tube assembly mass in kg (bare tube + any fitted eyepieces, Barlow, finder, mask).
+/// Total optical tube assembly mass in kg (bare tube + any fitted diagonal, finder/red-dot,
+/// Barlow, eyepiece/CMOS camera, Bahtinov mask, and threaded eyepiece filters).
 pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
     let base = world.get::<GearItem>(tube).map_or(eq_sim::LARKSPUR_MASS_KG, |g| spec(g.kind).mass_kg);
-    let acc: f32 = fitted_children(world, tube).into_iter().map(|(_, g)| spec(g.kind).mass_kg).sum();
+    let mut acc = 0.0_f32;
+    for (child, g) in fitted_children(world, tube) {
+        acc += spec(g.kind).mass_kg;
+        for (_, grand) in fitted_children(world, child) {
+            acc += spec(grand.kind).mass_kg;
+        }
+    }
     base + acc
 }
 
@@ -1357,7 +1467,8 @@ pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
         && item.state == STATE_FITTED
         && !item.parent.is_none()
         && world.get::<GearItem>(item.parent).is_some_and(|p| p.kind == PART_EQ_HEAD)
-        && fitted_cw5(world, item.parent).is_some()
+        && fitted_cw_count(world, item.parent)
+            >= EqSetup::recommended_cw_count(tube_total_mass_kg(world, tube))
 }
 
 pub fn can_grab(world: &World, tube: Entity) -> bool {
@@ -1515,6 +1626,7 @@ fn is_small_accessory(kind: u32) -> bool {
             | PART_BARLOW_2X
             | PART_BAHTINOV
             | PART_CW5
+            | PART_CW5_2
             | PART_FILTER_MOON
             | PART_FILTER_UHC
             | PART_HAND_PAD
@@ -1553,7 +1665,7 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
             is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_barlow(world, entity).is_none()
         }
         PART_BAHTINOV => {
-            parent.kind == PART_BIG_TUB_8
+            accepts_bahtinov(parent.kind)
                 && parent.state == STATE_FITTED
                 && !cap_on(parent)
                 && fitted_bahtinov(world, entity).is_none()
@@ -1564,21 +1676,20 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && fitted_eq_head(world, entity).is_none()
                 && fitted_altaz_head(world, entity).is_none()
         }
-        PART_CW5 => {
-            parent.kind == PART_EQ_HEAD && parent.state == STATE_FITTED && fitted_cw5(world, entity).is_none()
+        k if is_counterweight(k) => {
+            parent.kind == PART_EQ_HEAD
+                && parent.state == STATE_FITTED
+                && !has_child_of_kind(world, entity, k)
+                && fitted_cw_count(world, entity) < 2
         }
-        PART_LARKSPUR_80 | PART_BURROW_127 => {
+        k if is_eq_tube(k) => {
             (parent.kind == PART_EQ_HEAD
                 && parent.state == STATE_FITTED
                 && fitted_eq_tube(world, entity).is_none())
-                || (parent.kind == PART_ALTAZ_HEAD
+                || (is_altaz_tube(k)
+                    && parent.kind == PART_ALTAZ_HEAD
                     && parent.state == STATE_FITTED
                     && fitted_altaz_tube(world, entity).is_none())
-        }
-        PART_MERIDIAN_8 => {
-            parent.kind == PART_EQ_HEAD
-                && parent.state == STATE_FITTED
-                && fitted_eq_tube(world, entity).is_none()
         }
         PART_FILTER_MOON | PART_FILTER_UHC => {
             is_eyepiece(parent.kind)
@@ -1691,8 +1802,8 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 let perp = (delta - ray * delta.dot(ray)).length();
                 best_fit = Some((along, perp, item.state == STATE_FITTED, *entity));
             }
-            if held_item.kind == PART_BAHTINOV && item.kind == PART_BIG_TUB_8 {
-                let mouth = front_aperture(spot);
+            if held_item.kind == PART_BAHTINOV && accepts_bahtinov(item.kind) {
+                let mouth = front_aperture_for(spot, item.kind);
                 if let Some(along) =
                     ray_obb_reach(origin, ray, mouth, spot.turn, Vec3::new(0.26, 0.26, 0.06), 0.04, reach)
                     && ray_clear(world, &eye, along, player)
@@ -1976,7 +2087,9 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         fitted_children(world, entity).is_empty().then_some(ItemAction::Remove(entity)),
                     )
                 }
-                PART_CW5 => (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity))),
+                PART_CW5 | PART_CW5_2 => {
+                    (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity)))
+                }
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 => (
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
@@ -2319,11 +2432,11 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             fast.reset_for_part_mounted(PART_EQ_HEAD);
         }
-    } else if gear.kind == PART_CW5 {
+    } else if is_counterweight(gear.kind) {
         if let Some(fast_e) = rig_fasteners_entity(world)
             && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
         {
-            fast.reset_for_part_mounted(PART_CW5);
+            fast.reset_for_part_mounted(gear.kind);
         }
     } else if is_finder(gear.kind) {
         let seed = u64::from(world.tick.max(1));
@@ -2503,7 +2616,7 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
                 if has_finder {
                     optics.knock_finder(seed ^ 0xF1AD, 0.85);
                 }
-            } else if gear.kind == PART_LARKSPUR_80 && has_finder {
+            } else if is_eq_tube(gear.kind) && has_finder {
                 optics.knock_finder(seed ^ 0xF1AD, 0.85);
             }
         }
@@ -2579,7 +2692,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(head, Spot { at: rig.head_at.wide(), turn: rig.head_turn, place });
     }
     for (child, _, item) in all_gear(world) {
-        if !(item.kind == PART_CW5 || is_eq_tube(item.kind))
+        if !(is_counterweight(item.kind) || is_eq_tube(item.kind))
             || item.state != STATE_FITTED
             || item.parent.is_none()
         {
@@ -2592,15 +2705,14 @@ pub fn sync_fitted_transforms(world: &mut World) {
         let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == head_gear.parent) else {
             continue;
         };
-        if item.kind == PART_CW5 {
-            world.insert(child, Spot { at: rig.cw5_at.wide(), turn: rig.cw5_turn, place });
+        if is_counterweight(item.kind) {
+            let slot_idx =
+                fitted_cws(world, item.parent).iter().position(|&e| e == child).unwrap_or(0) as f32;
+            let cw_at = rig.cw5_at - rig.ra_turn.turn(eq_dec_axis() * (slot_idx * eq_sim::CW5_THICKNESS_M));
+            world.insert(child, Spot { at: cw_at.wide(), turn: rig.cw5_turn, place });
         } else {
-            let at = if item.kind == PART_LARKSPUR_80 {
-                rig.tube_at
-            } else {
-                // `burrow127` & `meridian8` have their Vixen rail sole at local Y = 0.
-                rig.tube_at - rig.tube_turn.up() * VIXEN_RAIL_OFFSET_Y
-            };
+            let seat_at = rig.tube_at - rig.tube_turn.up() * VIXEN_RAIL_OFFSET_Y;
+            let at = seat_at + rig.tube_turn.up() * vixen_rail_offset_y(item.kind);
             world.insert(child, Spot { at: at.wide(), turn: rig.tube_turn, place });
         }
     }
@@ -2680,7 +2792,10 @@ pub fn sync_fitted_transforms(world: &mut World) {
                 PART_MERIDIAN_8 => (MERIDIAN_RED_DOT_AT, LARKSPUR_FINDER_TURN),
                 _ => (finder_at, finder_turn),
             },
-            PART_BAHTINOV => (Vec3::new(0.0, 0.0, -0.575), Quat::NONE),
+            PART_BAHTINOV => match tube_gear.kind {
+                PART_MERIDIAN_8 => (Vec3::new(0.0, 0.146, -0.220), Quat::NONE),
+                _ => (Vec3::new(0.0, 0.0, -0.575), Quat::NONE),
+            },
             PART_STAR_DIAGONAL => match tube_gear.kind {
                 PART_BURROW_127 => (BURROW_VISUAL_BACK, Quat::NONE),
                 PART_MERIDIAN_8 => (MERIDIAN_VISUAL_BACK, Quat::NONE),

@@ -249,8 +249,105 @@ pub const fn preset_info(preset: NightPreset) -> NightInfo {
     }
 }
 
+/// Atmospheric weather & seeing condition codes (Antoniadi I–IV).
+pub const WEATHER_CRYSTAL: u8 = 0;
+pub const WEATHER_GOOD: u8 = 1;
+pub const WEATHER_AVERAGE: u8 = 2;
+pub const WEATHER_POOR: u8 = 3;
+
+/// Deterministic atmospheric weather, seeing, transparency, and humidity presets (Antoniadi I–IV).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum WeatherMode {
+    /// Antoniadi I — laminar crystal air (`0.7″` zenith seeing, `96%` transparency, dry).
+    Crystal = 0,
+    /// Antoniadi II — crisp clear night (`1.2″` zenith seeing, `88%` transparency, default).
+    #[default]
+    Good = 1,
+    /// Antoniadi III — moderate jet-stream shimmer (`2.1″` zenith seeing, `78%` transparency).
+    Average = 2,
+    /// Antoniadi IV — turbulent humid night (`3.4″` zenith seeing, `62%` transparency, fast dew).
+    Poor = 3,
+}
+
+impl WeatherMode {
+    pub const ALL: [Self; 4] = [Self::Crystal, Self::Good, Self::Average, Self::Poor];
+
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    pub const fn from_u8(raw: u8) -> Self {
+        match raw {
+            0 => Self::Crystal,
+            1 => Self::Good,
+            2 => Self::Average,
+            3 => Self::Poor,
+            _ => Self::Good,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Crystal => "Crystal (Antoniadi I)",
+            Self::Good => "Good (Antoniadi II)",
+            Self::Average => "Average (Antoniadi III)",
+            Self::Poor => "Poor (Antoniadi IV)",
+        }
+    }
+
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::Crystal => "Crystal",
+            Self::Good => "Good",
+            Self::Average => "Average",
+            Self::Poor => "Poor",
+        }
+    }
+
+    pub const fn antoniadi(self) -> &'static str {
+        match self {
+            Self::Crystal => "Antoniadi I",
+            Self::Good => "Antoniadi II",
+            Self::Average => "Antoniadi III",
+            Self::Poor => "Antoniadi IV",
+        }
+    }
+
+    /// Zenith atmospheric seeing FWHM in arcseconds.
+    pub const fn seeing_arcsec(self) -> f32 {
+        match self {
+            Self::Crystal => 0.7,
+            Self::Good => 1.2,
+            Self::Average => 2.1,
+            Self::Poor => 3.4,
+        }
+    }
+
+    /// Atmospheric sky transparency fraction (`0.0..=1.0`).
+    pub const fn transparency(self) -> f32 {
+        match self {
+            Self::Crystal => 0.96,
+            Self::Good => 0.88,
+            Self::Average => 0.78,
+            Self::Poor => 0.62,
+        }
+    }
+
+    /// Relative outdoor humidity / dew buildup multiplier (`> 1.0` builds dew faster).
+    pub const fn humidity_scale(self) -> f32 {
+        match self {
+            Self::Crystal => 0.65,
+            Self::Good => 1.00,
+            Self::Average => 1.45,
+            Self::Poor => 2.40,
+        }
+    }
+}
+
 component! {
-    /// Replicated observing night preset, Moon phase override, and deterministic Real Tonight epoch.
+    /// Replicated observing night preset, Moon phase override, weather/seeing mode, and
+    /// deterministic Real Tonight epoch.
     ///
     /// Strictly 16 bytes, `repr(C)`, zero implicit padding, replicated to `Audience::Nearby`.
     pub struct NightConfig: nearby {
@@ -262,8 +359,10 @@ component! {
         preset: u8 = 0,
         /// `MoonMode` discriminant (`0=Natural, 1=NewMoon, 2=HalfMoon, 3=FullMoon`).
         moon_mode: u8 = 0,
+        /// `WeatherMode` discriminant (`0=Crystal, 1=Good [default], 2=Average, 3=Poor`).
+        weather: u8 = WEATHER_GOOD,
         /// Explicit tail padding for zero-gap `repr(C)` layout.
-        spare: u16 = 0,
+        spare: u8 = 0,
     }
 }
 
@@ -281,6 +380,7 @@ impl NightConfig {
             base_jd_offset_days: (base_jd - J2000_JD) as f32,
             preset: preset.as_u8(),
             moon_mode: moon_mode.as_u8(),
+            weather: WEATHER_GOOD,
             spare: 0,
         }
     }
@@ -294,6 +394,7 @@ impl NightConfig {
             base_jd_offset_days: (jd - J2000_JD) as f32,
             preset: NightPreset::RealTonight.as_u8(),
             moon_mode: moon_mode.as_u8(),
+            weather: WEATHER_GOOD,
             spare: 0,
         }
     }
@@ -304,6 +405,10 @@ impl NightConfig {
 
     pub const fn moon_mode(&self) -> MoonMode {
         MoonMode::from_u8(self.moon_mode)
+    }
+
+    pub const fn weather_mode(&self) -> WeatherMode {
+        WeatherMode::from_u8(self.weather)
     }
 
     pub fn set_preset(&mut self, preset: NightPreset) {
@@ -321,6 +426,10 @@ impl NightConfig {
 
     pub fn set_moon_mode(&mut self, mode: MoonMode) {
         self.moon_mode = mode.as_u8();
+    }
+
+    pub fn set_weather_mode(&mut self, mode: WeatherMode) {
+        self.weather = mode.as_u8();
     }
 
     /// Exact double-precision Julian Date of the active night's starting instant (`elapsed = 0`).

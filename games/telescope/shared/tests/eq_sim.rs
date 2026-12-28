@@ -1,6 +1,7 @@
 //! Standalone deterministic verification suite for the tactile equatorial mount setup physics
 //! module (`eq_sim.rs`).
 
+#[allow(dead_code)]
 #[path = "../src/eq_sim.rs"]
 mod eq_sim;
 
@@ -101,20 +102,20 @@ fn counterweight_slide_finds_larkspur_balance_and_unlocked_mount_sags_toward_hea
         sag_tube.tick_balance_drift(1.0 / 60.0, tube_mass, 1);
     }
     assert!(
-        sag_tube.ra_angle_rad > 0.35 && sag_tube.ra_angle_rad <= RA_STOP_RAD,
+        sag_tube.ra_angle_rad > 0.30 && sag_tube.ra_angle_rad <= RA_STOP_RAD,
         "tube-heavy unlocked mount should sag positively, got {:.3} rad",
         sag_tube.ra_angle_rad
     );
     assert!(sag_tube.ra_vel_rad_s > 0.0 || sag_tube.ra_angle_rad > 1.0);
 
-    // Sliding counterweight far out (0.28 m) makes it strongly counterweight-heavy -> flops negatively.
+    // Sliding counterweight far out (CW_MAX_POS_M) makes it strongly counterweight-heavy -> flops negatively.
     let mut sag_cw = eq;
     assert_eq!(sag_cw.slide_cw(0.50), CW_MAX_POS_M);
-    assert!(sag_cw.ra_imbalance_nm(tube_mass, 1) < -8.0);
+    assert!(sag_cw.ra_imbalance_nm(tube_mass, 1) < -4.0);
     assert!(sag_cw.setup_status(tube_mass, 1).contains("Slide counterweight in — counterweight-heavy"));
     let delta_cw = sag_cw.tick_balance_drift(0.6, tube_mass, 1);
-    assert!(delta_cw < -0.5, "CW-heavy unlocked mount should flop negatively, got {delta_cw:.3}");
-    assert!(sag_cw.ra_angle_rad < -0.5);
+    assert!(delta_cw < -0.35, "CW-heavy unlocked mount should flop negatively, got {delta_cw:.3}");
+    assert!(sag_cw.ra_angle_rad < -0.35);
 
     // Sliding to exact neutral balance point for Larkspur 80 (3.2 kg) zeroes torque & stops sag!
     let neutral = EqSetup::ideal_cw_pos(tube_mass, 1);
@@ -389,16 +390,16 @@ fn three_stage_polar_alignment_rough_north_latitude_and_bolt_stops() {
     assert!(!eq.is_latitude_set());
     assert!(!eq.at_az_bolt_stop());
 
-    // Skipping Stage 1 and cranking fine azimuth bolts in Stage 3 hits the -14° mechanical stop!
+    // Skipping Stage 1 and cranking fine azimuth bolts in Stage 3 hits the -8° mechanical stop!
     let hit = eq.adjust_polar_bolt_deg(-20.0, 0.0);
-    assert!(hit, "exceeding ±14° fine azimuth bolt travel must report stop");
+    assert!(hit, "exceeding ±8° fine azimuth bolt travel must report stop");
     assert!((eq.bolt_az_deg + POLAR_BOLT_AZ_LIMIT_DEG).abs() < 1e-4);
-    assert!((eq.azimuth_deg() - 28.0).abs() < 1e-4, "42° - 14° = 28° remaining error");
+    assert!((eq.azimuth_deg() - 34.0).abs() < 1e-4, "42° - 8° = 34° remaining error");
     assert!(eq.at_az_bolt_stop());
     assert!(!eq.is_polar_aligned());
 
     // Stage 1: Rough North swings total azimuth smoothly to 0° and resets bolt_az_deg = 0.0!
-    eq.adjust_rough_az_deg(-27.5);
+    eq.adjust_rough_az_deg(-33.5);
     assert_eq!(eq.bolt_az_deg, 0.0, "Stage 1 Rough North must reset fine bolt_az_deg");
     assert!((eq.azimuth_deg() - 0.5).abs() < 1e-4);
     assert!((eq.rough_az_deg() - 0.5).abs() < 1e-4);

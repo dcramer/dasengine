@@ -456,8 +456,8 @@ mod tests {
     #[test]
     fn modular_bays_support_the_kit_and_leave_room_to_lift_it() {
         use telescope_shared::items::{
-            PART_BAHTINOV, PART_BARLOW_2X, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9,
-            PART_LARKSPUR_80, PART_TRIPOD, spec,
+            PART_BAHTINOV, PART_BARLOW_2X, PART_CW5, PART_CW5_2, PART_DOB_BASE, PART_EQ_HEAD,
+            PART_EYEPIECE_9, PART_LARKSPUR_80, PART_TRIPOD, spec,
         };
 
         let mut world = new_world::<Telescope>();
@@ -471,6 +471,7 @@ mod tests {
             (PART_TRIPOD, 0.),
             (PART_EQ_HEAD, 0.0997139),
             (PART_CW5, 0.024),
+            (PART_CW5_2, 0.024),
             (PART_LARKSPUR_80, 0.083),
             (PART_BAHTINOV, 0.013),
             (PART_BARLOW_2X, 0.026),

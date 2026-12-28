@@ -117,6 +117,7 @@ pub const NOTICE_ALIGN_CLEARED: u8 = 11;
 pub const NOTICE_MERIDIAN_LIMIT: u8 = 12;
 pub const NOTICE_MOUNT_OBSTRUCTED: u8 = 13;
 pub const NOTICE_STAR_BLOCKED: u8 = 14;
+pub const NOTICE_UNBALANCED: u8 = 15;
 
 /// Number of curated bright alignment stars in `ALIGN_STARS`.
 pub const ALIGN_STAR_COUNT: usize = 12;
@@ -446,6 +447,7 @@ pub enum PadNotice {
     MeridianLimitHit,
     MountObstructed,
     StarBlocked,
+    Unbalanced,
 }
 
 impl PadNotice {
@@ -466,6 +468,7 @@ impl PadNotice {
             Self::MeridianLimitHit => NOTICE_MERIDIAN_LIMIT,
             Self::MountObstructed => NOTICE_MOUNT_OBSTRUCTED,
             Self::StarBlocked => NOTICE_STAR_BLOCKED,
+            Self::Unbalanced => NOTICE_UNBALANCED,
         }
     }
 
@@ -485,6 +488,7 @@ impl PadNotice {
             NOTICE_MERIDIAN_LIMIT => Self::MeridianLimitHit,
             NOTICE_MOUNT_OBSTRUCTED => Self::MountObstructed,
             NOTICE_STAR_BLOCKED => Self::StarBlocked,
+            NOTICE_UNBALANCED => Self::Unbalanced,
             _ => Self::None,
         }
     }
@@ -507,6 +511,7 @@ impl PadNotice {
             Self::MeridianLimitHit => "Meridian limit reached — flip required",
             Self::MountObstructed => "Mount obstructed — pick a clear star or flip pier",
             Self::StarBlocked => "Star blocked by tripod — pick another",
+            Self::Unbalanced => "UNBALANCED: Add/slide counterweight!",
         }
     }
 
@@ -528,6 +533,7 @@ impl PadNotice {
             Self::MeridianLimitHit => "MERIDIAN LIMIT HIT!",
             Self::MountObstructed => "MOUNT OBSTRUCTED!",
             Self::StarBlocked => "STAR BLOCKED TRIPOD!",
+            Self::Unbalanced => "UNBALANCED: ADD CW!",
         }
     }
 }
@@ -1301,6 +1307,30 @@ impl GotoPad {
     pub fn mark_obstructed(&mut self) {
         self.slewing = false;
         self.notice = NOTICE_MOUNT_OBSTRUCTED;
+    }
+
+    /// Records that the equatorial mount is severely unbalanced and rejected a GoTo slew.
+    pub fn mark_unbalanced(&mut self) {
+        self.slewing = false;
+        if self.screen == SCREEN_SLEWING {
+            self.screen = SCREEN_HOME;
+        }
+        self.notice = NOTICE_UNBALANCED;
+    }
+
+    /// Completes a continuous joint-space meridian flip slew, updating LCD screen and notice
+    /// identically to `tick_slew` arrival.
+    pub fn finish_meridian_flip_slew(&mut self) {
+        self.slewing = false;
+        self.slew_remaining_deg = 0.0;
+        if self.screen == SCREEN_SLEWING {
+            self.screen = if self.target_kind == TARGET_ALIGN_STAR && self.align_step == ALIGN_STEP_CENTER {
+                SCREEN_ALIGN_SELECT
+            } else {
+                SCREEN_HOME
+            };
+        }
+        self.notice = if self.target_kind == TARGET_PARK { NOTICE_PARKED } else { NOTICE_SLEW_ARRIVED };
     }
 
     /// Confirms a pending meridian flip, swaps pier side, and begins slewing to the target.

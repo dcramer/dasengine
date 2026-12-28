@@ -61,7 +61,9 @@ pub const PART_EQ_HEAD: u32 = 8;
 pub const PART_CW5: u32 = 9;
 pub const PART_LARKSPUR_80: u32 = 10;
 pub const PART_BURROW_127: u32 = 15;
+pub const PART_MERIDIAN_8: u32 = 16;
 pub const PART_ALTAZ_HEAD: u32 = 17;
+pub const PART_CW5_2: u32 = 24;
 
 /// Quarter-turn progress crossings that emit a rhythmic ratchet/thread tick sound.
 const TICK_MARKS: [f32; 3] = [0.25, 0.50, 0.75];
@@ -592,10 +594,10 @@ impl RigFasteners {
                     self.set_immediate(id, false);
                 }
             }
-            PART_CW5 => {
+            PART_CW5 | PART_CW5_2 => {
                 self.set_immediate(FastenerId::CwLock, false);
             }
-            PART_LARKSPUR_80 => {
+            PART_LARKSPUR_80 | PART_MERIDIAN_8 => {
                 for id in FastenerId::SADDLE_KNOBS {
                     self.set_immediate(id, false);
                 }
