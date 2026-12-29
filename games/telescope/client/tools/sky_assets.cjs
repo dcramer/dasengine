@@ -198,158 +198,195 @@ const wrap = lon => lon-360*Math.floor((lon+180)/360);
 const byte = x => Math.round(255*clamp(x/255));
 const redSpot = (0.3643-0.5)*360; // longitude in the source mosaic
 
-// Keep the survey geography and fine structure. Apply the larger-scale
-// corrections in east longitude and latitude (degrees), before mipmapping.
+// Smooth value noise on a cylinder. Integer cells per revolution keep
+// the sheared cloud decks continuous through the map meridian.
+function noise(lon, lat, cells, height) {
+    const x = lon*cells/360, y = lat/height;
+    const i = Math.floor(x), j = Math.floor(y);
+    function knot(a,b) {
+        let n = Math.imul((a%cells+cells)%cells,374761393)+Math.imul(b,668265263);
+        n = Math.imul(n^(n>>>13),1274126177);
+        return (n^(n>>>16))/2147483648;
+    }
+    const u = smooth(0,1,x-i), v = smooth(0,1,y-j);
+    const row = b => (1-u)*knot(i,b)+u*knot(i+1,b);
+    return (1-v)*row(j)+v*row(j+1);
+}
+
+// Preserve the survey's crater detail but separate dark sand from
+// sunlit dust on the scale of features visible through the eyepiece.
 function mars([r,g,b], lon, lat) {
-    // The red channel best separates basalt from dust. Keep the ochre
-    // highlands distinct even when most craters have filtered away.
     const region = (x,y,w,h) => bell(wrap(lon-x)/w)*bell((lat-y)/h);
-    // Hellas, Tharsis, Arabia. Below, Acidalia and Mare Erythraeum,
-    // then Sinus Sabaeus and Solis Lacus.
-    const dust = region(68,-42,21,13) + region(-110,8,36,26) + region(24,19,32,24);
-    const lava = region(-34,46,28,22) + region(-25,-24,33,14)
-        + region(20,-8,25,6) + region(-87,-26,13,8);
-    // Syrtis Major narrows northwards, then bends west at Nili Fossae.
-    const syrtis = smooth(-20,-6,lat)*smooth(23,14,lat)
-        * bell(wrap(lon-68+0.22*lat)/Math.max(4,14-0.45*lat));
-    const basalt = smooth(194,65,r+g*0.24-48*lava-88*syrtis);
-    const canyon = region(-66,-9,25,3)*smooth(184,105,r);
-    const shade = 0.52*(r-170)+0.28*(g-77)+22*dust-31*canyon;
-    const rock = mix([211,112,66],[106,86,76],basalt);
+    const dust = region(68,-42,21,13)+region(-110,8,36,26)+region(24,19,32,24);
+    // Syrtis tapers towards Nili Fossae. Sinus Sabaeus leads west
+    // to the fork at Meridiani. Follow the survey through the fork.
+    const tip = wrap(lon-68+0.24*lat);
+    const syrtis = smooth(-22,-9,lat)*smooth(25,18,lat)
+        * bell(tip/Math.max(2.5,13-0.57*lat));
+    const sinus = region(20,-8,22,4)+region(2,-3,7,5)+region(-5,-6,6,3);
+    const lava = region(-34,46,25,24)+region(-25,-24,33,14)+region(-87,-26,13,8);
+    const sand = region(64,20,20,8)*(1-syrtis);
+    const basalt = smooth(192,57,r+g*0.24+51*sand-46*lava-75*syrtis-61*sinus);
+    const canyon = region(-66,-9,27,3)*smooth(183,95,r);
+    const shade = 0.49*(r-170)+0.25*(g-77)+24*dust-44*canyon;
+    const rock = mix([208,121,79],[95,81,75],basalt);
     const soil = rock.map((v,i)=>v+shade*(1-0.49*basalt)*[0.72,0.88,0.64][i]);
-    // Let the residual ice follow the image. Add scalloped seasonal frost
-    // to keep a bright cap when viewed almost edge on.
-    const edge = 1.7*Math.sin(5*lon*rad)+0.9*Math.cos(13*lon*rad+lat*0.1)
-        +0.7*Math.sin(27*lon*rad)+1.5*clamp((r-140)/75);
+    // At the October sub-Earth latitude the northern horizon is at
+    // 68° N. Only bake the minimum slant haze at each parallel, so
+    // the bright limb doesn't rotate across the face of the planet.
+    const slant = smooth(48,91,Math.abs(lat+21.55));
+    const edge = 1.6*noise(lon,lat,8,9)+0.6*noise(lon,lat,26,4);
     const polar = Math.abs(lat)+edge;
-    const ice = Math.max(smooth(128,210,b),smooth(74,76,polar));
-    return mix(soil,[250,247,244],ice);
+    const hood = 0.29*smooth(58,76,polar)+0.31*slant;
+    const mist = mix(soil,[226,211,193],hood);
+    const ice = Math.max(smooth(128,210,b),smooth(76,77.2,polar));
+    const frost = 1-0.04*bell((polar-78)/3)*(1+noise(lon,lat,14,3));
+    return mix(mist,scale([246,244,239],frost),ice);
 }
 
-// Bend the survey and the colour masks together. The jets shear in
-// opposite directions and lose coherence towards the temperate zones.
-function jetLatitude(lon, lat) {
-    const x = wrap(lon-redSpot)*rad;
-    const north = 1.48*Math.sin(5*x+0.6*Math.sin(9*x))+0.76*Math.cos(12*x+0.16*lat)
-        +0.38*Math.sin(31*x+0.35*lat);
-    const south = 1.27*Math.sin(7*x-0.21*lat)+0.84*Math.cos(17*x+0.5*Math.sin(4*x))
-        +0.42*Math.cos(28*x-0.3*lat);
-    return lat+north*bell((lat-12)/11)+south*bell((lat+14)/10)
-        *(1-bell(x/0.22)*bell((lat+21)/9));
+// Backtrace the survey and the pigment masks through the same flow.
+// Keep the storm centred at its measured longitude. Vortices shear the
+// smaller filaments much more strongly than the broad belt boundaries.
+const vortices = [
+    [-15,-16,5,3,-2.1], [-24,-18,4,3,2.4], [-31,-14,6,3,-1.7],
+    [-42,-18,7,3,1.6], [-58,-16,5,4,-1.9], [61,13,5,3,1.7],
+    [123,9,6,3,-2.1], [-156,14,8,4,1.8], [15,4,6,2,2.5], [-39,4,5,2,-2.1],
+    [-11,5,4,2,-1.5], [40,6,4,2,1.75], [-96,3,5,3,2.35],
+];
+function flow(lon, lat) {
+    const x = wrap(lon-redSpot);
+    const jet = bell((Math.abs(lat)-12)/14)*(1-bell(x/13)*bell((lat+21)/9));
+    let a = x+jet*(2.6*noise(x,lat,19,5)+0.82*noise(x,lat,57,2.1));
+    let b = lat+jet*(2.1*noise(x,lat,24,8)+0.84*noise(x,lat,64,3.8)
+        +0.29*noise(x,lat,148,1.8));
+    for (const [cx,cy,w,h,spin] of vortices) {
+        const u = wrap(a-cx)/w, v = (b-cy)/h, d = u*u+v*v;
+        if (d>8) continue;
+        const turn = spin*Math.exp(-d);
+        a += w*(u*(Math.cos(turn)-1)-v*Math.sin(turn));
+        b += h*(v*(Math.cos(turn)-1)+u*Math.sin(turn));
+    }
+    return [a,b];
 }
 
-function jupiter(rgb, lon, lat) {
-    // Longitude relative to the storm in the Solar System Scope mosaic.
-    const x = wrap(lon-redSpot), a = x*rad;
+// NEB hot spot longitude, tail length and southward reach in degrees.
+const festoons = [
+    [-171,23,5],[-139,18,6],[-114,29,7],[-78,20,4],[-54,25,7],[-25,17,4],
+    [-6,27,6.7],[27,19,5],[51,28,7],[88,20,4],[115,24,5],[149,26,6],
+];
+const barges = [
+    [-153,15,5,1.7,0.2],[-89,16,7,1.3,-0.37],[-52,10,4,1.5,0.3],
+    [-14,15,5.4,1.6,0.26],[38,16,6.8,1.9,-0.34],[106,11,4.8,1.3,0.36],
+    [62,-17,6,1.4,0.4],[-121,-12,8,1.2,-0.24],[158,-18,5,1.6,-0.2],
+];
+const ovals = [
+    [-19,-32,4.8,2.9],[-76,-40,3,2],[-42,-40,2.4,1.6],[-5,-39,2.8,1.9],
+    [13,-40,2.3,1.6],[24,-39,3.2,2],[43,-40,2.6,1.9],[132,-40,3.3,2.2],[-146,35,3,2],
+];
+
+function jupiter([r,g,b], x, lat) {
     const dx = x/9.7, dy = (lat+21)/6.1+0.07*dx;
     const radius = Math.hypot(dx,dy);
     const wake = bell((x+28)/22)*bell((lat+16)/6);
-    const [r,g,b] = rgb;
-    // Red/brown cloud opacity varies much more than belt latitude.
+    const fibres = noise(x,lat,48,1.7)+0.52*noise(x,lat,97,0.76);
     const opacity = smooth(-2,62,r-b);
-    const neb = bell((lat-12)/6.8)*(1+0.14*Math.sin(6*a+1)),
-          seb = bell((lat+14)/7.2)*(1-0.16*Math.cos(9*a));
-    const split = bell((lat+14+0.9*Math.sin(8*a))/1.65);
-    const rust = opacity*(0.77*neb+0.62*seb*(1-0.65*split));
-    const cream = bell(lat/7);
-    const value = (g-172)*(0.37+0.55*wake)+11*split;
-    let cloud = [r+value+13+18*cream-32*rust,
-                 g+value+4+6*cream-67*rust,
-                 b+value-7-16*cream-54*rust];
-    // Blue-grey plumes curl south from irregularly spaced NEB hot spots.
-    const phase = 14*a+1.4*Math.sin(3*a)+0.55*Math.sin(8*a);
-    const plume = bell((lat-7+4*Math.cos(phase+0.26*lat))/1.8);
-    const blue = smooth(0,30,b-r+6)*smooth(0,7,lat)*smooth(12,6,lat);
-    cloud = mix(cloud,[78,100,124],0.66*blue+0.47*plume*bell((lat-6)/4));
-    const wisp = lat-6.3+3.8*Math.cos(phase+0.26*lat+0.38);
-    const ice = bell(wisp/0.77)+0.43*bell((wisp+1.52)/0.47);
-    cloud = mix(cloud,[205,227,236],0.73*ice*bell((lat-5)/3.5)*(0.68+0.32*Math.cos(5*a)));
-    // Elongated cyclonic barges riding the edges of the belts.
-    for (const [cx,cy,w,h,shear] of [[-153,15,5,1.7,0.2],[-89,16,7,1.3,-0.37],[-52,10,4,1.5,0.3],
-            [-14,15,5.4,1.6,0.26],[38,16,6.8,1.9,-0.34],[106,11,4.8,1.3,0.36],
-            [62,-17,6,1.4,0.4],[-121,-12,8,1.2,-0.24],[158,-18,5,1.6,-0.2]]) {
+    const neb = bell((lat-12)/6.8), seb = bell((lat+14)/7.2);
+    const split = bell((lat+14+noise(x,lat,19,8))/1.65);
+    const rust = opacity*(0.73*neb+0.72*seb*(1-0.64*split));
+    const cream = bell(lat/6.8);
+    const value = (g-172)*(0.41+0.38*wake)+10*split+fibres*(15*neb+16*seb+13*cream);
+    let cloud = [r+value+10+10*cream-33*rust,
+                 g+value+2+4*cream-60*rust,
+                 b+value-5-12*cream-52*rust];
+    // A broad slate head feathers into a split streamer. The bright
+    // rising ammonia cloud follows the equatorward edge of the plume.
+    if (lat>-5 && lat<14) {
+        const blue = smooth(0,30,b-r+6)*smooth(0,7,lat)*smooth(12,6,lat);
+        cloud = mix(cloud,[77,98,122],0.72*blue);
+        for (const [cx,length,depth] of festoons) {
+            const t = wrap(x-cx)/length;
+            if (t < -0.4 || t > 1.2) continue;
+            const y = lat-7.8+depth*smooth(0,0.9,t)+0.52*fibres;
+            const fade = smooth(-0.25,0,t)*smooth(1.18,0.12,t);
+            const tail = bell(y/(1.72-1.1*t))+0.44*bell((y+1.3+1.6*t)/0.53);
+            cloud = mix(cloud,[69,91,113],(0.27+depth*0.07)*tail*fade);
+            cloud = mix(cloud,[242,244,232],0.79*bell((y+2.1-0.65*t)/0.75)*fade);
+        }
+    }
+    for (const [cx,cy,w,h,shear] of barges) {
         const u = wrap(x-cx)/w, v = (lat-cy)/h+shear*u;
-        cloud = mix(cloud,[84,48,36],0.81*bell(u)*bell(v*(1+0.3*Math.sin(3*u))));
+        cloud = mix(cloud,[72,40,31],0.9*bell(u)*bell(v+0.15*fibres));
     }
-    // The broad collar and offset eye survive filtering. Wind narrower
-    // ochre and salmon streamers into the survey texture between them.
-    const theta = Math.atan2(dy,dx);
-    const edge = radius+0.032*Math.sin(3*theta+5*radius)+0.018*Math.sin(7*theta+0.04*g);
-    const spiral = 2*theta+18*edge+0.017*g;
-    const streak = 22*Math.sin(spiral)+12*Math.sin(2*spiral+theta+edge*5);
-    const core = 0.45*(r-195)+streak*smooth(0.12,0.46,radius);
-    let storm = [215+core,101+1.18*core,57+0.89*core];
-    storm = mix(storm,[139,46,31],0.88*bell((edge-0.82)/0.16));
-    storm = mix(storm,[251,186,121],0.9*bell(Math.hypot(dx+0.1,dy-0.06)/0.31));
-    cloud = mix(cloud,[251,232,203],0.88*bell((edge-1.13)/0.26));
-    cloud = mix(cloud,storm,smooth(1.04,0.87,edge));
-    // Temperate anticyclones, including Oval BA south of the wake.
-    for (const [cx,cy,w,h] of [[-19,-32,4.7,3], [24,-39,3.2,2], [43,-40,2.6,1.9],
-                                [-76,-40,3,2], [132,-40,3.3,2.2], [-146,35,3,2]]) {
-        const d = Math.hypot(wrap(x-cx)/w,(lat-cy)/h);
-        cloud = mix(cloud,[104,81,67],0.36*bell((d-1.1)/0.23));
-        cloud = mix(cloud,[252,240,217],0.85*smooth(1.1,0.55,d));
+    // Wind unequal ribbons of colour around an offset salmon core.
+    // The hollow cuts into the south edge of the SEB. Broken streamers
+    // on its outer wall merge into the disturbed belt behind the spot.
+    if (radius<2) {
+        const theta = Math.atan2(dy,dx);
+        const edge = radius+0.021*fibres+0.026*Math.sin(3*theta+4*radius);
+        const angle = theta/rad+305*edge;
+        const curl = noise(angle,edge,5,0.25)+0.55*noise(angle,edge,10,0.12);
+        const core = bell(Math.hypot(dx+0.14,dy-0.07)/0.41);
+        const streak = (51*curl+0.46*(g-158)) * smooth(0.06,0.42,radius);
+        let storm = [212+streak,108+1.2*streak,73+streak];
+        storm = mix(storm,[150,59,41],0.73*bell((edge-0.81)/0.115));
+        storm = mix(storm,[254,175,125],0.77*core);
+        cloud = mix(cloud,[123,71,48],0.55*bell((edge-1.37)/0.1)*smooth(-26,-17,lat));
+        cloud = mix(cloud,[253,235,206],(0.75+0.18*curl)*bell((edge-1.12)/0.21));
+        cloud = mix(cloud,storm,smooth(1.03,0.91,edge));
     }
-    return mix(cloud,[91,107,125],0.85*smooth(47,88,Math.abs(lat)));
+    for (const [cx,cy,w,h] of ovals) {
+        const u = wrap(x-cx)/w, v = (lat-cy)/h;
+        const d = Math.hypot(u,v+0.14*u)+0.06*fibres;
+        cloud = mix(cloud,[107,80,63],0.45*bell((d-1.12)/0.24));
+        cloud = mix(cloud,[255,246,222],0.94*smooth(1.07,0.54,d));
+    }
+    return mix(cloud,[74,87,100],smooth(46,75,Math.abs(lat)));
 }
 
 function saturn([r,g,b], lon, lat) {
     const y = Math.abs(lat);
-    const band = 7*bell(lat/9)-14*bell((lat-16)/5)-11*bell((lat+21)/4)
-        +3*Math.cos(lat*0.72)+1.8*Math.sin(1.55*lat);
-    // Amber limb of the equatorial zone against the cooler ice rings.
-    const haze = 0.95-0.11*smooth(25,72,y);
-    const gold = scale([r+band+7,g+band-5,b+band-22],haze);
-    // Radius of the polar jet measured perpendicular to each of six sides.
+    const band = 8*bell(lat/9)-17*bell((lat-16)/5)-12*bell((lat+21)/4)
+        +6*bell((lat-23)/2)-11*bell((lat-34)/4)+5*bell((lat-39)/2.5)
+        -7*bell((lat-47)/3);
+    const gold = scale([r+band+6,g+band-3,b+band-19],0.94-0.12*smooth(25,72,y));
+    // Approximate the October ring shadow at the central meridian.
+    // Project along the 20.88° solar elevation onto the equatorial plane.
+    const radius = Math.cos(lat*rad)-0.902*Math.sin(lat*rad)/Math.tan(20.88*rad);
+    const shadow = 0.12*smooth(1.24,1.49,radius)+0.42*smooth(1.5,1.55,radius)
+        -0.29*smooth(1.92,1.98,radius)+0.13*smooth(2,2.05,radius);
+    const shaded = scale(gold,1-shadow*smooth(2.36,2.27,radius));
     const side = (90-lat)*Math.cos(wrap(lon*6)*rad/6);
-    const hood = mix(gold,[106,113,115],0.54*smooth(49,84,y));
-    return mix(hood,[58,77,81],0.52*smooth(14,11,side));
+    const hood = mix(shaded,[101,112,113],0.59*smooth(48,82,y));
+    const hexagon = mix(hood,[57,78,83],0.48*smooth(14,11,side));
+    const cap = mix(hexagon,[52,67,74],0.65*bell((90-lat)/3.5));
+    return mix(cap,lat>0 ? [68,82,86] : [122,123,116],smooth(86,89,y));
 }
 
 function surfaceMap(key) {
-    const w=1024, h=512;
+    // Extra latitude samples for thin sheared wisps before BC7 filtering.
+    const w=1024, h=key==='jupiter' ? 768 : 512;
     const pixels = Buffer.alloc(w*h*3);
     const source = convert([webp(key),'-resize',w+'x'+h+'!','-virtual-pixel','tile',
         '-unsharp','0x1.6+0.65+0.015','-depth','8','rgb:-']);
-    const paint = {mars,jupiter,saturn}[key];
+    const paint = {mars,saturn}[key];
     const sample = (i,j) => {
         const from = (Math.max(0,Math.min(h-1,j))*w+(i+w)%w)*3;
         return Array.from(source.subarray(from,from+3));
     };
     for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
         const lon = 360*i/(w-1)-180, row = 90-180*j/(h-1);
-        const lat = key==='jupiter' ? jetLatitude(lon,row) : row;
-        let x = i, y = j;
+        let rgb;
         if (key==='jupiter') {
-            y += (row-lat)*(h-1)/180;
-            // Advect the survey filaments through a row of counter-rotating
-            // eddies. A rapidly falling angular velocity stretches their edges.
-            for (const [cx,cy,width,height,spin] of [
-                [redSpot,-21,10,6,1.9], [-65,-16,5,3,-3.3], [-73,-18,4,3,3.8],
-                [-80,-14,5,3,-3.1], [-91,-18,7,3,2.6], [-107,-16,5,4,-2.9],
-                [12,13,5,3,2.3], [74,9,6,3,-2.7], [155,14,8,4,2.2]]) {
-                const dx = wrap(lon-cx)/width, dy = (lat-cy)/height;
-                const turn = spin*Math.exp(-dx*dx-dy*dy);
-                x += width*(dx*(Math.cos(turn)-1)-dy*Math.sin(turn))*w/360;
-                y -= height*(dy*(Math.cos(turn)-1)+dx*Math.sin(turn))*h/180;
-            }
+            const [a,b] = flow(lon,row);
+            const x = (wrap(a+redSpot)+180)*(w-1)/360, y = (90-b)*(h-1)/180;
+            // Subpixel advection keeps the narrow curls continuous.
+            const col = Math.floor(x), line = Math.floor(y);
+            const scan = j => mix(sample(col,j),sample(col+1,j),x-col);
+            rgb = jupiter(mix(scan(line),scan(line+1),y-line),a,b);
+        } else {
+            rgb = paint(sample(i,j),lon,row);
         }
-        // Subpixel advection keeps the narrow curls continuous.
-        const col = Math.floor(x), line = Math.floor(y);
-        const scan = j => mix(sample(col,j),sample(col+1,j),x-col);
-        const rgb = paint(key==='jupiter' ? mix(scan(line),scan(line+1),y-line) : sample(i,j),lon,lat);
         pixels.set(rgb.map(byte),3*(j*w+i));
-    }
-    // The two ends are encoded in independent BC7 blocks. Feather toward
-    // their common meridian and give both encoders identical edge blocks.
-    for (let j=0;j<h;j++) for (let i=0;i<9;i++) {
-        const left=3*(j*w+i), right=3*((j+1)*w-1-i);
-        for (let k=0;k<3;k++) {
-            const centre=pixels[3*j*w+k];
-            for (const edge of [left+k,right+k]) {
-                pixels[edge]=byte(centre+(pixels[edge]-centre)*smooth(3,9,i));
-            }
-        }
     }
     convert(['-size',w+'x'+h,'-depth','8','rgb:-',file(key+'.png')],pixels);
 }
@@ -399,17 +436,22 @@ function rings(pole) {
         // Twice the globe's exposure in catalogue.rs. Premultiply the
         // crepe ring over black and leave a hairline at the Encke gap.
         let rgb;
-        if (r<1.525) rgb = scale([84,77,80],opacity*smooth(1.238,1.46,r));
+        if (r<1.525) {
+            const veil = (0.27+0.62*opacity)*smooth(1.22,1.45,r);
+            rgb = scale([96,91,91],veil);
+        }
         // The mesh already opens Cassini. Extend the icy shoulders into
         // the unused UVs so a coarse mip never mixes them with black.
         else if (r<1.9875) {
-            const edge = smooth(1.86,1.935,r);
-            const ice = 0.81+0.17*opacity+0.0025*grain;
-            rgb = scale([175,164,144],ice+(1.12-ice)*edge);
+            const shoulder = smooth(1.53,1.84,r);
+            const ice = 0.75+0.19*shoulder+0.07*opacity+0.0015*grain;
+            const rim = smooth(1.89,1.937,r);
+            rgb = scale([178,169,151],ice+(1.08-ice)*rim);
         } else {
-            const edge = smooth(2.12,2.04,r);
-            const ice = 0.94+0.002*grain;
-            rgb = scale([132,128,121],(ice+(1.16-ice)*edge)*(1-0.76*bell((r-2.216)/0.005)));
+            const shoulder = smooth(2.19,2.04,r);
+            const ice = 0.94+0.19*shoulder+0.0013*grain;
+            const encke = 0.09*bell((r-2.19)/0.035)+0.34*bell((r-2.216)/0.004);
+            rgb = scale([136,132,125],ice*(1-encke)*smooth(2.34,2.319,r));
         }
         pixels.set(rgb.map(byte),3*i);
     }
@@ -436,28 +478,60 @@ function rings(pole) {
 planet(3,0);
 planet(4,0.0649);
 planet(5,0.098);
-execFileSync('cargo',['das','import',path.join(client,'assets/sky.pack'),'pixels=235','pixels.milkyway=1024',...models],{stdio:'inherit'});
-// BC7 rate-distortion optimisation can reuse different neighbouring
-// blocks at the two ends of the same scanline. Share the western block
-// across the seam, matching its outer column even at the smallest mip.
-require('./moon.cjs').finishSkins(path.join(client,'assets/sky.pack'),['jupiter','saturn'],(bytes,w) => {
-    for (let at=0;at<bytes.length;at+=4*w) {
-        const last = at+4*w-16;
-        bytes.copy(bytes,last,at,at+16);
-        // The first BC7 index is one bit shorter. Mode 5 has a separate
-        // alpha stream, mode 6 has four-bit indices for all channels.
-        const mode5 = bytes[at]&32;
-        const bits = mode5 ? 2 : 4;
-        let selectors = bytes.readBigUInt64LE(last+8);
-        for (let row=0;row<4;row++) {
-            const start = (mode5 ? 2 : 1)+4*bits*row;
-            const from = BigInt(start-(row ? 1 : 0));
-            const to = BigInt(start+3*bits-1);
-            const first = (selectors>>from)&BigInt((1<<(row ? bits : bits-1))-1);
-            selectors = (selectors&~(BigInt((1<<bits)-1)<<to))|(first<<to);
+const pack = path.join(client,'assets/sky.pack');
+const panorama = packOnly && fs.existsSync(pack) ? {name:'milkyway',pack:fs.readFileSync(pack)} : null;
+execFileSync('cargo',['das','import',pack,'pixels=235','pixels.milkyway=1024',...models],{stdio:'inherit'});
+// Fit the two meridian blocks to one BC7 mode 6 palette. Only their
+// meeting columns share samples. Copying the entire western block or
+// flattening the gutter would interrupt the jets and the Martian terrain.
+function meridian(bytes,w,key) {
+    const image = convert([file(key+'.png'),'-resize',w+'x'+w+'!','-depth','8','rgb:-']);
+    const pixel = i => Array.from(image.subarray(3*i,3*i+3));
+    for (let y=0;y<w;y+=4) {
+        const block = x => Array.from({length:16},(_,i)=>pixel((y+(i>>2))*w+x+i%4));
+        // The pole is one point shared by all longitudes. Give its
+        // entire block row a common palette and average the pole alone.
+        const polar = y===0 || y===w-4;
+        const columns = polar ? Array.from({length:w/4},(_,i)=>4*i) : [0,w-4];
+        const blocks = columns.map(block);
+        for (let j=0;j<16;j+=4) {
+            if ((y===0 && j===0) || (y===w-4 && j===12)) {
+                const mean = [0,0,0];
+                for (const b of blocks) for (let x=0;x<4;x++) {
+                    for (let c=0;c<3;c++) mean[c] += b[j+x][c]/w;
+                }
+                for (const b of blocks) b.fill(mean,j,j+4);
+            } else {
+                const west = blocks[0], east = blocks.at(-1);
+                west[j] = east[j+3] = mix(west[j],east[j+3],0.5);
+            }
         }
-        bytes.writeBigUInt64LE(selectors,last+8);
+        // Use actual colours at the light and dark extremes so a warm
+        // belt against a cool zone keeps its hue through the seam.
+        const light = p => p[0]+2*p[1]+p[2];
+        const sorted = blocks.flat().sort((a,b)=>light(a)-light(b));
+        const low = sorted[0], high = sorted.at(-1);
+        const range = Math.max(1,light(high)-light(low));
+        function encode(at, pixels) {
+            // The anchor index has only three bits. Reverse the palette
+            // when necessary so the first sample lies in its lower half.
+            const levels = pixels.map(p=>Math.round(15*(light(p)-light(low))/range));
+            const flip = levels[0]>=8;
+            const ends = flip ? [high,low] : [low,high];
+            let bits = 64n, shift = 7n;
+            function put(v,n) {
+                bits |= BigInt(v)<<shift;
+                shift += BigInt(n);
+            }
+            for (let c=0;c<3;c++) for (const p of ends) put(p[c]>>1,7);
+            put(65535,16); // opaque alpha endpoints and both shared low bits
+            levels.forEach((v,i)=>put(flip ? 15-v : v,i ? 4 : 3));
+            bytes.writeBigUInt64LE(BigInt.asUintN(64,bits),at);
+            bytes.writeBigUInt64LE(bits>>64n,at+8);
+        }
+        blocks.forEach((b,i)=>encode(y*w+4*columns[i],b));
     }
-});
+}
+require('./moon.cjs').finishSkins(pack,['mars','jupiter','saturn'],meridian,panorama);
 fs.rmSync(dir,{recursive:true});
 if (!packOnly) execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);

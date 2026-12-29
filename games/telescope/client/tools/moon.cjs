@@ -2,7 +2,8 @@
 // observer. A unit disc lets the game set the angular size independently.
 // After night.cjs, import moon, moon_crescent, moon_gibbous, moon_full
 // and moon_half together with cargo das import, each as name=path/to/name.gltf.
-// Finish with node moon.cjs path/to/moon.pack to bound BC7 overshoot.
+// Import into a staging file, then run node moon.cjs STAGED.pack CERTIFIED.pack
+// to bound BC7 overshoot and keep the certified first-quarter texture intact.
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 
@@ -48,8 +49,9 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         // Moon. A small opposition boost brings out the bright rays.
         const f = Math.max(0,(sun[2]-0.75)/0.25);
         const full = f*f*(3-2*f);
-        const detail = {moon_full:1, moon_gibbous:0.28, moon_half:0.16}[name] || 0;
-        return {name, sun, detail, full, ls:0.45+0.4*full, gain:1.3*(1+0.04*full), pixels:Buffer.alloc(n*n*3)};
+        const detail = {moon_full:1, moon_crescent:0.42, moon_gibbous:0.48, moon_half:0.16}[name] || 0;
+        const grazing = name==='moon_crescent' || name==='moon_gibbous';
+        return {name, sun, detail, full, grazing, ls:0.45+0.4*full, gain:1.3*(1+0.04*full), pixels:Buffer.alloc(n*n*3)};
     }
     // October's libration tips east towards the observer. For first quarter
     // use east at disc centre, keeping the pole fixed. The Sun then lies
@@ -75,15 +77,26 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     function filaments(u,v) {
         const c = Math.cos((v-0.5)*Math.PI);
         let light = 0;
-        for (const [lon,lat,width] of [[-11,-43,32],[-20,10,19],[-38,8,13]]) {
+        for (const [lon,lat,width] of [[-11.36,-43.31,36],[-20.08,9.62,21],[-38.01,8.12,14]]) {
             const x = (200*(u-0.5)-lon)*c, y = 180*(v-0.5)-lat;
             const d = Math.hypot(x,y);
             if (d < 1 || d > 2*width) continue;
             const sample = (along,across) => color(u+(along*x-across*y)/(d*c*200),
                                                    v+(along*y+across*x)/(d*180));
-            const ridge = a => sample(a,0)-0.5*(sample(a,0.24)+sample(a,-0.24));
-            const line = Math.min(ridge(0),ridge(-0.14),ridge(0.14));
-            light += Math.exp(-(d*d)/(width*width))*Math.max(0,line);
+            // Narrow strands near the rim spread into broad fans. Take
+            // the weaker flank to reject the edge of a dark mare.
+            function ridge(span) {
+                const crest = a => sample(a,0)-Math.max(sample(a,span),sample(a,-span));
+                return Math.min(crest(0),crest(-0.5*span),crest(0.5*span));
+            }
+            const line = Math.max(0,ridge(0.26),0.8*ridge(0.58+0.018*d));
+            // Longer runs of bright ejecta persist where individual
+            // strands disappear under filtering. Average along the ray
+            // before comparing the two banks, especially around Tycho.
+            const run = b => (sample(-0.42,b)+2*sample(0,b)+sample(0.42,b))/4;
+            const span = 0.9+0.025*d;
+            const fan = Math.max(0,run(0)-Math.max(run(-span),run(span)));
+            light += Math.exp(-(d*d)/(width*width))*(1.7*line+1.3*fan);
         }
         return light;
     }
@@ -111,10 +124,17 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
             const rayField = (lon, lat, width) => Math.exp(-(
                 ((200*(u-0.5)-lon)/width)**2 + ((180*(v-0.5)-lat)/width)**2));
             const rays = rayField(-11,-43,28)+rayField(-20,10,17)+rayField(-38,8,12);
-            for (const {name,sun,ls,gain,pixels,detail,full} of phases) {
-                const mu = Math.max(dot(normal,sun),0);
+            for (const {name,sun,ls,gain,pixels,detail,full,grazing} of phases) {
+                const incidence = dot(p,sun);
+                // Low Sun exaggerates the slope across each crater. Restore
+                // relief lost to sampling only near the terminator, before
+                // shadowing, so a ridge cannot light the floor behind it.
+                const low = grazing ? Math.max(0,1-Math.max(0,incidence)/0.56) : 0;
+                const facing = dot(normal,sun);
+                const mu = Math.max(0,facing+0.52*low*(facing-incidence));
                 const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
-                const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
+                const penumbra = grazing ? 0.0088 : 0.0104;
+                const t = Math.max(0,Math.min(1,0.5+(Math.asin(incidence)-horizon)/penumbra));
                 const lit = ((1-ls)*1.15*mu+ls*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
                 // Separate basalt and highlands at opposition. Restore
                 // some slope contrast where the Sun is nearly overhead,
@@ -129,13 +149,16 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
                 if (name === 'moon_full') {
                     const highland = Math.max(0,Math.min(1,(base-0.49)*6));
                     const steep = Math.min(1,Math.hypot(...sub(normal,p))*8);
-                    rims = highland*z*(0.77*Math.min(0,relief)+(0.35+0.68*steep)*fine)
-                        +1.14*filaments(u,v);
+                    rims = highland*z*(0.88*Math.min(0,relief)+(0.42+0.8*steep)*fine)
+                        +filaments(u,v)*(1+0.55*highland);
                 }
-                const sunlight = Math.max(0,albedo+detail*sharp+full*contrast)*lit*gain;
+                const terrain = grazing ? 0.15*(base-0.63) : 0;
+                const sunlight = Math.max(0,albedo+terrain+detail*sharp+full*contrast)*lit*gain;
                 const shadow = 1/(1+sunlight*40);
                 for (let k=0;k<3;k++) {
-                    const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
+                    const fill = grazing
+                        ? 0.009+albedo*0.013+(0.42*scatter[k]+albedo*0.017)/(1+sunlight*16)
+                        : 0.012+albedo*0.0156+shadow*(scatter[k]+albedo*0.032);
                     // Roll off bright ejecta before clipping, preserving the original October exposure.
                     let light = sunlight+fill;
                     if (name === 'moon_full') {
@@ -143,7 +166,10 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
                         // Apply it after compression so bright terrain
                         // retains the contrast of the darker maria.
                         if (light > 0.68) light = 0.91-0.23*Math.exp((0.68-light)/0.23);
-                        light = Math.max(0,Math.min(0.778,0.81*light+rims*lit));
+                        light = Math.max(0,0.77*light+rims*lit);
+                        if (light > 0.68) light = 0.778-0.098*Math.exp((0.68-light)/0.098);
+                    } else if (grazing) {
+                        if (light > 0.65) light = 0.93-0.28*Math.exp((0.65-light)/0.28);
                     } else if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
                     pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(light)));
                 }
@@ -185,7 +211,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
 
 // The DAS encoder can reuse a nearby BC7 block or extrapolate endpoints.
 // Finish only the requested colour planes, leaving all other records intact.
-function finishSkins(file, names, edit) {
+function finishSkins(file, names, edit, frozen) {
     const {gunzipSync,gzipSync} = require('node:zlib');
     const data = gunzipSync(fs.readFileSync(file));
     if (data.toString('ascii',0,4)!=='DAS1') throw Error('Reimport the models with the DAS1 importer');
@@ -196,12 +222,27 @@ function finishSkins(file, names, edit) {
         skins.push(data.toString('utf8',pos+4,pos+4+len).split(' ')[0]);
         pos += 4+len;
     }
-    for (let at=4;at<data.length;at+=5+data.readUInt32LE(at+1)) {
-        if (data[at]!==1 || !names.includes(skins[data.readUInt32LE(at+5)])) continue;
+    // ImageMagick revisions can round a filtered pixel differently and
+    // change many subsequent BC7 choices. Preserve the original records
+    // for locked maps when updating other skins in an existing pack.
+    const original = frozen && gunzipSync(frozen.pack);
+    const directory = 9+data.readUInt32LE(5);
+    if (original && (!skins.includes(frozen.name) || !data.subarray(0,directory).equals(original.subarray(0,directory))))
+        throw Error('Different pack layout. Import the same models in the certified order.');
+    for (let at=directory;at<data.length;at+=5+data.readUInt32LE(at+1)) {
+        if (data[at]!==1) continue;
+        const name = skins[data.readUInt32LE(at+5)];
+        if (name===frozen?.name) {
+            if (!data.subarray(at,at+17).equals(original.subarray(at,at+17)))
+                throw Error('Mismatched skin record. Use a certified pack with the same LODs.');
+            original.copy(data,at,at,at+5+data.readUInt32LE(at+1));
+            continue;
+        }
+        if (!names.includes(name)) continue;
         let p = at+13;
         for (let i=0;i<data.readUInt32LE(at+9);i++) {
             const w = 1024>>data.readUInt32LE(p);
-            edit(data.subarray(p+4,p+4+w*w),w);
+            edit(data.subarray(p+4,p+4+w*w),w,name);
             p += 4+2*w*w; // colour and normal blocks
         }
     }
@@ -210,6 +251,7 @@ function finishSkins(file, names, edit) {
 module.exports.finishSkins = finishSkins;
 
 if (require.main === module) {
+    const quarter = process.argv[3] && {name:'moon_half',pack:fs.readFileSync(process.argv[3])};
     finishSkins(process.argv[2],['moon_full'],bytes => {
         // DAS writes mode 5 or 6. Each has six 7-bit RGB endpoints.
         // With either expansion rule 113 becomes at most 227. Leave
@@ -223,5 +265,5 @@ if (require.main === module) {
                     bytes.writeUInt16LE((word&~(127<<shift))|(113<<shift),at);
             }
         }
-    });
+    },quarter);
 }
