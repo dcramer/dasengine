@@ -515,6 +515,17 @@ pub struct IssuedCommand {
     pub command: GuideCommand,
 }
 
+/// Tick-scoped rising-edge button press emitted by `Telescope::act` for `TelescopeRules::tick`.
+/// Preserves every rising edge even when multiple client inputs are applied inside a single
+/// server tick (catch-up / coalesced frames), and avoids stale double-fires on 0-input ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PressedButtons {
+    pub player: Entity,
+    pub buttons: u32,
+    /// `Aim::view` before this input's view transitions ran.
+    pub view: u32,
+}
+
 /// Tick-scoped setup control input emitted by `Telescope::act` while in an EQ setup mode.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EqSetupInput {
@@ -1281,8 +1292,12 @@ impl Game for Telescope {
             world.tell(IssuedCommand { player, command });
         }
         let mut aim = world.get_or_default::<Aim>(player);
+        let view_before = aim.view;
         aim.pressed = input.buttons & !aim.held;
         aim.held = input.buttons;
+        if aim.pressed != 0 {
+            world.tell(PressedButtons { player, buttons: aim.pressed, view: view_before });
+        }
         if (aim.view == 0 || aim.view == VIEW_GRAB) && aim.pressed & CROUCH != 0 {
             if aim.is_crouched() {
                 if has_head_clearance(world, player) {

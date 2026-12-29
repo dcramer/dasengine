@@ -9439,3 +9439,135 @@ fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
         "WASD electronic slew must move Helios AM5 cleanly"
     );
 }
+
+#[test]
+fn wave21c_zko_zki533_brand_prompt_sync_and_short_tap_pickup_drop_reliability() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Parody Brand Bible sync: PART_CMOS_CAMERA prompts & Guide MUST consistently include `ZKO ZKI533`!
+    assert!(
+        items::spec(PART_CMOS_CAMERA).name.starts_with("ZKO ZKI533"),
+        "shared PartSpec::name must start with ZKO ZKI533, got {:?}",
+        items::spec(PART_CMOS_CAMERA).name
+    );
+
+    let cam_spec = items::spec(PART_CMOS_CAMERA);
+    let cam_center = cam_spec.home_at + cam_spec.home_turn.turn(cam_spec.middle);
+    walk_to(&mut game, Vec3::new(9.50, 0.045, 0.35));
+    face(&mut game, cam_center);
+    let pickup_prompt = game.seats[0].page.value("prompt");
+    let pickup_verb = game.seats[0].page.value("prompt_verb");
+    assert!(
+        pickup_prompt.contains("ZKO ZKI533 Cooled CMOS/IR camera"),
+        "CMOS camera pickup prompt must include ZKO brand prefix, got '{pickup_prompt}'"
+    );
+    assert!(
+        pickup_verb.contains("ZKO ZKI533 Cooled CMOS/IR camera"),
+        "CMOS camera pickup prompt_verb must include ZKO brand prefix, got '{pickup_verb}'"
+    );
+
+    // Pick up camera and verify put-back & drop prompts also carry `ZKO ZKI533`.
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_CMOS_CAMERA).0.state, STATE_CARRIED);
+    face(&mut game, cam_center);
+    let putback_prompt = game.seats[0].page.value("prompt");
+    assert!(
+        putback_prompt.contains("ZKO ZKI533 Cooled CMOS/IR camera"),
+        "CMOS camera put-back prompt must include ZKO brand prefix, got '{putback_prompt}'"
+    );
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_CMOS_CAMERA).0.state, STATE_HOME);
+
+    // Mount camera onto Meridian 8 on harmonic mount and verify Open / Take-Out / Guide / HUD prompts!
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let harmonic = gear_entity(&game, PART_HARMONIC_HEAD);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let cam = gear_entity(&game, PART_CMOS_CAMERA);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, harmonic));
+    assert!(items::fit_item(&mut game.host.world, player, harmonic, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, harmonic));
+    assert!(items::pick_up(&mut game.host.world, player, cam));
+    assert!(items::fit_item(&mut game.host.world, player, cam, meridian));
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    walk_shed_to_patio(&mut game);
+    let cam_spot = gear_state(&game, PART_CMOS_CAMERA).1;
+    let fitted_cam_center = cam_spot.at.narrow() + cam_spot.turn.turn(cam_spec.middle);
+    let back_dir = cam_spot.turn.turn(Vec3::Z).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(
+        &mut game,
+        Vec3::new(fitted_cam_center.x + back_dir.x * 0.80, 0.035, fitted_cam_center.z + back_dir.z * 0.80),
+    );
+    face(&mut game, fitted_cam_center);
+    let mounted_prompt = game.seats[0].page.value("prompt");
+    assert!(
+        mounted_prompt.contains("ZKO ZKI533 Cooled CMOS/IR camera"),
+        "mounted CMOS camera prompt (open/take out) must include ZKO brand prefix, got '{mounted_prompt}'"
+    );
+
+    // Enter VIEW_CAMERA and check hint + Field Guide Gear tab both carry `ZKO ZKI533`.
+    game.seats[0].press("KeyE");
+    game.steps(14);
+    assert_eq!(aim(&game).view, VIEW_CAMERA);
+    assert!(
+        game.seats[0].page.value("hint").contains("ZKO ZKI533"),
+        "VIEW_CAMERA hint must include ZKO ZKI533, got {:?}",
+        game.seats[0].page.value("hint")
+    );
+    game.seats[0].press("Tab");
+    game.steps(10);
+    assert!(
+        game.seats[0].page.value("gear_eyepiece").contains("ZKO ZKI533"),
+        "Field Guide gear_eyepiece must include ZKO ZKI533, got {:?}",
+        game.seats[0].page.value("gear_eyepiece")
+    );
+    assert!(
+        game.seats[0].page.value("gear_power_formula").contains("ZKO ZKI533"),
+        "Field Guide gear_power_formula must include ZKO ZKI533, got {:?}",
+        game.seats[0].page.value("gear_power_formula")
+    );
+    game.seats[0].press("Tab");
+    game.steps(8);
+    game.seats[0].press("KeyQ");
+    game.steps(10);
+    assert_eq!(aim(&game).view, 0);
+
+    // 2. End-to-end rapid 1-frame KeyE / KeyQ tap reliability on GoTo hand pad inside shed.
+    walk_patio_to_shed(&mut game);
+    let pad_spec = items::spec(PART_HAND_PAD);
+    let pad_center = pad_spec.home_at + pad_spec.home_turn.turn(pad_spec.middle);
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
+    face(&mut game, pad_center);
+    for cycle in 0..5_u32 {
+        game.seats[0].press("KeyE");
+        game.steps(10);
+        assert_eq!(
+            gear_state(&game, PART_HAND_PAD).0.state,
+            STATE_CARRIED,
+            "end-to-end cycle {cycle}: GoTo pad short E tap must pick up"
+        );
+        game.seats[0].press("KeyQ");
+        game.steps(10);
+        assert_eq!(
+            gear_state(&game, PART_HAND_PAD).0.state,
+            STATE_LOOSE,
+            "end-to-end cycle {cycle}: GoTo pad short Q tap must drop"
+        );
+        // Reset GoTo pad back home for next tap.
+        let pad_e = gear_entity(&game, PART_HAND_PAD);
+        assert!(items::pick_up(&mut game.host.world, player, pad_e));
+        assert!(items::put_home(&mut game.host.world, player, pad_e));
+        game.steps(8);
+        face(&mut game, pad_center);
+    }
+}

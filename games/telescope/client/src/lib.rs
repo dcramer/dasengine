@@ -643,7 +643,7 @@ fn short_name(kind: u32) -> &'static str {
         PART_BURROW_127 => "Cloud-Watcher Burrow 127 Mak-Cass",
         PART_MERIDIAN_8 => "Solestron Meridian 8″ SCT",
         PART_STAR_DIAGONAL => "TeleVew 90° Star Diagonal",
-        PART_CMOS_CAMERA => "ZKI533 Cooled CMOS/IR camera",
+        PART_CMOS_CAMERA => "ZKO ZKI533 Cooled CMOS/IR camera",
         PART_FILTER_MOON => "OptoWide ND25 Moon filter",
         PART_FILTER_UHC => "OptoWide UHC Nebula filter",
         PART_HAND_PAD => "GoTo hand controller",
@@ -785,7 +785,7 @@ fn remove_verb(kind: u32) -> String {
         PART_EYEPIECE_13 => "Take out TeleVew 13 mm 82° eyepiece".to_owned(),
         PART_EYEPIECE_6 => "Take out TeleVew 6 mm eyepiece".to_owned(),
         PART_STAR_DIAGONAL => "Take out TeleVew 90° Star Diagonal".to_owned(),
-        PART_CMOS_CAMERA => "Take out ZKI533 Cooled CMOS/IR camera".to_owned(),
+        PART_CMOS_CAMERA => "Take out ZKO ZKI533 Cooled CMOS/IR camera".to_owned(),
         PART_BARLOW_2X => "Take out TeleVew 2× Barlow lens".to_owned(),
         PART_BAHTINOV => "Take off Bahtinov focus mask".to_owned(),
         PART_TRIPOD => "Pick up Cloud-Watcher tripod".to_owned(),
@@ -818,7 +818,7 @@ fn remove_phrase(kind: u32) -> String {
         PART_EYEPIECE_13 => "X take out TeleVew 13 mm 82° eyepiece".to_owned(),
         PART_EYEPIECE_6 => "X take out TeleVew 6 mm eyepiece".to_owned(),
         PART_STAR_DIAGONAL => "X take out TeleVew 90° Star Diagonal".to_owned(),
-        PART_CMOS_CAMERA => "X take out ZKI533 Cooled CMOS/IR camera".to_owned(),
+        PART_CMOS_CAMERA => "X take out ZKO ZKI533 Cooled CMOS/IR camera".to_owned(),
         PART_BARLOW_2X => "X take out TeleVew 2× Barlow lens".to_owned(),
         PART_BAHTINOV => "X take off Bahtinov focus mask".to_owned(),
         PART_TRIPOD => "X pick up Cloud-Watcher tripod".to_owned(),
@@ -1354,7 +1354,10 @@ fn build_prompt(
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let sub_kind = kind_of(sub);
                         let (flat_verb, ui_verb) = if sub_kind == PART_CMOS_CAMERA {
-                            ("E open ZKI533 Cooled CMOS/IR camera", "Open ZKI533 Cooled CMOS/IR camera")
+                            (
+                                "E open ZKO ZKI533 Cooled CMOS/IR camera",
+                                "Open ZKO ZKI533 Cooled CMOS/IR camera",
+                            )
                         } else if items::is_eyepiece(sub_kind)
                             || sub_kind == PART_BARLOW_2X
                             || sub_kind == PART_STAR_DIAGONAL
@@ -1738,7 +1741,7 @@ fn populate_gear_tab(
         page.set(
             "gear_power_formula",
             format!(
-                "ZKI533 Prime Focus · {:.0} mm FL ({:.2}° FOV)",
+                "ZKO ZKI533 Prime Focus · {:.0} mm FL ({:.2}° FOV)",
                 focal_mm * if has_barlow { 2.0 } else { 1.0 },
                 fov_deg
             ),
@@ -1771,7 +1774,7 @@ fn populate_gear_tab(
         acc.push("TeleVew 90° Star Diagonal");
     }
     if has_cam {
-        acc.push("ZKI533 Cooled CMOS/IR Camera");
+        acc.push("ZKO ZKI533 Cooled CMOS/IR Camera");
     }
     if has_barlow {
         acc.push("TeleVew 2× Barlow");
@@ -3092,6 +3095,7 @@ impl View for TelescopeView {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
         if self.title_open || self.guide_open || self.pad_open || self.workbench_open {
             self.manual_slew_active = false;
+            self.pending_buttons = 0;
             self.last_sent_buttons = 0;
             return Input { command, ..Input::default() };
         }
@@ -5419,7 +5423,7 @@ impl View for TelescopeView {
                     Optic::Camera { tube_kind: tk, barlow } => {
                         let barlow_str = if barlow { " + 2× Barlow" } else { "" };
                         format!(
-                            "ZKI533 CMOS/IR · {}{barlow_str} · {} · {} · {} subs (SNR {:.1} · {}) · {:.1} mm ({focus_status}){track_tag}",
+                            "ZKO ZKI533 CMOS/IR · {}{barlow_str} · {} · {} · {} subs (SNR {:.1} · {}) · {:.1} mm ({focus_status}){track_tag}",
                             short_name(tk),
                             obs_prog.mode().label(),
                             fmt_signed_temp_1(obs_prog.sensor_temp_c),
@@ -5592,7 +5596,7 @@ impl View for TelescopeView {
                         )
                     }
                     Optic::Camera { tube_kind: tk, .. } if on_eq_mount => format!(
-                        "ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD/Arrows: Electronic Slew · Shift: Fine · R: Clutches · G: GoTo Pad · Scroll/[ ] focus · Q exit",
+                        "ZKO ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD/Arrows: Electronic Slew · Shift: Fine · R: Clutches · G: GoTo Pad · Scroll/[ ] focus · Q exit",
                         short_name(tk),
                         obs_prog.mode().label(),
                         fmt_signed_temp_1(obs_prog.sensor_temp_c),
@@ -5600,7 +5604,7 @@ impl View for TelescopeView {
                         obs_prog.stack_snr
                     ),
                     Optic::Camera { tube_kind: tk, .. } => format!(
-                        "ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD aim · Scroll/[ ] focus · Q exit",
+                        "ZKO ZKI533 Cooled CMOS/IR · {} · {} · {} · {} subs · SNR {:.1} · WASD aim · Scroll/[ ] focus · Q exit",
                         short_name(tk),
                         obs_prog.mode().label(),
                         fmt_signed_temp_1(obs_prog.sensor_temp_c),

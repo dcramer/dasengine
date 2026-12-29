@@ -14,9 +14,9 @@ use telescope_shared::{
     AIM_BAHTINOV, AIM_BARLOW, AIM_BURROW, AIM_CAP_ON, AIM_CMOS, AIM_CROUCHED, AIM_DIAGONAL, AIM_EQ_LOCKED,
     AIM_EQ_MOUNTED, AIM_LARKSPUR, AIM_MERIDIAN, AIM_RED_DOT, AIM_TRACKING, Aim, CLUTCH, CROUCH_EYES,
     CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
-    IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope,
-    USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT,
-    VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
+    IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, PressedButtons, REMOVE, STAND_EYES,
+    STAND_HEIGHT, Telescope, USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL,
+    VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
     astro_cam::{
         CaptureInput, ExposurePreset, ObservatoryProgress, SensorMode, SiteId, TargetSpectralClass,
         target_hash,
@@ -759,6 +759,7 @@ impl Rules for TelescopeRules {
 
         // Process authoritative Field Guide & GoTo pad commands emitted during `Telescope::act`.
         let mut issued = world.hear::<IssuedCommand>();
+        let pressed_events = world.hear::<PressedButtons>();
         issued.sort_by_key(|c| c.player);
         if issued.iter().any(|c| c.command == GuideCommand::WaitMinutes(0)) {
             let _ = world.hear::<EqSetupInput>();
@@ -1267,8 +1268,10 @@ impl Rules for TelescopeRules {
                     if aim.view == VIEW_EQ_POLAR {
                         field_tools.laser_on = false;
                     }
-                    if matches!(aim.view, VIEW_EQ_BALANCE | VIEW_EQ_POLAR) && aim.pressed & CLUTCH != 0 {
-                        toggle_eq_clutches(world);
+                    for ev in pressed_events.iter().filter(|e| e.player == obs.player) {
+                        if matches!(ev.view, VIEW_EQ_BALANCE | VIEW_EQ_POLAR) && (ev.buttons & CLUTCH) != 0 {
+                            toggle_eq_clutches(world);
+                        }
                     }
                     if aim.view == VIEW_PAD && !pad.plugged_in {
                         if let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player) {
@@ -1290,13 +1293,12 @@ impl Rules for TelescopeRules {
                     if aim.view != 0 && aim.view != VIEW_GRAB {
                         field_tools.laser_on = false;
                     }
-                    if is_eq_mounted
-                        && !is_harmonic
-                        && aim.view != 0
-                        && aim.view != 1
-                        && aim.pressed & CLUTCH != 0
-                    {
-                        toggle_eq_clutches(world);
+                    if is_eq_mounted && !is_harmonic {
+                        for ev in pressed_events.iter().filter(|e| e.player == obs.player) {
+                            if ev.view != 0 && ev.view != 1 && (ev.buttons & CLUTCH) != 0 {
+                                toggle_eq_clutches(world);
+                            }
+                        }
                     }
                     let eq = items::eq_setup(world);
                     let eq_locked_now =
@@ -1779,278 +1781,305 @@ impl Rules for TelescopeRules {
                 col.middle.y = new_h * 0.5;
             }
 
-            if aim.view == VIEW_GRAB {
-                if aim.pressed & HEADLAMP != 0 {
-                    field_tools.cycle_headlamp();
-                }
-                if aim.pressed & LASER != 0 {
-                    field_tools.toggle_laser();
-                }
-                continue;
-            }
-            if matches!(aim.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT) {
-                if aim.pressed & HEADLAMP != 0 {
-                    field_tools.cycle_headlamp();
-                }
-                continue;
-            }
             if aim.view == VIEW_BINOS {
                 let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
                     + field_tools.headlamp_stray();
                 let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
                 let _ = field_tools.check_and_log(aim.tube().forward(), 0.0, &sky);
-                continue;
-            }
-            if aim.view != 0 {
-                continue;
             }
 
-            if aim.pressed & HEADLAMP != 0 {
-                field_tools.cycle_headlamp();
-            }
-            if aim.pressed & LASER != 0 {
-                field_tools.toggle_laser();
-            }
+            // Process every rising-edge button press emitted by `Telescope::act` for this player
+            // in exact chronological order, so multi-input catch-up ticks never drop short taps.
+            for ev in pressed_events.iter().copied().filter(|e| e.player == player) {
+                if ev.view == VIEW_GRAB {
+                    if ev.buttons & HEADLAMP != 0 {
+                        field_tools.cycle_headlamp();
+                    }
+                    if ev.buttons & LASER != 0 {
+                        field_tools.toggle_laser();
+                    }
+                    continue;
+                }
+                if matches!(ev.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT) {
+                    if ev.buttons & HEADLAMP != 0 {
+                        field_tools.cycle_headlamp();
+                    }
+                    continue;
+                }
+                if ev.view != 0 {
+                    continue;
+                }
+                if world.get_or_default::<Aim>(player).view != 0 {
+                    continue;
+                }
 
-            if aim.pressed & LEAVE != 0 {
-                if let Some(held) = items::carried_item(world, player) {
-                    items::drop_item(world, player, held);
+                if ev.buttons & HEADLAMP != 0 {
+                    field_tools.cycle_headlamp();
                 }
-            } else if aim.pressed & REMOVE != 0 {
-                let target = inspect_target(world, player);
-                if let Some(WorldTarget::CollimKnob(idx)) = target.primary
-                    && let Some(mut o) = world.get_mut::<RigOptics>(root)
-                {
-                    o.turn_collim_knob(idx as usize, false);
-                } else if let Some(WorldTarget::Fastener(raw)) = target.primary
-                    && let Some(id) = FastenerId::from_u8(raw)
-                    && let Some(mut f) = world.get_mut::<RigFasteners>(root)
-                {
-                    f.begin_loosen(id);
-                } else if let Some(action) = target.secondary {
-                    items::apply_action(world, player, action);
+                if ev.buttons & LASER != 0 {
+                    field_tools.toggle_laser();
                 }
-            } else if aim.pressed & USE != 0 {
-                let target = inspect_target(world, player);
-                match target.primary {
-                    Some(WorldTarget::CollimKnob(idx)) => {
-                        if let Some(mut o) = world.get_mut::<RigOptics>(root) {
-                            o.turn_collim_knob(idx as usize, true);
-                        }
+
+                if ev.buttons & LEAVE != 0 {
+                    if let Some(held) = items::carried_item(world, player) {
+                        items::drop_item(world, player, held);
                     }
-                    Some(WorldTarget::Curtain(idx)) => {
-                        house_life.toggle_curtain(idx);
-                    }
-                    Some(WorldTarget::Seat(raw)) => {
-                        let seat = SeatId::from_u8(raw);
-                        if seat.is_seated() {
-                            house_life.sit(seat);
-                            let pose = seat.pose();
-                            if let Some(mut spot) = world.get_mut::<Spot>(player) {
-                                spot.turn = Quat::around(Vec3::Y, -pose.facing_yaw_rad());
-                            }
-                            if let Some(mut walker) = world.get_mut::<Walker>(player) {
-                                walker.pitch = pose.default_pitch_rad;
-                                walker.velocity = Vec3::ZERO;
-                            }
-                        }
-                    }
-                    Some(WorldTarget::Fridge) => {
-                        if house_life.fridge_open_target {
-                            house_life.toggle_fridge();
-                            house_life.cycle_fridge_note();
-                        } else {
-                            house_life.toggle_fridge();
-                        }
-                    }
-                    Some(WorldTarget::RubberDuck) => {
-                        house_life.squeeze_duck();
-                    }
-                    Some(WorldTarget::Binoculars) => {
-                        house_life.interact_binoculars_table();
-                    }
-                    Some(WorldTarget::Fastener(raw)) => {
-                        if let Some(id) = FastenerId::from_u8(raw)
-                            && let Some(mut f) = world.get_mut::<RigFasteners>(root)
-                        {
-                            if id.is_lever() {
-                                f.toggle(id);
-                            } else if f.get(id) < telescope_shared::fasteners::TIGHT_THRESHOLD {
-                                f.begin_tighten(id);
-                            } else if !id.is_pier_bolt() {
-                                f.begin_loosen(id);
-                            }
-                        }
-                    }
-                    Some(WorldTarget::Switch(idx)) => {
-                        if idx == SHED_SWITCH_INDEX {
-                            lights.cycle_shed_mode();
-                        } else if (idx as usize) < SWITCHES.len() {
-                            lights.toggle_light(1 << idx);
-                        }
-                    }
-                    Some(WorldTarget::Door(idx)) => {
-                        doors.toggle_door(idx);
-                    }
-                    Some(WorldTarget::Toy(idx)) => {
-                        toys.trigger_toy(idx);
-                    }
-                    Some(WorldTarget::Headlamp) => {
-                        field_tools.toggle_headlamp_owned();
-                    }
-                    Some(WorldTarget::Flashlight) => {
-                        field_tools.toggle_flashlight_owned();
-                    }
-                    Some(WorldTarget::Compass) => {
-                        field_tools.toggle_compass_owned();
-                    }
-                    Some(WorldTarget::Workbench) => {
-                        if obs.player.is_none() {
-                            enter_eq_setup_session(
-                                world,
-                                &mut obs,
-                                &mut field_tools,
-                                player,
-                                root,
-                                VIEW_WORKBENCH,
-                            );
-                        }
-                    }
-                    Some(WorldTarget::Item(ItemAction::SlewGoto(hand_pad))) => {
-                        if obs.player.is_none()
-                            && world.get::<GearItem>(hand_pad).is_some_and(|g| g.state == items::STATE_FITTED)
-                        {
-                            enter_eq_setup_session(
-                                world,
-                                &mut obs,
-                                &mut field_tools,
-                                player,
-                                hand_pad,
-                                VIEW_PAD,
-                            );
-                        }
-                    }
-                    Some(WorldTarget::Item(ItemAction::GrabTube(tube))) => {
-                        if obs.player.is_none() && items::can_grab(world, tube) {
-                            enter_tube_session(world, &mut obs, &mut field_tools, player, tube, VIEW_GRAB);
-                        }
-                    }
-                    Some(WorldTarget::Item(ItemAction::LevelTripod(tripod))) => {
-                        if obs.player.is_none()
-                            && world.get::<GearItem>(tripod).is_some_and(|g| g.state == items::STATE_FITTED)
-                        {
-                            enter_eq_setup_session(
-                                world,
-                                &mut obs,
-                                &mut field_tools,
-                                player,
-                                tripod,
-                                VIEW_EQ_LEVEL,
-                            );
-                        }
-                    }
-                    Some(WorldTarget::Item(ItemAction::BalanceEq(cw5))) => {
-                        if obs.player.is_none()
-                            && world.get::<GearItem>(cw5).is_some_and(|g| g.state == items::STATE_FITTED)
-                        {
-                            enter_eq_setup_session(
-                                world,
-                                &mut obs,
-                                &mut field_tools,
-                                player,
-                                cw5,
-                                VIEW_EQ_BALANCE,
-                            );
-                        }
-                    }
-                    Some(WorldTarget::Item(
-                        act @ (ItemAction::RoughNorth(head)
-                        | ItemAction::SetLatitude(head)
-                        | ItemAction::PolarAlign(head)),
-                    )) => {
-                        let all_tight = world.get::<RigFasteners>(root).map_or_else(
-                            || world.get::<RigOptics>(root).is_some_and(|o| o.are_screws_tight()),
-                            |f| f.all_pier_bolts_tight(),
-                        );
-                        if all_tight
-                            && obs.player.is_none()
-                            && world.get::<GearItem>(head).is_some_and(|g| g.state == items::STATE_FITTED)
-                        {
-                            let target_view = match act {
-                                ItemAction::RoughNorth(_) => VIEW_EQ_AIM,
-                                ItemAction::SetLatitude(_) => VIEW_EQ_TILT,
-                                _ => VIEW_EQ_POLAR,
-                            };
-                            enter_eq_setup_session(
-                                world,
-                                &mut obs,
-                                &mut field_tools,
-                                player,
-                                head,
-                                target_view,
-                            );
-                        }
-                    }
-                    Some(WorldTarget::Item(ItemAction::Observe(tube))) => {
-                        if obs.player.is_none() && items::can_observe(world, tube) {
-                            let has_finder = items::fitted_finder(world, tube).is_some();
-                            let has_ep = items::fitted_eyepiece(world, tube).is_some();
-                            let has_cam = items::fitted_camera(world, tube).is_some();
-                            let initial_view = match target.secondary {
-                                Some(ItemAction::Remove(sub)) => {
-                                    match world.get::<GearItem>(sub).map(|g| g.kind) {
-                                        Some(items::PART_CMOS_CAMERA) => VIEW_CAMERA,
-                                        Some(k) if items::is_eyepiece(k) || k == items::PART_BARLOW_2X => {
-                                            if has_ep {
-                                                2
-                                            } else if has_cam {
-                                                VIEW_CAMERA
-                                            } else {
-                                                1
-                                            }
-                                        }
-                                        Some(k) if items::is_finder(k) => {
-                                            if has_finder {
-                                                1
-                                            } else if has_cam {
-                                                VIEW_CAMERA
-                                            } else {
-                                                2
-                                            }
-                                        }
-                                        _ => {
-                                            if has_cam {
-                                                VIEW_CAMERA
-                                            } else if has_finder {
-                                                1
-                                            } else {
-                                                2
-                                            }
-                                        }
-                                    }
-                                }
-                                _ => {
-                                    if has_cam {
-                                        VIEW_CAMERA
-                                    } else if has_finder {
-                                        1
-                                    } else {
-                                        2
-                                    }
-                                }
-                            };
-                            enter_tube_session(world, &mut obs, &mut field_tools, player, tube, initial_view);
-                        }
-                    }
-                    Some(WorldTarget::Item(action)) => {
+                } else if ev.buttons & REMOVE != 0 {
+                    let target = inspect_target(world, player);
+                    if let Some(WorldTarget::CollimKnob(idx)) = target.primary
+                        && let Some(mut o) = world.get_mut::<RigOptics>(root)
+                    {
+                        o.turn_collim_knob(idx as usize, false);
+                    } else if let Some(WorldTarget::Fastener(raw)) = target.primary
+                        && let Some(id) = FastenerId::from_u8(raw)
+                        && let Some(mut f) = world.get_mut::<RigFasteners>(root)
+                    {
+                        f.begin_loosen(id);
+                    } else if let Some(action) = target.secondary {
                         items::apply_action(world, player, action);
                     }
-                    None => {
-                        if house_life.is_seated() {
-                            let was_reclined = house_life.current_seat_pose().reclined;
-                            house_life.stand_up();
-                            if was_reclined && let Some(mut walker) = world.get_mut::<Walker>(player) {
-                                walker.pitch = 0.0;
+                } else if ev.buttons & USE != 0 {
+                    let target = inspect_target(world, player);
+                    match target.primary {
+                        Some(WorldTarget::CollimKnob(idx)) => {
+                            if let Some(mut o) = world.get_mut::<RigOptics>(root) {
+                                o.turn_collim_knob(idx as usize, true);
+                            }
+                        }
+                        Some(WorldTarget::Curtain(idx)) => {
+                            house_life.toggle_curtain(idx);
+                        }
+                        Some(WorldTarget::Seat(raw)) => {
+                            let seat = SeatId::from_u8(raw);
+                            if seat.is_seated() {
+                                house_life.sit(seat);
+                                let pose = seat.pose();
+                                if let Some(mut spot) = world.get_mut::<Spot>(player) {
+                                    spot.turn = Quat::around(Vec3::Y, -pose.facing_yaw_rad());
+                                }
+                                if let Some(mut walker) = world.get_mut::<Walker>(player) {
+                                    walker.pitch = pose.default_pitch_rad;
+                                    walker.velocity = Vec3::ZERO;
+                                }
+                            }
+                        }
+                        Some(WorldTarget::Fridge) => {
+                            if house_life.fridge_open_target {
+                                house_life.toggle_fridge();
+                                house_life.cycle_fridge_note();
+                            } else {
+                                house_life.toggle_fridge();
+                            }
+                        }
+                        Some(WorldTarget::RubberDuck) => {
+                            house_life.squeeze_duck();
+                        }
+                        Some(WorldTarget::Binoculars) => {
+                            house_life.interact_binoculars_table();
+                        }
+                        Some(WorldTarget::Fastener(raw)) => {
+                            if let Some(id) = FastenerId::from_u8(raw)
+                                && let Some(mut f) = world.get_mut::<RigFasteners>(root)
+                            {
+                                if id.is_lever() {
+                                    f.toggle(id);
+                                } else if f.get(id) < telescope_shared::fasteners::TIGHT_THRESHOLD {
+                                    f.begin_tighten(id);
+                                } else if !id.is_pier_bolt() {
+                                    f.begin_loosen(id);
+                                }
+                            }
+                        }
+                        Some(WorldTarget::Switch(idx)) => {
+                            if idx == SHED_SWITCH_INDEX {
+                                lights.cycle_shed_mode();
+                            } else if (idx as usize) < SWITCHES.len() {
+                                lights.toggle_light(1 << idx);
+                            }
+                        }
+                        Some(WorldTarget::Door(idx)) => {
+                            doors.toggle_door(idx);
+                        }
+                        Some(WorldTarget::Toy(idx)) => {
+                            toys.trigger_toy(idx);
+                        }
+                        Some(WorldTarget::Headlamp) => {
+                            field_tools.toggle_headlamp_owned();
+                        }
+                        Some(WorldTarget::Flashlight) => {
+                            field_tools.toggle_flashlight_owned();
+                        }
+                        Some(WorldTarget::Compass) => {
+                            field_tools.toggle_compass_owned();
+                        }
+                        Some(WorldTarget::Workbench) => {
+                            if obs.player.is_none() {
+                                enter_eq_setup_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    root,
+                                    VIEW_WORKBENCH,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(ItemAction::SlewGoto(hand_pad))) => {
+                            if obs.player.is_none()
+                                && world
+                                    .get::<GearItem>(hand_pad)
+                                    .is_some_and(|g| g.state == items::STATE_FITTED)
+                            {
+                                enter_eq_setup_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    hand_pad,
+                                    VIEW_PAD,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(ItemAction::GrabTube(tube))) => {
+                            if obs.player.is_none() && items::can_grab(world, tube) {
+                                enter_tube_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    tube,
+                                    VIEW_GRAB,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(ItemAction::LevelTripod(tripod))) => {
+                            if obs.player.is_none()
+                                && world
+                                    .get::<GearItem>(tripod)
+                                    .is_some_and(|g| g.state == items::STATE_FITTED)
+                            {
+                                enter_eq_setup_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    tripod,
+                                    VIEW_EQ_LEVEL,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(ItemAction::BalanceEq(cw5))) => {
+                            if obs.player.is_none()
+                                && world.get::<GearItem>(cw5).is_some_and(|g| g.state == items::STATE_FITTED)
+                            {
+                                enter_eq_setup_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    cw5,
+                                    VIEW_EQ_BALANCE,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(
+                            act @ (ItemAction::RoughNorth(head)
+                            | ItemAction::SetLatitude(head)
+                            | ItemAction::PolarAlign(head)),
+                        )) => {
+                            let all_tight = world.get::<RigFasteners>(root).map_or_else(
+                                || world.get::<RigOptics>(root).is_some_and(|o| o.are_screws_tight()),
+                                |f| f.all_pier_bolts_tight(),
+                            );
+                            if all_tight
+                                && obs.player.is_none()
+                                && world.get::<GearItem>(head).is_some_and(|g| g.state == items::STATE_FITTED)
+                            {
+                                let target_view = match act {
+                                    ItemAction::RoughNorth(_) => VIEW_EQ_AIM,
+                                    ItemAction::SetLatitude(_) => VIEW_EQ_TILT,
+                                    _ => VIEW_EQ_POLAR,
+                                };
+                                enter_eq_setup_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    head,
+                                    target_view,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(ItemAction::Observe(tube))) => {
+                            if obs.player.is_none() && items::can_observe(world, tube) {
+                                let has_finder = items::fitted_finder(world, tube).is_some();
+                                let has_ep = items::fitted_eyepiece(world, tube).is_some();
+                                let has_cam = items::fitted_camera(world, tube).is_some();
+                                let initial_view = match target.secondary {
+                                    Some(ItemAction::Remove(sub)) => {
+                                        match world.get::<GearItem>(sub).map(|g| g.kind) {
+                                            Some(items::PART_CMOS_CAMERA) => VIEW_CAMERA,
+                                            Some(k)
+                                                if items::is_eyepiece(k) || k == items::PART_BARLOW_2X =>
+                                            {
+                                                if has_ep {
+                                                    2
+                                                } else if has_cam {
+                                                    VIEW_CAMERA
+                                                } else {
+                                                    1
+                                                }
+                                            }
+                                            Some(k) if items::is_finder(k) => {
+                                                if has_finder {
+                                                    1
+                                                } else if has_cam {
+                                                    VIEW_CAMERA
+                                                } else {
+                                                    2
+                                                }
+                                            }
+                                            _ => {
+                                                if has_cam {
+                                                    VIEW_CAMERA
+                                                } else if has_finder {
+                                                    1
+                                                } else {
+                                                    2
+                                                }
+                                            }
+                                        }
+                                    }
+                                    _ => {
+                                        if has_cam {
+                                            VIEW_CAMERA
+                                        } else if has_finder {
+                                            1
+                                        } else {
+                                            2
+                                        }
+                                    }
+                                };
+                                enter_tube_session(
+                                    world,
+                                    &mut obs,
+                                    &mut field_tools,
+                                    player,
+                                    tube,
+                                    initial_view,
+                                );
+                            }
+                        }
+                        Some(WorldTarget::Item(action)) => {
+                            items::apply_action(world, player, action);
+                        }
+                        None => {
+                            if house_life.is_seated() {
+                                let was_reclined = house_life.current_seat_pose().reclined;
+                                house_life.stand_up();
+                                if was_reclined && let Some(mut walker) = world.get_mut::<Walker>(player) {
+                                    walker.pitch = 0.0;
+                                }
                             }
                         }
                     }
@@ -2952,5 +2981,177 @@ mod tests {
         world.tell(IssuedCommand { player, command: GuideCommand::SlewGoto });
         TelescopeRules::tick(&mut world, 1.0 / 60.0);
         assert_eq!(world.get::<RigOptics>(root).unwrap().goto_status, optics_sim::GOTO_SLEWING);
+    }
+
+    #[test]
+    fn wave21c_multi_input_per_tick_zero_drop_short_e_q_and_clutch_taps() {
+        use das_game::Game as _;
+        use telescope_shared::Input;
+
+        let mut world = new_world::<Telescope>();
+        TelescopeRules::start(&mut world);
+        let root = world.only::<HouseLights>().unwrap();
+        let place = world.only::<Place>().unwrap();
+        let player = TelescopeRules::join(&mut world, Account::GUEST);
+        let dt = 1.0 / 60.0;
+
+        let aim_player_at = |world: &mut World, stand_feet: Vec3, target: Vec3| {
+            let eye_at = stand_feet + Vec3::Y * STAND_EYES;
+            let delta = target - eye_at;
+            let horiz = delta.along_plane(Vec3::Y);
+            let yaw = das_math::atan2(-horiz.x, -horiz.z);
+            let pitch = das_math::atan2(delta.y, horiz.length().max(1e-4));
+            world.insert(player, Spot { at: stand_feet.wide(), turn: Quat::around(Vec3::Y, yaw), place });
+            if let Some(mut w) = world.get_mut::<Walker>(player) {
+                w.pitch = pitch;
+                w.velocity = Vec3::ZERO;
+            }
+            world.refresh::<Space>();
+        };
+
+        let tripod = items::find_kind(&world, items::PART_TRIPOD).unwrap();
+        let hand_pad = items::find_kind(&world, items::PART_HAND_PAD).unwrap();
+
+        // 1. 100 consecutive multi-input-per-tick short taps (100 Steel Tripod `E` + 100 GoTo Pad `Q`):
+        //    Each tick calls `Telescope::act` TWICE before `TelescopeRules::tick`:
+        //    - `[USE, 0]` simulates a 36 ms tap where keyup lands in the same server tick;
+        //    - `[LEAVE, LEAVE]` simulates a 68 ms tap where two held frames coalesce in one tick.
+        //    In BOTH cases, Round 2 zeroes `aim.pressed` BEFORE `tick()` runs!
+        //    With tick-scoped `PressedButtons`, 100/100 `E` and 100/100 `Q` taps MUST succeed.
+        for i in 0..100_u32 {
+            // --- Steel Tripod `E` (`[USE, 0]` in one server tick) ---
+            let tripod_spec = items::spec(items::PART_TRIPOD);
+            let tripod_center = tripod_spec.home_at + tripod_spec.middle;
+            aim_player_at(
+                &mut world,
+                Vec3::new(tripod_spec.home_at.x - 0.95, 0.045, tripod_spec.home_at.z),
+                tripod_center,
+            );
+            assert_eq!(
+                world.get::<GearItem>(tripod).unwrap().state,
+                items::STATE_HOME,
+                "cycle {i}: tripod must start at home"
+            );
+
+            // Reset held state cleanly before tap.
+            Telescope::act(&mut world, player, &Input::default(), dt);
+            TelescopeRules::tick(&mut world, dt);
+
+            // Multi-input catch-up tick: frame 1 presses E, frame 2 releases E before tick()!
+            Telescope::act(&mut world, player, &Input { buttons: USE, ..Input::default() }, dt);
+            Telescope::act(&mut world, player, &Input { buttons: 0, ..Input::default() }, dt);
+            assert_eq!(
+                world.get::<Aim>(player).unwrap().pressed,
+                0,
+                "Round 2 overwrites aim.pressed to 0, proving PressedButtons mail is carrying the tap"
+            );
+            TelescopeRules::tick(&mut world, dt);
+            assert_eq!(
+                world.get::<GearItem>(tripod).unwrap().state,
+                items::STATE_CARRIED,
+                "cycle {i}: Steel Tripod E [USE, 0] multi-input tap MUST pick up tripod"
+            );
+
+            // Put tripod back via `[USE, USE]` coalesced held tap!
+            Telescope::act(&mut world, player, &Input { buttons: USE, ..Input::default() }, dt);
+            Telescope::act(&mut world, player, &Input { buttons: USE, ..Input::default() }, dt);
+            assert_eq!(world.get::<Aim>(player).unwrap().pressed, 0);
+            TelescopeRules::tick(&mut world, dt);
+            assert_eq!(
+                world.get::<GearItem>(tripod).unwrap().state,
+                items::STATE_HOME,
+                "cycle {i}: Steel Tripod E [USE, USE] multi-input tap MUST return tripod home"
+            );
+            // Release E cleanly.
+            Telescope::act(&mut world, player, &Input::default(), dt);
+            TelescopeRules::tick(&mut world, dt);
+
+            // --- GoTo Hand Controller `Q` (`[LEAVE, LEAVE]` and `[LEAVE, 0]` in one server tick) ---
+            assert!(items::pick_up(&mut world, player, hand_pad));
+            assert_eq!(world.get::<GearItem>(hand_pad).unwrap().state, items::STATE_CARRIED);
+            let round2_buttons = if i % 2 == 0 { LEAVE } else { 0 };
+            Telescope::act(&mut world, player, &Input { buttons: LEAVE, ..Input::default() }, dt);
+            Telescope::act(&mut world, player, &Input { buttons: round2_buttons, ..Input::default() }, dt);
+            assert_eq!(world.get::<Aim>(player).unwrap().pressed, 0);
+            TelescopeRules::tick(&mut world, dt);
+            assert_eq!(
+                world.get::<GearItem>(hand_pad).unwrap().state,
+                items::STATE_LOOSE,
+                "cycle {i}: GoTo pad Q [LEAVE, {round2_buttons}] multi-input tap MUST drop GoTo pad"
+            );
+
+            // Release Q and return GoTo pad home for next cycle.
+            Telescope::act(&mut world, player, &Input::default(), dt);
+            TelescopeRules::tick(&mut world, dt);
+            assert!(items::pick_up(&mut world, player, hand_pad));
+            assert!(items::put_home(&mut world, player, hand_pad));
+        }
+
+        // 2. Zero-input server tick immediately after a USE press must NOT double-fire a stale press!
+        let tripod_spec = items::spec(items::PART_TRIPOD);
+        let tripod_center = tripod_spec.home_at + tripod_spec.middle;
+        aim_player_at(
+            &mut world,
+            Vec3::new(tripod_spec.home_at.x - 0.95, 0.045, tripod_spec.home_at.z),
+            tripod_center,
+        );
+        Telescope::act(&mut world, player, &Input { buttons: USE, ..Input::default() }, dt);
+        TelescopeRules::tick(&mut world, dt);
+        assert_eq!(world.get::<GearItem>(tripod).unwrap().state, items::STATE_CARRIED);
+        // Simulate a 0-input server tick (no Telescope::act ran this tick!): must stay carried, NOT put back!
+        TelescopeRules::tick(&mut world, dt);
+        assert_eq!(
+            world.get::<GearItem>(tripod).unwrap().state,
+            items::STATE_CARRIED,
+            "0-input tick must never double-fire stale aim.pressed"
+        );
+        assert!(items::put_home(&mut world, player, tripod));
+        Telescope::act(&mut world, player, &Input::default(), dt);
+        TelescopeRules::tick(&mut world, dt);
+
+        // 3. Multi-input `[CLUTCH, 0]` tap inside `VIEW_EQ_BALANCE` toggles EQ clutches cleanly!
+        let eq_head = items::find_kind(&world, items::PART_EQ_HEAD).unwrap();
+        let cw5 = items::find_kind(&world, items::PART_CW5).unwrap();
+        assert!(items::pick_up(&mut world, player, tripod));
+        assert!(items::place_base(&mut world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+        assert!(items::pick_up(&mut world, player, eq_head));
+        assert!(items::fit_item(&mut world, player, eq_head, tripod));
+        assert!(items::pick_up(&mut world, player, cw5));
+        assert!(items::fit_item(&mut world, player, cw5, eq_head));
+        {
+            let mut obs = world.get_or_default::<Observing>(root);
+            let mut ft = world.get_or_default::<FieldTools>(root);
+            enter_eq_setup_session(&mut world, &mut obs, &mut ft, player, cw5, VIEW_EQ_BALANCE);
+            world.insert(root, obs);
+            world.insert(root, ft);
+        }
+        let locked_before = world.get::<RigFasteners>(root).unwrap().is_target_tight(FastenerId::ClutchRa);
+        Telescope::act(&mut world, player, &Input { buttons: CLUTCH, ..Input::default() }, dt);
+        Telescope::act(&mut world, player, &Input { buttons: 0, ..Input::default() }, dt);
+        TelescopeRules::tick(&mut world, dt);
+        let locked_after = world.get::<RigFasteners>(root).unwrap().is_target_tight(FastenerId::ClutchRa);
+        assert_ne!(locked_before, locked_after, "[CLUTCH, 0] in VIEW_EQ_BALANCE must toggle EQ clutches");
+
+        // 4. Closing `VIEW_PAD` via `[LEAVE, 0]` while carrying an item must NOT also drop the carried item!
+        assert!(items::pick_up(&mut world, player, hand_pad));
+        assert!(items::fit_item(&mut world, player, hand_pad, eq_head));
+        let e32 = items::find_kind(&world, items::PART_EYEPIECE_32).unwrap();
+        assert!(items::pick_up(&mut world, player, e32));
+        {
+            let mut obs = world.get_or_default::<Observing>(root);
+            let mut ft = world.get_or_default::<FieldTools>(root);
+            enter_eq_setup_session(&mut world, &mut obs, &mut ft, player, hand_pad, VIEW_PAD);
+            world.insert(root, obs);
+            world.insert(root, ft);
+        }
+        Telescope::act(&mut world, player, &Input { buttons: LEAVE, ..Input::default() }, dt);
+        Telescope::act(&mut world, player, &Input { buttons: 0, ..Input::default() }, dt);
+        TelescopeRules::tick(&mut world, dt);
+        assert_eq!(world.get::<Aim>(player).unwrap().view, 0, "VIEW_PAD must close on [LEAVE, 0]");
+        assert_eq!(
+            world.get::<GearItem>(e32).unwrap().state,
+            items::STATE_CARRIED,
+            "exiting VIEW_PAD with Q must NOT drop a carried item on the same tick"
+        );
     }
 }
