@@ -69,6 +69,7 @@ pub struct Gear {
     lens: Option<MeshId>,
     sleeve: Option<MeshId>,
     jacket: Option<MeshId>,
+    shoulders: [Option<Quat>; 2],
     focus_mm: f32,
     focus_set: bool,
     rack_mm: [Option<f32>; 2],
@@ -310,6 +311,7 @@ impl Default for Gear {
             lens: None,
             sleeve: None,
             jacket: None,
+            shoulders: [None; 2],
             focus_mm: NEUTRAL_MM,
             focus_set: false,
             rack_mm: [None; 2],
@@ -329,6 +331,7 @@ const SHORT_REACH: f32 = 0.060;
 const PROTRACTION: f32 = 0.076;
 const RELEASE_TIME: f32 = 0.26;
 const LIFT_CLEARANCE: f32 = 0.065;
+const LIFT_TIME: f32 = 0.061;
 // Give the seated fingers at least one full 60 Hz frame on the support.
 const PRELOAD: f32 = 0.020;
 const MOUNT_REACH: f32 = 0.425;
@@ -383,6 +386,7 @@ struct Pickup {
     carry: Joint,
     reach: f32,
     clearance: f32,
+    rise: f32,
     seconds: f32,
     elapsed: f32,
     retrace: Option<f32>,
@@ -545,9 +549,32 @@ impl Pickup {
         // they swing around it. Budget that turn before the final pinch.
         let swing = (1.25 - travel).max(0.) * smooth(angle) * swing_time;
         let reach = 0.380 + grasp.pinch() + distance * 0.56 + swing + approach_time;
-        // Allow for the extra draw above the rocker after liftoff.
-        let seconds = reach + 0.10 + distance * 0.46 + if from_rocker { 0.19 } else { 0. };
-        Some(Self { grasp, carry, reach, clearance, seconds, elapsed: 0., retrace: None, from_rocker })
+        // The cheek tops are level with the bearing. Project the rear
+        // half of the tube and its rim onto vertical, allowing another
+        // 25 mm for the mirror cell and the start of the turn.
+        let rise = if grasp.steep() {
+            let half = items::spec(kind).size * 0.5;
+            let axis = start.turn.forward();
+            half.z * axis.y + half.x * axis.along_plane(Vec3::Y).length() + 0.025
+        } else {
+            LIFT_CLEARANCE
+        };
+        // The long vertical lift replaces part of the shallow draw arc.
+        let draw = if grasp.steep() {
+            0.10
+        } else if from_rocker {
+            0.19
+        } else {
+            0.
+        };
+        let seconds = reach + 0.10 + distance * 0.46 + draw + Self::extra_lift_time(rise);
+        Some(Self { grasp, carry, reach, clearance, rise, seconds, elapsed: 0., retrace: None, from_rocker })
+    }
+
+    fn extra_lift_time(rise: f32) -> f32 {
+        // On a long lift accelerate through the usual 65 mm in 61 ms,
+        // cruise at 2.13 m/s, then brake over the last 65 mm.
+        if rise > LIFT_CLEARANCE { LIFT_TIME * rise / (2. * LIFT_CLEARANCE) } else { 0. }
     }
 
     fn interrupt(&mut self, state: u32, start: Joint, end: Joint, fraction: f32) -> f32 {
@@ -565,7 +592,10 @@ impl Pickup {
             self.carry = self.grasp.frame(end);
             self.carry.at.y = start.at.y + LIFT_CLEARANCE;
             self.elapsed = self.elapsed.min(self.reach);
-            self.seconds = self.reach + 0.10 + start.at.distance(self.carry.at) * 0.47;
+            self.seconds = self.reach
+                + 0.10
+                + start.at.distance(self.carry.at) * 0.47
+                + Self::extra_lift_time(self.rise);
             self.retrace = Some(self.reach);
         }
         (self.seconds - self.elapsed + self.retrace.unwrap_or(RELEASE_TIME)).max(0.001)
@@ -580,31 +610,33 @@ impl Pickup {
         }
         // Break contact vertically, then draw the weight in. The barrel
         // rotates about its optical centre after it clears the stops.
-        let clear = self.reach + 0.061;
+        let duration = LIFT_TIME + Self::extra_lift_time(self.rise);
+        let clear = self.reach + duration;
         if elapsed <= clear {
             let mut pose = start;
-            pose.at.y += LIFT_CLEARANCE * smooth((elapsed - self.reach) / 0.061);
+            let t = (elapsed - self.reach) / duration;
+            pose.at.y += self.rise
+                * if self.grasp.steep() { ramped_travel(t, LIFT_TIME / duration) } else { smooth(t) };
             return pose;
         }
         let pivot = transfer_pivot(kind);
         let mut above = start.child(pivot, Quat::NONE);
-        above.at.y += LIFT_CLEARANCE;
+        above.at.y += self.rise;
         let end = self.carry.child(pivot, Quat::NONE);
-        let u = ease_travel((elapsed - clear) / (self.seconds - self.reach - 0.061));
+        let u = ease_travel((elapsed - clear) / (self.seconds - clear));
         // Turn tall loads early while the elbows are still clear of
         // the view. Keep the level draw on a small arc above the lip.
         let arc = if kind == PART_BIG_TUB_8 { 0. } else { smooth(start.turn.angle_to(end.turn) - 0.6) };
-        // With a steep barrel the top glove is inside the box. Keep
-        // lifting on the same arc before drawing it across the cheek.
-        let draw = if self.grasp.steep() { u * u * (2. - u) } else { u };
         let mut pose = Joint {
-            at: above.at.blend(end.at, draw),
-            turn: above.turn.blend(end.turn, draw + 0.5 * arc * u * (1. - u)),
+            at: above.at.blend(end.at, u),
+            turn: above.turn.blend(end.turn, u + 0.5 * arc * u * (1. - u)),
         };
         pose.at.y += 0.45 * u * (1. - u) * arc * smooth((above.at.y - end.at.y + 0.45) / 0.35);
-        // After the vertical break, lead with height so the lower
-        // fingers pass above the rocker cheeks as the barrel turns.
-        if self.from_rocker {
+        if self.grasp.steep() {
+            // Let the tail swing up before lowering the centre into carry.
+            pose.at.y = above.at.y + (end.at.y - above.at.y) * u * u;
+        } else if self.from_rocker {
+            // On shallow lifts lead with height to clear the lower fingers.
             pose.at.y += 1.05 * u * (1. - u) * (1. - u);
         }
         pose.at -= pose.turn.turn(pivot);
@@ -614,8 +646,11 @@ impl Pickup {
 
 // Constant speed between short acceleration and braking ramps.
 fn ease_travel(t: f32) -> f32 {
+    ramped_travel(t, 0.10)
+}
+
+fn ramped_travel(t: f32, ramp: f32) -> f32 {
     let t = t.clamp(0., 1.);
-    let ramp = 0.10;
     let d = t.min(1. - t);
     let x = if d < ramp { d * d / (2. * ramp) } else { d - ramp * 0.5 } / (1. - ramp);
     if t < 0.5 { x } else { 1. - x }
@@ -1049,7 +1084,10 @@ fn jacket_panel() -> Mesh {
             let radial = Vec3::new(cos(a), sin(a), 0.);
             let fold = sin(5. * a + 23. * t) + 0.5 * sin(3. * a - 45. * t);
             let crease = sin(76. * t + 2.5 * fold);
-            let r = 0.076 + t * 0.009 + 0.002 * fold + 0.002 * crease;
+            // Bury the open edge inside the closed shoulder fold. Flare
+            // out beyond the seam so its two surfaces never run flush.
+            let tuck = 1. - smooth(t / 0.16);
+            let r = 0.076 - 0.032 * tuck + t * 0.009 + 0.002 * fold + 0.002 * crease;
             mesh.points.push(MeshPoint {
                 at: radial * r + Vec3::Z * t,
                 facing: (radial - Vec3::Z * (0.12 * cos(76. * t + 2.5 * fold))).direction_or(radial),
@@ -1067,6 +1105,12 @@ fn jacket_panel() -> Mesh {
     mesh
 }
 
+struct Jacket<'a> {
+    mesh: &'a mut Option<MeshId>,
+    shoulders: &'a mut [Option<Quat>; 2],
+    dt: f32,
+}
+
 fn extend_arms(
     pose: &mut Pose,
     rig: &Skeleton,
@@ -1074,7 +1118,7 @@ fn extend_arms(
     eye: Joint,
     cp: &CarryPose,
     scene: &mut Scene,
-    jacket: &mut Option<MeshId>,
+    jacket: Jacket<'_>,
 ) {
     let turn = root.turn * IMPORT;
     // Keep the forearms on the open side of the grip. Pointing both
@@ -1096,6 +1140,15 @@ fn extend_arms(
     // Leave room for the sleeves to pass on either side of the mouth
     // when looking almost straight down the tilted barrel.
     let steep = cp.grasp.steep() && cp.reach.is_some();
+    // Looking along a nearly upright barrel, the rotated grip can
+    // point an elbow away from the player. Bring each socket back to
+    // its own side as the hand comes around the end of the tube.
+    let side_view = eye.turn.right().dot(pivot.turn.right());
+    let end_on = if steep && cp.grasp.reversed() {
+        smooth((side_view.abs() - 0.87) / 0.12) * smooth((pivot.turn.forward().y.abs() - 0.86) / 0.12)
+    } else {
+        0.
+    };
     let width = if !steep {
         0.46
     } else if cp.grasp.reversed() {
@@ -1143,7 +1196,22 @@ fn extend_arms(
             } else {
                 axis.x = side * (side * axis.x).min(0.12);
             }
-            axis.direction_or(-Vec3::Z)
+            let axis = axis.direction_or(-Vec3::Z);
+            if end_on > 0. {
+                let home = turn.inverse().turn(eye.turn.turn(Vec3::new(side * 0.85, -0.55, 1.)));
+                // At the open end the far arm must stay outside the
+                // wood. Release the near elbow as the focuser swings by.
+                let follow = if side_view < 0. {
+                    0.75
+                } else if cp.grasp.supports(upper == 0) {
+                    0.40 * smooth(1. - cp.part.turn.angle_to(pivot.turn) / 0.55)
+                } else {
+                    0.
+                };
+                axis.blend(home, end_on * follow).direction_or(axis)
+            } else {
+                axis
+            }
         } else {
             back.blend(Vec3::new(-side * 0.45, rise, -1.), guide).direction_or(-Vec3::Z)
         };
@@ -1191,6 +1259,7 @@ fn extend_arms(
                 // Lead over high shelves until the elbow clears the rim.
                 weight * smooth((eye.at.y - pivot.at.y - 0.74) / 0.26)
             };
+            let follow = follow.max(end_on * weight);
             let mut aim = from.blend(to, follow).direction_or(from);
             let limit = forearm.dot(from);
             if aim.dot(forearm) > limit {
@@ -1203,9 +1272,41 @@ fn extend_arms(
                 pose.turn[i] = align * pose.turn[i];
             }
         }
+        if steep {
+            // The guide can change sides quickly as the hand passes the
+            // shoulder. Turn the upper sleeve about the solved elbow, so
+            // easing the shoulder never pulls the wrist off the barrel.
+            let previous = &mut jacket.shoulders[upper / 21];
+            let to_eye = eye.turn.inverse() * turn;
+            let target = to_eye * pose.turn[upper];
+            let mut next = target;
+            if let Some(old) = *previous {
+                let angle = old.angle_to(target);
+                let step = 600. * DEG * jacket.dt;
+                if angle > step {
+                    next = old.blend(target, step / angle);
+                }
+            }
+            *previous = Some(next);
+            pose.turn[upper] = to_eye.inverse() * next;
+            pose.at[upper] =
+                pose.at[upper + 1] + pose.turn[upper].turn(rig.rest[upper] - rig.rest[upper + 1]);
+        }
         let at = root.at - eye.at + turn.turn(pose.at[upper]);
         let back = hem - at;
-        let mesh = *jacket.get_or_insert_with(|| {
+        if steep {
+            // Centre the separate shoulder fold over the join. Share
+            // the bend between the upper sleeve and the jacket instead
+            // of exposing the flat end of the fold across the seam.
+            let out = (pose.at[upper] - pose.at[upper + 1]).direction_or(Vec3::Z);
+            let bisector = (out + turn.inverse().turn(back).direction_or(out)).direction_or(out);
+            let fold = upper + 20;
+            let wrap = weight * smooth(cp.reach.unwrap_or_default() / 0.45);
+            let align = Quat::NONE.blend(Quat::between(out, bisector), wrap);
+            pose.turn[fold] = align * pose.turn[upper];
+            pose.at[fold] = pose.at[upper] - align.turn(out) * (0.070 * wrap);
+        }
+        let mesh = *jacket.mesh.get_or_insert_with(|| {
             let id = MeshId::made(6);
             scene.meshes.push((id, Some(Packed::from(&jacket_panel()).into())));
             id
@@ -3844,6 +3945,9 @@ impl Gear {
         carry_pose: Option<CarryPose>,
         watch_minutes: u32,
     ) -> Option<Sleeves> {
+        if !carry_pose.as_ref().is_some_and(|cp| cp.grasp.steep() && cp.reach.is_some()) {
+            self.shoulders = [None; 2];
+        }
         let raised = carry_pose.as_ref().map_or(0., |cp| cp.contact);
         let two = carry_pose.as_ref().is_some_and(|cp| two_hands(cp.kind));
         let compass = self.compass_lift > 0.;
@@ -3904,7 +4008,8 @@ impl Gear {
             root.at += cp.shift;
             if cp.shift.length_squared() > 0.000001 || (cp.grasp != Grasp::Front && cp.kind == PART_BIG_TUB_8)
             {
-                extend_arms(&mut pose, skeleton, root, eye, &cp, scene, &mut self.jacket);
+                let jacket = Jacket { mesh: &mut self.jacket, shoulders: &mut self.shoulders, dt };
+                extend_arms(&mut pose, skeleton, root, eye, &cp, scene, jacket);
             }
             if let Some(load) = cp.seated {
                 // Express each rigid chain in the housing frame once the
@@ -7132,12 +7237,64 @@ mod tests {
             load: Joint { at, turn: dropped.turn },
             state: STATE_LOOSE,
         });
+
+        // Repeat the yard pickups with a fixed camera heading and turn
+        // the dropped load instead. Include the oblique grip reversals.
+        let aim = match kind {
+            PART_DOB_BASE => 0.39,
+            PART_EQ_HEAD => 0.21,
+            PART_HARMONIC_HEAD => 0.155,
+            _ => 0.16,
+        };
+        let y = if kind == PART_EQ_HEAD { 0.096 } else { items::resting_y_on_surface(kind, 0.) };
+        for degrees in [0, -90, 90, -150, 150, 180, 135, -135, 165, -165, 110, -110, 116, -116, 120, -120] {
+            let yaw = if kind == PART_BIG_TUB_8 { FRAC_PI_2 } else { 0. } - degrees as f32 * DEG;
+            cases.push(PickupView {
+                at: Vec3::new(-4., 0.002, 1.12),
+                yaw: 0.,
+                pitch: atan2(aim - STAND_EYES - 0.002, 0.97),
+                load: Joint { at: Vec3::new(-4., y, 0.15), turn: Quat::around(Vec3::Y, yaw) },
+                state: STATE_LOOSE,
+            });
+        }
+        if kind == PART_DOB_BASE {
+            for (degrees, height) in [(150., 0.004), (180., 0.002)] {
+                let yaw = degrees * DEG;
+                let load = Joint { at: Vec3::new(-4., 0., 0.22), turn: Quat::NONE };
+                cases.push(PickupView {
+                    at: load.at + Vec3::Y * height + Quat::around(Vec3::Y, yaw).turn(Vec3::Z) * 0.97,
+                    yaw,
+                    pitch: atan2(aim - STAND_EYES - 0.002, 0.97),
+                    load,
+                    state: STATE_LOOSE,
+                });
+            }
+        }
+        if kind == PART_BIG_TUB_8 {
+            // Include the obliques on either side of the grip reversal.
+            for degrees in [0, -45, 45, -75, 75, -90, 90, -120, 120, -135, 135, -150, 150, 180] {
+                let yaw = degrees as f32 * DEG - FRAC_PI_2;
+                for altitude in [0., 17., 30., 45., 60., 80.] {
+                    cases.push(PickupView {
+                        at: Quat::around(Vec3::Y, yaw).turn(Vec3::Z) * 0.97,
+                        yaw,
+                        pitch: atan2(items::BEARING_HEIGHT - STAND_EYES, 0.97),
+                        load: Joint {
+                            at: Vec3::Y * items::BEARING_HEIGHT,
+                            turn: Quat::around(Vec3::X, altitude * DEG),
+                        },
+                        state: STATE_FITTED,
+                    });
+                }
+            }
+        }
         cases
     }
 
     #[test]
     fn pickup_camera_and_multipart_pivots_stay_registered_from_both_sides() {
         use das_client::View;
+        let mut peak_mm = 0_f32;
         let mut view = crate::TelescopeView { gear: field_gear(), ..Default::default() };
         load_pack(&view.gear.parts, include_bytes!("../assets/gear.pack"));
         load_pack(&view.gear.harmonic, include_bytes!("../assets/harmonic.pack"));
@@ -7181,6 +7338,7 @@ mod tests {
                         let a = body(&scene, named("equipment", parent));
                         let b = body(&scene, named("equipment", child));
                         let mm = (a.at + a.turn.turn(offset)).distance(b.at) * 1000.;
+                        peak_mm = peak_mm.max(mm);
                         assert!(mm < 0.0005, "{kind} yaw {yaw} frame {frame} pivot {child}: {mm} mm");
                     }
                     if frame > 0 && view.gear.transfers[&entity].progress == 1. {
@@ -7190,6 +7348,7 @@ mod tests {
                 assert_eq!(view.gear.transfers[&entity].progress, 1.);
             }
         }
+        println!("peak pivot error {peak_mm} mm");
     }
 
     #[test]
@@ -7218,33 +7377,16 @@ mod tests {
             let spec = items::spec(kind);
             let mut faces = contact_faces(&meshes, spec.id);
             let bounds = Bounds::build(&mut faces);
-            let mut views = pickup_views(kind);
             let rocker = if support == STATE_FITTED {
                 if kind != PART_BIG_TUB_8 {
                     continue;
-                }
-                // Include the obliques on either side of the grip reversal.
-                for degrees in [0, -45, 45, -75, 75, -90, 90, -120, 120, -135, 135, -150, 150, 180] {
-                    let yaw = degrees as f32 * DEG - FRAC_PI_2;
-                    for altitude in [0., 17., 30., 45., 60., 80.] {
-                        views.push(PickupView {
-                            at: Quat::around(Vec3::Y, yaw).turn(Vec3::Z) * 0.97,
-                            yaw,
-                            pitch: atan2(items::BEARING_HEIGHT - STAND_EYES, 0.97),
-                            load: Joint {
-                                at: Vec3::Y * items::BEARING_HEIGHT,
-                                turn: Quat::around(Vec3::X, altitude * DEG),
-                            },
-                            state: STATE_FITTED,
-                        });
-                    }
                 }
                 let mut base = contact_faces(&meshes, "dobBase");
                 Some((Bounds::build(&mut base), base))
             } else {
                 None
             };
-            for PickupView { at, yaw, pitch, load, state } in views {
+            for PickupView { at, yaw, pitch, load, state } in pickup_views(kind) {
                 if state != support {
                     continue;
                 }
@@ -7271,10 +7413,14 @@ mod tests {
                 let mut gap = 0_f32;
                 let mut planted = false;
                 let mut worst_pad = 0_f32;
+                let mut depth = f32::INFINITY;
+                let mut scale_error = 0_f32;
                 let mut longest = 0_f32;
                 let span = if kind == PART_BIG_TUB_8 { Vec3::Z } else { Vec3::X };
                 let rear = start.turn.turn(span).dot(eye.turn.right()) < -0.499;
+                let mut poses = 0;
                 for tick in 0..=180 {
+                    poses += 1;
                     let t = tick as f32 * dt;
                     motion.advance(item, Entity::NONE, dt);
                     let mut cp = CarryPose::new(eye, kind, t);
@@ -7290,7 +7436,9 @@ mod tests {
                         if d > step.0 {
                             step = (d, tick, i);
                         }
-                        for j in i - 3..=i {
+                        // The mounted pickup also rotates the shoulder fold.
+                        let shoulder = (state == STATE_FITTED).then_some(i - 4);
+                        for j in (i - 3..=i).chain(shoulder).chain(shoulder.map(|s| s + 20)) {
                             let q = |s: &Sleeves| s.root.turn * IMPORT * s.pose.turn[j];
                             let a = q(&last).angle_to(q(&sleeves)) / DEG;
                             if a > turn.0 {
@@ -7300,7 +7448,9 @@ mod tests {
                         let elbow = sleeves.pose.at[i - 3];
                         for joint in [i - 4, i] {
                             let length = rig.rest[i - 3].distance(rig.rest[joint]);
-                            assert!((elbow.distance(sleeves.pose.at[joint]) - length).abs() < 0.00001);
+                            let actual = elbow.distance(sleeves.pose.at[joint]);
+                            scale_error = scale_error.max((actual / length - 1.).abs());
+                            assert!((actual - length).abs() < 0.00001);
                         }
                         if motion.world.at != start.at {
                             let anchor = motion.grasp.anchor(kind, i == 4);
@@ -7343,6 +7493,23 @@ mod tests {
                             "yaw {yaw} altitude {altitude:.1} tick {tick} below floor"
                         );
                         if let Some((tree, base)) = &rocker {
+                            // Both meshes stay fixed during reach. Check that
+                            // pose once and every pose of the moving barrel.
+                            if tick == 0 || elapsed > pickup.reach {
+                                for face in &faces {
+                                    let tri = face.map(to_world);
+                                    assert!(
+                                        !intersects(tri, tree, base),
+                                        "yaw {yaw} altitude {altitude:.1} tick {tick} tube hit rocker"
+                                    );
+                                    if pickup.grasp.steep() && world.turn != start.turn {
+                                        assert!(
+                                            tri.iter().all(|p| p.y > tree.high.y),
+                                            "yaw {yaw} altitude {altitude:.1} tick {tick} turned below rim"
+                                        );
+                                    }
+                                }
+                            }
                             let fixed: Vec<_> = points.iter().copied().map(to_world).collect();
                             assert_eq!(
                                 first_crossing(&skin, &fixed, tree, base),
@@ -7444,14 +7611,17 @@ mod tests {
                             // Measure contact on the bottom 18 mm of the
                             // barrel throughout preload, lift and carry.
                             let axis = transfer_pivot(kind).y * 1000.;
-                            if state == STATE_FITTED {
-                                assert!(
-                                    vertices.iter().zip(&points).any(|(v, p)| {
-                                        (4..20).contains(&(v[32] % 21)) && p.y < axis - 125.
-                                    }),
-                                    "yaw {yaw} altitude {altitude:.1} tick {tick} lost the underside cradle"
-                                );
-                            }
+                            let lowest = vertices
+                                .iter()
+                                .zip(&points)
+                                .filter(|(v, _)| (4..20).contains(&(v[32] % 21)))
+                                .map(|(_, p)| p.y)
+                                .fold(f32::INFINITY, f32::min);
+                            depth = depth.min(axis - lowest);
+                            assert!(
+                                depth > if state == STATE_FITTED { 125. } else { 120. },
+                                "yaw {yaw} altitude {altitude:.1} tick {tick} underside cradle {depth} mm"
+                            );
                             let lower = glove_gaps_below(&skin, &points, &bounds, &faces, axis - 100.);
                             assert!(
                                 lower.into_iter().any(|gap| gap < 0.5),
@@ -7467,7 +7637,7 @@ mod tests {
                     }
                 }
                 println!(
-                    "{} yaw {:.2} altitude {altitude:.1} turn {turn:?} step {step:?} gap {gap} pad {worst_pad} jacket {longest} state {state}",
+                    "{} yaw {:.2} altitude {altitude:.1} turn {turn:?} step {step:?} gap {gap} pad {worst_pad} jacket {longest} state {state} poses {poses} depth {depth} scale error {scale_error}",
                     spec.id,
                     yaw / DEG
                 );
