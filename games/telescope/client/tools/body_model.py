@@ -61,9 +61,22 @@ def portrait(picture):
     # Both sclerae share the unused square below the hair. The cap
     # replaces the centre of each globe, so leave no painted iris beneath it.
     dy, dx = np.mgrid[-160:160, -160:160] + .5
-    r = np.hypot(dx, dy-18)
-    shade = np.clip((r-84)/58, 0, 1)**2
-    eye = [182, 179, 168] - shade[:, :, None]*[69, 94, 94]
+    # The front rim projects to a radius of 71 texels. Continue the
+    # curved lash shadow across the cap and globe, with a soft penumbra
+    # over the upper 1.5 mm of the opening. The glint uses no texture.
+    r = np.hypot(dx, dy)
+    lid = np.clip((.003*dx**2 - 22 - dy)/16, 0, 1)
+    lid = lid*lid*(3-2*lid)
+    shade = np.clip((r-72)/75, 0, 1)**2
+    sclera = [172, 168, 157] - shade[:, :, None]*[54, 76, 77]
+    # Let warm inner fibres show through the blue-grey iris. Feather
+    # the value at its outer ring while retaining the dark limbal edge.
+    angle = np.arctan2(dy, dx)
+    grain = 6*np.sin(43*angle + .11*r) + 4*np.cos(71*angle - .14*r)
+    inner = np.clip((46-r)/16, 0, 1)
+    iris = [217, 221, 221] + inner[:, :, None]*[31, 14, -4] + grain[:, :, None]
+    fade = np.clip((r-45)/12, 0, 1)[:, :, None]
+    eye = (iris*(1-fade) + sclera*fade) * (1-.22*lid[:, :, None])
     result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (704, 704))
     return result
 
@@ -318,7 +331,7 @@ def iris_layout(segments, for_rays):
 def corneas(scene, part, indices, eye, points, normals, head, folder, for_rays):
     """Keep the textured sclera and replace its front fan with a skinned cap."""
     face = scene['materials'][part['material']]
-    gloss = dict(face['pbrMetallicRoughness'], roughnessFactor=.02)
+    gloss = dict(face['pbrMetallicRoughness'], roughnessFactor=.24)
     cornea = len(scene['materials'])
     scene['materials'].append(dict(face, name='cornea', pbrMetallicRoughness=gloss))
 
@@ -369,19 +382,20 @@ def corneas(scene, part, indices, eye, points, normals, head, folder, for_rays):
         yield dict(part, indices=len(accessors)-1, material=material)
         start = end
 
-    yield from iris_mesh(scene, folder, head, caps, triangles, band, fibre)
+    texture = gloss['baseColorTexture']
+    yield from iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture)
 
 
-def iris_mesh(scene, folder, head, caps, triangles, band, fibre):
+def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
     # Alternate adjacent radial fibres. The material seams also keep the
     # reducer from collapsing the concentric rings in the mirror level.
     white = [(255, 255, 255), (254, 254, 254)]
     bands = [
-        ('limbus', [(6, 12, 19), (10, 17, 26)]),
-        ('iris', [(68, 109, 139), (88, 131, 156)]),
+        ('limbus', [(31, 43, 52), (40, 55, 64)]),
+        ('iris', [(87, 125, 149), (107, 146, 167)]),
         ('pupil', [(0, 0, 0), (1, 1, 2)]),
         ('catchlight', white),
-        ('sclera', [(144, 140, 132), (146, 142, 134)]),
+        ('sclera', [(247, 247, 247), (250, 250, 250)]),
     ]
     if 'fringe' in band:
         bands.append(('fringe', white))
@@ -405,15 +419,21 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre):
                  JOINTS_0=attribute(np.tile([head, 0, 0, 0], (len(xyz), 1)), 'VEC4', 5123),
                  WEIGHTS_0=attribute(np.tile([1, 0, 0, 0], (len(xyz), 1)), 'VEC4'))
 
+    uv = (864 + xy * [9.45, -9.45])/1024
+    shaded = dict(attrs, TEXCOORD_0=attribute(np.tile(uv, (2, 1)), 'VEC2'))
+
     def surface(name, color, order, strength=0):
         pbr = dict(baseColorFactor=[(v/255)**2.2 for v in color]+[1], metallicFactor=0, roughnessFactor=.02)
+        tint = name.startswith(('limbus', 'iris', 'sclera'))
+        if tint:
+            pbr.update(baseColorTexture=texture, roughnessFactor=.24)
         material = dict(name=name, pbrMetallicRoughness=pbr)
         if strength:
             material.update(emissiveFactor=[1, 1, 1],
                             extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=strength)))
         scene['materials'].append(material)
         both = np.concatenate((order, order + len(xyz)//2))
-        return dict(attributes=attrs, indices=attribute(both, 'SCALAR', 5123),
+        return dict(attributes=shaded if tint else attrs, indices=attribute(both, 'SCALAR', 5123),
                     material=len(scene['materials'])-1)
 
     # The importer packs strengths from 0 to 8 into one byte for rays.
