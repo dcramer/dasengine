@@ -13,7 +13,7 @@ use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
 use das_math::{Quat, Vec3, acos, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
-use das_physics::{Collider, Form, Space, What, form, layer};
+use das_physics::{Collider, Form, Placed, Space, What, form, gap, layer};
 use das_place::Spot;
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 
@@ -2002,6 +2002,76 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
 /// gear collider so enabling `layer::SOLID` never shoves the player backward or upward.
 const PLAYER_DROP_CLEARANCE_M: f32 = 0.08;
 
+/// Minimum 3D clearance between a dropped gear item's collider and any other physical
+/// `GearItem` in the world so `Q` never releases equipment overlapping a mount, tripod,
+/// or loose/home gear part.
+const EQUIPMENT_DROP_CLEARANCE_M: f32 = 0.04;
+
+/// True if `entity` is attached (directly or through nested accessories such as
+/// filter -> eyepiece -> tube) to `ancestor`.
+fn is_gear_descendant(world: &World, mut entity: Entity, ancestor: Entity) -> bool {
+    for _ in 0..4 {
+        let Some(gear) = world.get::<GearItem>(entity) else { return false };
+        if gear.parent == ancestor {
+            return true;
+        }
+        if gear.parent.is_none() {
+            return false;
+        }
+        entity = gear.parent;
+    }
+    false
+}
+
+/// True if `entity` or any ancestor it is fitted onto is currently carried.
+fn is_gear_carried(world: &World, mut entity: Entity) -> bool {
+    for _ in 0..4 {
+        let Some(gear) = world.get::<GearItem>(entity) else { return false };
+        if gear.state == STATE_CARRIED {
+            return true;
+        }
+        if gear.state != STATE_FITTED || gear.parent.is_none() {
+            return false;
+        }
+        entity = gear.parent;
+    }
+    false
+}
+
+/// Deterministic 3D collider overlap test against every other physical `GearItem` in `place`,
+/// ignoring `item` itself, descendants attached to `item`, and any carried equipment.
+fn overlaps_other_gear(
+    world: &World,
+    item: Entity,
+    part: &PartSpec,
+    release_pos: Vec3,
+    turn: Quat,
+    place: Entity,
+) -> bool {
+    let candidate =
+        Placed { form: Form::of(&collider_for(part, true)), at: release_pos + turn.turn(part.middle), turn };
+    for (other_e, other_spot, other_gear) in all_gear(world) {
+        if other_e == item
+            || other_spot.place != place
+            || other_gear.state == STATE_CARRIED
+            || is_gear_descendant(world, other_e, item)
+            || is_gear_carried(world, other_e)
+        {
+            continue;
+        }
+        let other_part = spec(other_gear.kind);
+        let other = Placed {
+            form: Form::of(&collider_for(other_part, true)),
+            at: other_spot.at.narrow() + other_spot.turn.turn(other_part.middle),
+            turn: other_spot.turn,
+        };
+        if gap(&candidate, &other).distance < EQUIPMENT_DROP_CLEARANCE_M {
+            return true;
+        }
+    }
+    false
+}
+
 /// Compute `(back_extent, front_extent)` of `part`'s collider relative to `Spot.at` along
 /// horizontal unit vector `dir` (pointing away from the player).
 /// `back_extent` is how far the collider reaches back toward the player (`>= half_extent`),
@@ -2947,13 +3017,13 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     let space = world.derived_before::<Space>();
     let solids = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
     let radius = player_capsule_radius(world, player) + PLAYER_DROP_CLEARANCE_M;
-    let landing = |heading: f32, crosswise: bool| {
+    let landing = |heading: f32, extra_ahead: f32, crosswise: bool| {
         let facing = Quat::around(Vec3::Y, heading);
         let dir = facing.forward();
         let turn = if crosswise { facing * Quat::around(Vec3::Y, FRAC_PI_2) } else { facing };
         let (back, front) = item_extents_along(part, turn, dir);
         let minimum = radius + back;
-        let mut ahead = base_ahead.max(minimum);
+        let mut ahead = base_ahead.max(minimum) + extra_ahead;
         let mut surface = p_pos.y;
         if let Some(space) = &space {
             // Sweep the entire leading edge, including the low cabinet and
@@ -2980,6 +3050,9 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
             }
             let above = Spot { at: (origin + dir * ahead).wide(), ..eye };
             if let Some(hit) = space.ray(world, &above, -Vec3::Y * 3., solids) {
+                if hit.normal.y < 0.85 {
+                    return None;
+                }
                 surface = origin.y - 3. * hit.part;
             }
         }
@@ -2992,17 +3065,27 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
                 return None;
             }
         }
+        if overlaps_other_gear(world, item, part, at, turn, eye.place) {
+            return None;
+        }
         Some((at, turn, surface))
     };
-    // Prefer straight ahead, rotating long tubes first. In a tight aisle
-    // move to the nearest clear side instead of shrinking the capsule gap.
+    // Prefer straight ahead, rotating elongated items first. When solid equipment
+    // or architecture occupies the primary spot, test nearby front/lateral offsets
+    // at natural drop distance before stepping outward, never shrinking the player
+    // capsule gap or overlapping existing gear.
     let yaw = atan2(-flat.x, -flat.z);
-    let Some((release, turn, surface_y)) =
-        [0., 30., -30., 60., -60., 90., -90.].into_iter().find_map(|angle| {
-            let heading = yaw + angle * DEG;
-            landing(heading, false)
-                .or_else(|| if part.size.z > part.size.x * 1.25 { landing(heading, true) } else { None })
-        })
+    let elongated = part.size.z > part.size.x * 1.25;
+    let try_angle = |angle: f32, extra: f32| {
+        let heading = yaw + angle * DEG;
+        landing(heading, extra, false)
+            .or_else(|| if elongated { landing(heading, extra, true) } else { None })
+    };
+    let front_angles = [0.0_f32, 22., -22., 45., -45., 68., -68., 90., -90., 115., -115.];
+    let Some((release, turn, surface_y)) = [0.0_f32, 0.35, 0.65]
+        .into_iter()
+        .find_map(|extra| front_angles.into_iter().find_map(|angle| try_angle(angle, extra)))
+        .or_else(|| [145.0_f32, -145., 180.].into_iter().find_map(|angle| try_angle(angle, 0.0)))
     else {
         return false;
     };
@@ -3456,6 +3539,212 @@ mod drop_tests {
             world.refresh::<Space>();
             walk(&mut world, player, &Wish::default(), dt);
             assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+        }
+    }
+
+    fn setup_drop_world() -> (World, Entity, [Entity; PART_COUNT], Entity) {
+        let mut world = World::new();
+        world.tick = 1;
+        world.register::<Spot>();
+        world.register::<Place>();
+        das_physics::register(&mut world);
+        das_movement::register(&mut world);
+        register(&mut world);
+        let place = world.spawn((Spot::default(), Place { gravity: -Vec3::Y * 9.81, ..Place::default() }));
+        for block in crate::yard::layout() {
+            world.spawn((
+                Spot { at: block.middle.wide(), turn: block.turn, place },
+                Collider { size: block.size, form: block.form, ..Collider::default() },
+            ));
+        }
+        let gear = spawn_gear(&mut world, place);
+        let player = world.spawn((
+            Spot { at: Vec3::new(0.0, 0.0, 5.0).wide(), turn: Quat::NONE, place },
+            Walker::default(),
+            Legs { height: STAND_HEIGHT, eyes: STAND_EYES, radius: 0.35, ..Legs::default() },
+            Collider {
+                form: form::CAPSULE,
+                size: Vec3::new(0.70, STAND_HEIGHT, 0.70),
+                middle: Vec3::Y * (STAND_HEIGHT * 0.5),
+                layers: layer::BODY,
+            },
+        ));
+        world.refresh::<Space>();
+        (world, place, gear, player)
+    }
+
+    fn lowest_collider_y(world: &World, entity: Entity, kind: u32) -> f32 {
+        let spot = world.get::<Spot>(entity).unwrap();
+        let part = spec(kind);
+        let placed = Placed {
+            form: Form::of(&collider_for(part, true)),
+            at: spot.at.narrow() + spot.turn.turn(part.middle),
+            turn: spot.turn,
+        };
+        placed.furthest_point(-Vec3::Y).y
+    }
+
+    fn collider_gap(world: &World, a: Entity, a_kind: u32, b: Entity, b_kind: u32) -> f32 {
+        let a_spot = world.get::<Spot>(a).unwrap();
+        let b_spot = world.get::<Spot>(b).unwrap();
+        let a_part = spec(a_kind);
+        let b_part = spec(b_kind);
+        let pa = Placed {
+            form: Form::of(&collider_for(a_part, true)),
+            at: a_spot.at.narrow() + a_spot.turn.turn(a_part.middle),
+            turn: a_spot.turn,
+        };
+        let pb = Placed {
+            form: Form::of(&collider_for(b_part, true)),
+            at: b_spot.at.narrow() + b_spot.turn.turn(b_part.middle),
+            turn: b_spot.turn,
+        };
+        gap(&pa, &pb).distance
+    }
+
+    #[test]
+    fn critic37_big_tub_q_drop_behind_dob_base_clears_rocker_and_ground() {
+        let dt = 1. / 60.;
+        let base_at = Vec3::new(-3.5, 0.0, 4.5);
+        for release_dist in [0.97_f32, 0.85_f32] {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let base = gear[PART_DOB_BASE as usize];
+            let tube = gear[PART_BIG_TUB_8 as usize];
+
+            // 1. Place Dob Base on backyard lawn and fit Big Tub 8" onto Dob Base.
+            assert!(pick_up(&mut world, player, base));
+            assert!(place_base(&mut world, player, base, base_at, 0.0));
+            assert!(pick_up(&mut world, player, tube));
+            assert!(fit_item(&mut world, player, tube, base));
+
+            // 2. Stand `release_dist` behind Dob Base facing it (-Z), lift Big Tub 8", press Q.
+            let stand = Vec3::new(base_at.x, 0.0, base_at.z + release_dist);
+            world.insert(player, Spot { at: stand.wide(), turn: Quat::NONE, place });
+            world.insert(player, Walker { pitch: -0.35, ..Walker::default() });
+            for _ in 0..5 {
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+            }
+            let player_before = world.get::<Spot>(player).unwrap().at;
+
+            assert!(remove_item(&mut world, player, tube));
+            for _ in 0..6 {
+                step_gear(&mut world, dt);
+            }
+            assert!(drop_item(&mut world, player, tube));
+            assert_eq!(world.get::<GearItem>(tube).unwrap().state, STATE_LOOSE);
+
+            // 3. Step das_forces physics + walker for 180 ticks until settled.
+            for tick in 0..180 {
+                step_gear(&mut world, dt);
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+                assert_eq!(
+                    world.get::<Spot>(player).unwrap().at,
+                    player_before,
+                    "release_dist={release_dist} m: player shoved on tick {tick}"
+                );
+            }
+
+            let lowest_y_mm = lowest_collider_y(&world, tube, PART_BIG_TUB_8) * 1000.0;
+            let sep_mm = collider_gap(&world, tube, PART_BIG_TUB_8, base, PART_DOB_BASE) * 1000.0;
+            let vel = world.get::<Moving>(tube).unwrap().velocity.length();
+            assert!(vel < 0.01, "release_dist={release_dist} m: tube failed to settle (vel={vel:.4})");
+            assert!(
+                lowest_y_mm >= -5.0,
+                "release_dist={release_dist} m: Big Tub 8\" buried underground ({lowest_y_mm:.3} mm)"
+            );
+            assert!(
+                sep_mm > 0.0,
+                "release_dist={release_dist} m: Big Tub 8\" overlaps Dob Base ({sep_mm:.3} mm)"
+            );
+        }
+    }
+
+    #[test]
+    fn q_drop_clears_steel_tripod_shed_gear_and_keeps_open_space_straight_ahead() {
+        let dt = 1. / 60.;
+
+        // 1. Open space with no equipment ahead still drops straight ahead identically.
+        {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let tube = gear[PART_BIG_TUB_8 as usize];
+            let stand = Vec3::new(-4.0, 0.0, 5.0);
+            world.insert(player, Spot { at: stand.wide(), turn: Quat::NONE, place });
+            for _ in 0..5 {
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+            }
+            let before = world.get::<Spot>(player).unwrap().at;
+            assert!(pick_up(&mut world, player, tube));
+            assert!(drop_item(&mut world, player, tube));
+            let dropped = world.get::<Spot>(tube).unwrap().at.narrow();
+            assert!((dropped.x - stand.x).abs() < 1e-4 && dropped.z < stand.z - 0.9);
+            for _ in 0..120 {
+                step_gear(&mut world, dt);
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+                assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+            }
+            assert!(lowest_collider_y(&world, tube, PART_BIG_TUB_8) * 1000.0 >= -5.0);
+        }
+
+        // 2. Meridian 8", HM5, and EQ5 dropped right in front of Steel Tripod clear the tripod cleanly.
+        for kind in [PART_MERIDIAN_8, PART_HARMONIC_HEAD, PART_EQ_HEAD] {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let tripod = gear[PART_TRIPOD as usize];
+            let item = gear[kind as usize];
+            let tripod_at = Vec3::new(-3.5, 0.0, 4.5);
+            assert!(pick_up(&mut world, player, tripod));
+            assert!(place_base(&mut world, player, tripod, tripod_at, 0.0));
+
+            let stand = Vec3::new(tripod_at.x, 0.0, tripod_at.z + 0.90);
+            world.insert(player, Spot { at: stand.wide(), turn: Quat::NONE, place });
+            for _ in 0..5 {
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+            }
+            let before = world.get::<Spot>(player).unwrap().at;
+            assert!(pick_up(&mut world, player, item));
+            assert!(drop_item(&mut world, player, item));
+
+            for _ in 0..150 {
+                step_gear(&mut world, dt);
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+                assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+            }
+            let lowest_mm = lowest_collider_y(&world, item, kind) * 1000.0;
+            let sep_mm = collider_gap(&world, item, kind, tripod, PART_TRIPOD) * 1000.0;
+            assert!(lowest_mm >= -5.0, "kind={kind} buried at {lowest_mm:.3} mm");
+            assert!(sep_mm > 0.0, "kind={kind} overlapped Steel Tripod ({sep_mm:.3} mm)");
+        }
+
+        // 3. Inside shed right in front of Dob Base at its home spot: Q drop clears Dob Base, walls, and walker.
+        {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let base = gear[PART_DOB_BASE as usize];
+            let hm5 = gear[PART_HARMONIC_HEAD as usize];
+            let base_home = spec(PART_DOB_BASE).home_at;
+            let stand = Vec3::new(base_home.x, 0.049, base_home.z + 0.90);
+            world.insert(player, Spot { at: stand.wide(), turn: Quat::NONE, place });
+            for _ in 0..5 {
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+            }
+            let before = world.get::<Spot>(player).unwrap().at;
+            assert!(pick_up(&mut world, player, hm5));
+            assert!(drop_item(&mut world, player, hm5));
+            for _ in 0..150 {
+                step_gear(&mut world, dt);
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+                assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+            }
+            let lowest_mm = lowest_collider_y(&world, hm5, PART_HARMONIC_HEAD) * 1000.0;
+            let sep_mm = collider_gap(&world, hm5, PART_HARMONIC_HEAD, base, PART_DOB_BASE) * 1000.0;
+            assert!(lowest_mm >= 40.0, "shed floor is 45 mm; HM5 sank to {lowest_mm:.3} mm");
+            assert!(sep_mm > 0.0, "shed HM5 overlapped Dob Base ({sep_mm:.3} mm)");
         }
     }
 }

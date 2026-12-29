@@ -1,9 +1,10 @@
 //! End-to-end integration tests using real player controls only. No state edits or teleports.
+use das_asset::POINT_BYTES;
 use das_forces::Moving;
 use das_game::Lamp;
 use das_math::{Vec3, acos, asin, atan2, cos, sin};
 use das_movement::{Legs, Walker};
-use das_physics::{Form, Space, What, layer};
+use das_physics::{Collider, Form, Placed, Space, What, gap, layer};
 use das_place::Spot;
 use das_render::{Card, MeshId, Packed, PuffKind, SkinNumber, named};
 use das_try::Play;
@@ -9883,4 +9884,223 @@ fn wave25c_big_tub_close_place_drop_zero_shove_and_f9_trapezium_68_of_68() {
         "expected >= 64/68 targets verified above horizon across seasons, got {}",
         verified_ids.len()
     );
+}
+
+/// Reconstruct the lowest world-space vertex Y of the rendered body matching `body_id`.
+fn lowest_rendered_mesh_y(game: &Game, body_id: u64) -> f32 {
+    let seat = &game.seats[0];
+    let scene = seat.scene.as_ref().expect("scene must be rendered");
+    let body = scene
+        .bodies
+        .iter()
+        .find(|b| b.id == body_id)
+        .unwrap_or_else(|| panic!("missing rendered body id {body_id}"));
+    let packed = seat.made.get(&body.mesh).expect("packed mesh missing for rendered body");
+    let eye_at = scene.eye.at.narrow();
+    let mut min_y = f32::INFINITY;
+    for chunk in packed.points.as_chunks::<POINT_BYTES>().0 {
+        let x = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let y = f32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        let z = f32::from_le_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]);
+        let local = Vec3::new(x, y, z) * body.scale;
+        let world_y = (eye_at + body.at + body.turn.turn(local)).y;
+        min_y = min_y.min(world_y);
+    }
+    assert!(min_y.is_finite(), "mesh for body {body_id} had no vertices");
+    min_y
+}
+
+fn gear_placed(game: &Game, kind: u32) -> Placed {
+    let (_, spot) = gear_state(game, kind);
+    let part = items::spec(kind);
+    let col = Collider { size: part.size, middle: part.middle, form: part.form, ..Collider::default() };
+    Placed { form: Form::of(&col), at: spot.at.narrow() + spot.turn.turn(part.middle), turn: spot.turn }
+}
+
+fn walk_to_exact_dist_behind(game: &mut Game, target_xz: Vec3, rear_dir: Vec3, want_dist: f32) {
+    let goal =
+        Vec3::new(target_xz.x + rear_dir.x * want_dist, target_xz.y, target_xz.z + rear_dir.z * want_dist);
+    walk_to(game, goal);
+    face(game, target_xz + Vec3::Y * 0.45);
+    for _ in 0..90 {
+        let feet = game.seats[0].spot().at.narrow();
+        let dist = (feet - target_xz).along_plane(Vec3::Y).length();
+        let err = dist - want_dist;
+        if err.abs() < 0.015 {
+            break;
+        }
+        let key = if err > 0.0 { "KeyW" } else { "KeyS" };
+        game.seats[0].hold(&[key]);
+        game.steps(1);
+        game.seats[0].hold(&[]);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(10);
+    face(game, target_xz + Vec3::Y * 0.45);
+}
+
+#[test]
+fn critic37_q_drop_avoids_solid_equipment_and_never_buries_big_tub() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    let player = game.seats[0].session.me;
+
+    // 1. Exit house, fetch Dob Base from shed, and place on the flat backyard lawn (y = 0.0).
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Borealis Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    let lawn_spot = Vec3::new(-3.2, 0.0, 4.2);
+    walk_to(&mut game, Vec3::new(lawn_spot.x, 0.0, lawn_spot.z + 1.25));
+    press_e_at(&mut game, lawn_spot, "set down Borealis Dobsonian rocker base");
+    let (base_item, base_spot) = gear_state(&game, PART_DOB_BASE);
+    assert_eq!(base_item.state, STATE_FITTED);
+    let base_at = base_spot.at.narrow();
+    assert!(base_at.y.abs() < 0.01, "expected Dob Base on backyard lawn (y=0.0), got {base_at:?}");
+
+    // 2. Fetch Big Tub 8" from shed and fit onto Dob Base on the backyard lawn.
+    walk_to(&mut game, Vec3::new(1.6, 0.035, -0.7));
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(base_at.x, 0.0, base_at.z + 1.15));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
+
+    // 3. Reproduce Critic #37 at BOTH 0.97 m and 0.85 m behind Dob Base facing it.
+    for release_dist in [0.97_f32, 0.85_f32] {
+        let (_, base_spot) = gear_state(&game, PART_DOB_BASE);
+        let base_at = base_spot.at.narrow();
+        let rear_dir = (-base_spot.turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+        // Approach from the rear, lift Big Tub 8" off Dob Base with regular X control,
+        // and stand at the exact Critic #37 release distance (0.97 m or 0.85 m) facing Dob Base.
+        walk_to_exact_dist_behind(&mut game, base_at, rear_dir, release_dist.max(0.97));
+        let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+        press_x_at(&mut game, bearing, "X lift Borealis Big Tub 8″ off base");
+        assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_CARRIED);
+        if release_dist < 0.95 {
+            walk_to_exact_dist_behind(&mut game, base_at, rear_dir, release_dist);
+        }
+        let actual_dist = (game.host.world.get::<Spot>(player).unwrap().at.narrow() - base_at)
+            .along_plane(Vec3::Y)
+            .length();
+        assert!(
+            (actual_dist - release_dist).abs() < 0.03,
+            "expected player near {release_dist:.2} m behind Dob Base, got {actual_dist:.3} m"
+        );
+
+        // Record player position, press Q to drop, and step 180 physics ticks until settled.
+        let before = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        game.seats[0].press("KeyQ");
+        game.steps(180);
+        assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_LOOSE);
+
+        let after = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        let push_horiz_mm = (after - before).along_plane(Vec3::Y).length() * 1000.0;
+        let push_vert_mm = (after.y - before.y).abs() * 1000.0;
+
+        let tube_e = gear_entity(&game, PART_BIG_TUB_8);
+        let tube_vel = game.host.world.get::<Moving>(tube_e).unwrap().velocity.length();
+        let lowest_mesh_mm = lowest_rendered_mesh_y(&game, named("equipment", 0)) * 1000.0;
+        let tub_placed = gear_placed(&game, PART_BIG_TUB_8);
+        let base_placed = gear_placed(&game, PART_DOB_BASE);
+        let lowest_col_mm = tub_placed.furthest_point(-Vec3::Y).y * 1000.0;
+        let sep_mm = gap(&tub_placed, &base_placed).distance * 1000.0;
+
+        println!(
+            "Critic #37 Q-drop dist={release_dist:.2} m (actual={actual_dist:.3} m): lowest_mesh={lowest_mesh_mm:.3} mm, lowest_col={lowest_col_mm:.3} mm, sep_from_dob_base={sep_mm:.3} mm, push_h={push_horiz_mm:.3} mm, push_v={push_vert_mm:.3} mm, vel={tube_vel:.4} m/s"
+        );
+        assert!(tube_vel < 0.01, "dist={release_dist:.2} m: Big Tub 8″ failed to settle ({tube_vel:.4} m/s)");
+        assert!(
+            lowest_mesh_mm >= -5.0,
+            "dist={release_dist:.2} m: Big Tub 8″ mesh buried underground ({lowest_mesh_mm:.3} mm)"
+        );
+        assert!(
+            lowest_col_mm >= -5.0,
+            "dist={release_dist:.2} m: Big Tub 8″ collider buried underground ({lowest_col_mm:.3} mm)"
+        );
+        assert!(sep_mm > 0.0, "dist={release_dist:.2} m: Big Tub 8″ overlapped Dob Base ({sep_mm:.3} mm)");
+        assert!(
+            push_horiz_mm < 0.001 && push_vert_mm < 0.001,
+            "dist={release_dist:.2} m: player shoved (horiz={push_horiz_mm:.3} mm, vert={push_vert_mm:.3} mm)"
+        );
+
+        // Pick Big Tub 8" back up and refit onto Dob Base for the next release distance.
+        let tub_at = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+        press_e_at(&mut game, tub_at, "pick up Borealis Big Tub 8″");
+        assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_CARRIED);
+        press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Borealis Big Tub 8″");
+        assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
+    }
+
+    // 4. Verify Q drop of Meridian 8", HM5, and EQ5 right in front of Steel Tripod on the lawn!
+    items::reset_all_gear(&mut game.host.world);
+    game.steps(8);
+    let tripod_e = gear_entity(&game, PART_TRIPOD);
+    let tripod_at = Vec3::new(-3.2, 0.0, 4.2);
+    assert!(items::pick_up(&mut game.host.world, player, tripod_e));
+    assert!(items::place_base(&mut game.host.world, player, tripod_e, tripod_at, 0.0));
+    game.steps(8);
+    walk_to_exact_dist_behind(&mut game, tripod_at, Vec3::Z, 0.90);
+
+    for kind in [PART_MERIDIAN_8, PART_HARMONIC_HEAD, PART_EQ_HEAD] {
+        let ent = gear_entity(&game, kind);
+        assert!(items::pick_up(&mut game.host.world, player, ent));
+        game.steps(8);
+        face(&mut game, tripod_at + Vec3::Y * 0.45);
+        let before = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        game.seats[0].press("KeyQ");
+        game.steps(150);
+        assert_eq!(gear_state(&game, kind).0.state, STATE_LOOSE);
+
+        let after = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        let push_h = (after - before).along_plane(Vec3::Y).length() * 1000.0;
+        let push_v = (after.y - before.y).abs() * 1000.0;
+        let item_placed = gear_placed(&game, kind);
+        let tripod_placed = gear_placed(&game, PART_TRIPOD);
+        let lowest_mm = item_placed.furthest_point(-Vec3::Y).y * 1000.0;
+        let sep_mm = gap(&item_placed, &tripod_placed).distance * 1000.0;
+        println!(
+            "Tripod Q-drop kind={kind}: lowest_col={lowest_mm:.3} mm, sep_from_tripod={sep_mm:.3} mm, push_h={push_h:.3} mm, push_v={push_v:.3} mm"
+        );
+        assert!(lowest_mm >= -5.0, "kind={kind} buried at {lowest_mm:.3} mm");
+        assert!(sep_mm > 0.0, "kind={kind} overlapped Steel Tripod ({sep_mm:.3} mm)");
+        assert!(push_h < 0.001 && push_v < 0.001, "kind={kind} shoved player ({push_h:.3}, {push_v:.3} mm)");
+        assert!(items::pick_up(&mut game.host.world, player, ent));
+        assert!(items::put_home(&mut game.host.world, player, ent));
+        game.steps(6);
+    }
+
+    // 5. Verify Q drop inside the shed directly facing Dob Base at its home spot!
+    items::reset_all_gear(&mut game.host.world);
+    game.steps(8);
+    walk_to(&mut game, Vec3::new(1.6, 0.035, -0.7));
+    walk_patio_to_shed(&mut game);
+    let base_home = items::spec(PART_DOB_BASE).home_at;
+    walk_to(&mut game, Vec3::new(base_home.x, 0.045, base_home.z + 0.92));
+    face(&mut game, base_home + Vec3::Y * 0.35);
+    let hm5_e = gear_entity(&game, PART_HARMONIC_HEAD);
+    assert!(items::pick_up(&mut game.host.world, player, hm5_e));
+    game.steps(8);
+    let before = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    game.seats[0].press("KeyQ");
+    game.steps(150);
+    assert_eq!(gear_state(&game, PART_HARMONIC_HEAD).0.state, STATE_LOOSE);
+    let after = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    let push_h = (after - before).along_plane(Vec3::Y).length() * 1000.0;
+    let push_v = (after.y - before.y).abs() * 1000.0;
+    let hm5_placed = gear_placed(&game, PART_HARMONIC_HEAD);
+    let dob_placed = gear_placed(&game, PART_DOB_BASE);
+    let lowest_mm = hm5_placed.furthest_point(-Vec3::Y).y * 1000.0;
+    let sep_mm = gap(&hm5_placed, &dob_placed).distance * 1000.0;
+    println!(
+        "Shed Q-drop HM5 facing Dob Base: lowest_col={lowest_mm:.3} mm, sep_from_dob={sep_mm:.3} mm, push_h={push_h:.3} mm, push_v={push_v:.3} mm"
+    );
+    assert!(lowest_mm >= 40.0, "shed HM5 sank below 45 mm floor ({lowest_mm:.3} mm)");
+    assert!(sep_mm > 0.0, "shed HM5 overlapped Dob Base ({sep_mm:.3} mm)");
+    assert!(push_h < 0.001 && push_v < 0.001, "shed HM5 shoved player ({push_h:.3}, {push_v:.3} mm)");
 }
