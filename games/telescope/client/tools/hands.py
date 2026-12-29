@@ -530,7 +530,7 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
 // Crown each nail across its width and length, fading into the cuticle.
 // Adjust the normals by the slope of the same paraboloid.
 fn nails(mesh: &mut das_asset::Packed) {
-    for digit in [10,13,16,19,31,34,37,40] {
+    for digit in [7,10,13,16,19,28,31,34,37,40] {
         let mut nail: Vec<_> = mesh.points.as_chunks_mut::<POINT_BYTES>().0.iter_mut()
             .filter(|v| v[32]==digit && v[31]==0 && v[24]==191).collect();
         if nail.is_empty() { continue; }
@@ -538,16 +538,31 @@ fn nails(mesh: &mut das_asset::Packed) {
             f32::from_le_bytes(v[k*4..k*4+4].try_into().unwrap())));
         let centre = nail.iter().fold(Vec3::ZERO,|a,v| a+read(v))/nail.len() as f32;
         let width = nail.iter().map(|v| (read(v)-centre).abs()).fold(Vec3::ZERO,Vec3::max);
-        let outward = Vec3::X*centre.x.signum();
+        // Use the plate's own normal, including the rotated thumbnail.
+        let normal = |v: &[u8; POINT_BYTES]| Vec3::from_array(std::array::from_fn(|k|
+            i16::from_le_bytes([v[12+2*k],v[13+2*k]]) as f32/32767.));
+        let outward = nail.iter().fold(Vec3::ZERO, |a,v| a+normal(v)).direction_or(Vec3::X*centre.x.signum());
         for v in &mut nail {
             let p = read(v);
             let d = p-centre;
-            let slope = Vec3::new(0.,d.y/(width.y*width.y+1e-8),d.z/(width.z*width.z+1e-8));
-            let arch = (1.-d.dot(slope)).max(0.);
-            let normal = Vec3::from_array(std::array::from_fn(|k|
-                i16::from_le_bytes([v[12+2*k],v[13+2*k]]) as f32/32767.));
-            let n = (normal+slope*(0.0024*arch)).direction_or(outward);
-            let point = p+outward*(0.0006*arch*arch);
+            let tangent = d.along_plane(outward);
+            let slope = Vec3::from_array(std::array::from_fn(|k| {
+                let r = width.to_array()[k].max(0.003);
+                tangent.to_array()[k] / (r*r)
+            })).along_plane(outward);
+            let radius = tangent.dot(slope);
+            let arch = (1.-radius).max(0.);
+            // Roll the highlight over the rim and fade the lacquer into
+            // the bed. Leave the contact side of the fingertip untouched.
+            let edge = ((radius-0.42)*1.65).clamp(0.,1.);
+            let crown = (outward+slope*(0.002*arch+0.0014*edge)).direction_or(outward);
+            let n = normal(v).blend(crown,0.38+edge*0.36).direction_or(outward);
+            // Keep the scan's crown height and silhouette at the pads.
+            let profile = (1.-d.y*d.y/(width.y*width.y+1e-8)-d.z*d.z/(width.z*width.z+1e-8)).max(0.);
+            let point = if digit%21==7 {p} else {p+Vec3::X*(centre.x.signum()*0.0006*profile*profile)};
+            let tint = [184.-18.*edge,170.-13.*edge,158.-12.*edge];
+            v[24..27].copy_from_slice(&tint.map(|c| c as u8));
+            v[28] = (136.+22.*edge) as u8;
             for (dst,x) in v[..12].chunks_exact_mut(4).zip(point.to_array()) {
                 dst.copy_from_slice(&x.to_le_bytes());
             }
@@ -580,9 +595,9 @@ fn main() {
                         // The hand islands occupy the two lower corners. Retain
                         // broad folds, attenuate the scan's baked lighting.
                         if y >= 0.836 && (x < 0.25 || x > 0.75) {
-                            let shade = ((r-175.)*0.055).clamp(-2.5, 4.);
+                            let shade = ((r-175.)*0.10).clamp(-5., 5.);
                             let flush = ((y-0.90)*18.).clamp(0., 1.);
-                            color[j] = [163.+shade, 158.+shade-flush, 150.+shade-flush,
+                            color[j] = [153.+shade, 148.+shade-flush, 135.+shade-flush,
                                         122.-shade*0.2].map(|v| v as u8);
                             slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
                         } else {
@@ -616,7 +631,7 @@ fn main() {
                         let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
                         // A little transmission at grazing angles. Stronger
                         // red backlighting overpowers the outdoor fill.
-                        if hand { v[27] = 18; }
+                        if hand { v[27] = 11; }
                         if hand && t > -0.048 && t < -0.006 {
                             let blend = ((t+0.048)/0.014).clamp(0.,1.);
                             let tuck = (r-0.0215).max(0.)*blend/r;

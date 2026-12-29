@@ -745,18 +745,22 @@ pub fn eq_polar_bore_at(rig: &EqRigPose) -> Vec3 {
     rig.cradle_at + rig.cradle_turn.turn(-eq_ra_axis() * 0.078)
 }
 
+// Level about the support point on the ground. The adjustable
+// platform carries the head, while the feet and leg bracket keep
+// their planted frame independent of the leveling error.
+fn leveling_plate(tripod_at: Vec3, eq: EqSetup) -> (Vec3, Quat) {
+    let tilt = Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
+        * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG);
+    let az = Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG);
+    (tripod_at + tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT), (tilt * az).normalized())
+}
+
 /// Compute the connected world-space transforms for all articulated EQ mount sub-assemblies
 /// (`eq_head`, pitching `eq_cradle`, `eq_ra`, `eq_saddle`), `cw5`, and `larkspur80`
 /// from `EqSetup` and `dec_slide_m`.
 pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_slide_m: f32) -> EqRigPose {
-    let eq_tilt = (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
-        * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
-    .normalized();
-    let eq_polar_az = Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG);
-    let tripod_turn = (eq_tilt * tripod_base_turn).normalized();
-
-    let head_at = tripod_at + eq_tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT);
-    let head_turn = (eq_tilt * eq_polar_az).normalized();
+    let (head_at, head_turn) = leveling_plate(tripod_at, eq);
+    let tripod_turn = tripod_base_turn;
 
     let lat_tilt = Quat::around(Vec3::X, (eq.latitude_deg() - 40.0) * eq_sim::DEG);
     let cradle_at = head_at + head_turn.turn(EQ_PIVOT);
@@ -861,14 +865,8 @@ pub fn harmonic_rig_pose_with_dims(
     dec_slide_m: f32,
     dims: HarmonicDimensions,
 ) -> EqRigPose {
-    let eq_tilt = (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
-        * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
-    .normalized();
-    let eq_polar_az = Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG);
-    let tripod_turn = (eq_tilt * tripod_base_turn).normalized();
-
-    let head_at = tripod_at + eq_tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT);
-    let head_turn = (eq_tilt * eq_polar_az).normalized();
+    let (head_at, head_turn) = leveling_plate(tripod_at, eq);
+    let tripod_turn = tripod_base_turn;
 
     let lat_tilt = Quat::around(Vec3::X, (eq.latitude_deg() - 40.0) * eq_sim::DEG);
     let cradle_at = head_at + head_turn.turn(dims.pivot);

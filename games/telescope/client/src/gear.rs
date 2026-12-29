@@ -57,6 +57,8 @@ pub struct Gear {
     walking: f32,
     carry_time: f32,
     carry: CarryMotion,
+    step: Joint,
+    pub(crate) standing: Option<Spot>,
     transfers: BTreeMap<Entity, Transfer>,
     cap: CapMotion,
     watch: Watch,
@@ -296,6 +298,8 @@ impl Default for Gear {
             walking: 0.,
             carry_time: 0.,
             carry: CarryMotion::default(),
+            step: Joint::default(),
+            standing: None,
             transfers: BTreeMap::new(),
             cap: CapMotion::default(),
             watch: Watch::default(),
@@ -355,6 +359,12 @@ struct Transfer {
     releasing: bool,
     brisk: bool,
     placement: Option<Vec3>,
+    reach_seconds: f32,
+    travel_seconds: f32,
+    // A second tap can arrive while the first reach is still empty.
+    grasp_left: f32,
+    grasp_seconds: f32,
+    steady: f32,
 }
 
 fn two_hands(kind: u32) -> bool {
@@ -362,14 +372,8 @@ fn two_hands(kind: u32) -> bool {
 }
 
 fn handling_seconds(kind: u32) -> f32 {
-    let mass = items::spec(kind).mass_kg;
-    if two_hands(kind) {
-        0.48 + 0.10 * (mass / 10.).min(1.)
-    } else if items::is_eyepiece(kind) || items::is_filter(kind) || kind == PART_BARLOW_2X {
-        0.28
-    } else {
-        0.36 + 0.045 * mass
-    }
+    // The empty hand needs time to come up from the walking pose.
+    1.30 + 0.30 * (items::spec(kind).mass_kg / 10.).min(1.)
 }
 
 // Vector from the seat to the open end, in the seat's own frame.
@@ -396,34 +400,118 @@ fn loose_pose(kind: u32, mut pose: Joint) -> Joint {
 }
 
 impl Transfer {
-    fn advance(&mut self, item: GearItem, me: Entity, at: Vec3, dt: f32) {
+    fn advance(&mut self, item: GearItem, me: Entity, at: Vec3, dt: f32) -> bool {
         let state = (item.state, item.holder, item.parent);
         match self.state.replace(state) {
             None => self.progress = 1.,
             Some(old) if old != state => {
                 self.start = self.world;
                 self.from_joints = self.joints;
-                self.progress = 0.;
+                let returning = self.releasing && item.state == STATE_CARRIED;
                 self.releasing = old.0 == STATE_CARRIED && old.1 == me;
+                self.grasp_seconds = self.reach_seconds.max(0.30 * self.duration);
+                self.grasp_left = if self.releasing { (1. - self.progress / 0.30).max(0.) } else { 0. };
+                self.progress = if returning { 0.30 * ((1. - self.progress) / 0.22).min(1.) } else { 0. };
+                self.reach_seconds = 0.;
+                self.travel_seconds = 0.;
+                self.steady = 0.;
                 // E and Q both replicate as Loose. Match the preceding E
                 // surface preview in XZ (the replicated Y settles under gravity).
                 let placed =
                     self.placement.take().is_some_and(|p| (at - p).along_plane(Vec3::Y).length() < 0.05);
                 self.brisk = item.state == STATE_LOOSE && !placed;
-                self.duration = if item.state == STATE_FITTED && items::is_filter(item.kind) {
+                self.duration = if !self.releasing && item.state != STATE_CARRIED {
+                    // A replicated change of parent without a player transfer.
+                    0.34
+                } else if item.state == STATE_FITTED && items::is_filter(item.kind) {
                     // Leave 280 ms for the last quarter turn.
                     0.28 / 0.23
                 } else {
                     handling_seconds(item.kind) * if self.brisk { 0.75 } else { 1. }
                 };
+                return true;
             }
-            _ if self.progress < 1. => self.progress = (self.progress + dt / self.duration).min(1.),
+            _ if self.progress < 1. => {
+                let picking = item.state == STATE_CARRIED;
+                let stages = if picking {
+                    [(0.30, self.reach_seconds), (0.85, self.travel_seconds), (1., 0.)]
+                } else {
+                    [(0.55, self.travel_seconds), (0.78, 0.), (1., self.reach_seconds)]
+                };
+                let mut remaining = dt;
+                if self.grasp_left > 0. {
+                    let wait = self.grasp_left * self.grasp_seconds;
+                    self.grasp_left = (self.grasp_left - dt / self.grasp_seconds).max(0.);
+                    remaining = (dt - wait).max(0.);
+                }
+                let mut start = 0.;
+                for (end, seconds) in stages {
+                    if self.progress < end {
+                        let rate = if self.steady > 0. && end == 0.55 {
+                            seconds.max(0.45) / 0.55
+                        } else if self.steady > 0. && end == 0.78 {
+                            0.16 / 0.23
+                        } else {
+                            if self.steady > 0. {
+                                let held = self.steady.min(remaining);
+                                self.steady -= held;
+                                remaining -= held;
+                            }
+                            (seconds / (end - start)).max(self.duration)
+                        };
+                        let next = (self.progress + remaining / rate).min(end);
+                        remaining = (remaining - (next - self.progress) * rate).max(0.);
+                        self.progress = next;
+                    }
+                    start = end;
+                }
+            }
             _ => {}
+        }
+        false
+    }
+
+    // Budget time once the actual attachment frame is known. Lengthen
+    // only the approach or loaded travel, never the final screw turn.
+    fn pace(&mut self, kind: u32, target: Joint) {
+        let offset = |left| crate::grips::contact(kind, left).frame().0;
+        let a = offset(false);
+        let b = if two_hands(kind) { offset(true) } else { a };
+        let centre = (a + b) * 0.5;
+        let span = self.start.child(centre, Quat::NONE).at.distance(target.child(centre, Quat::NONE).at);
+        // A teleport or snapshot from a different room cannot be a
+        // local interaction. Never send the camera across the map.
+        if span > items::INTERACT_REACH + 1. {
+            self.duration = f32::EPSILON;
+            return;
+        }
+        let angle = self.start.turn.angle_to(target.turn);
+        let sweep = angle * (0.5 * a.distance(b));
+        self.reach_seconds = 0.27 + 0.80 * (span + sweep);
+        if items::is_tube(kind) {
+            self.reach_seconds += 0.75;
+        } else if kind == PART_TRIPOD {
+            // The fingers must clear the near pair of splayed legs.
+            self.reach_seconds += 0.96;
+        } else if kind == PART_ALTAZ_HEAD && span > 0.3 {
+            self.reach_seconds += 0.45;
+        }
+        self.travel_seconds = 0.70 * (span + sweep + 0.12);
+        if self.releasing
+            && items::is_equatorial_mount(kind)
+            && self.state.is_some_and(|s| s.0 == STATE_FITTED)
+        {
+            // Stop at the pier, then steady the head while the feet of
+            // the casting take its weight before opening the fingers.
+            self.travel_seconds = 0.62 * (span + sweep);
+            self.steady = (0.78 * self.duration - self.travel_seconds.max(0.45) - 0.16).max(0.);
         }
     }
 
     fn contact(&self, item: GearItem) -> f32 {
-        if item.state == STATE_CARRIED {
+        if self.grasp_left > 0. {
+            smooth(1. - self.grasp_left)
+        } else if item.state == STATE_CARRIED {
             smooth(self.progress / 0.30)
         } else {
             1. - smooth((self.progress - 0.78) / 0.22)
@@ -615,6 +703,7 @@ struct CarryPose {
     clip: &'static Clip,
     seconds: f32,
     hands: Joint,
+    carried: Joint,
     part: Joint,
     contact: f32,
     cradle_tilt: Quat,
@@ -683,6 +772,7 @@ impl CarryPose {
             clip,
             seconds,
             hands,
+            carried: part,
             part,
             contact: 1.,
             cradle_tilt: Quat::NONE,
@@ -702,6 +792,24 @@ impl CarryPose {
             let down = if motion.brisk { 0.30 } else { 0.20 };
             self.settling = down * (smooth((t - 0.59) / 0.19) - smooth((t - 0.78) / 0.17));
         }
+    }
+
+    fn stance(&self) -> Joint {
+        if self.cap {
+            return self.hands;
+        }
+        // Move the sockets together before solving either elbow. A long
+        // load turning end-on needs a step around it, keeping the original
+        // left and right grips. A single hand can rotate at the wrist.
+        let turn = if two_hands(self.kind) {
+            (self.part.turn * self.carried.turn.inverse()).normalized()
+        } else {
+            Quat::NONE
+        };
+        let grip = crate::grips::contact(self.kind, false).frame().0;
+        let from = self.carried.child(grip, Quat::NONE).at;
+        let to = self.part.child(grip, Quat::NONE).at;
+        Joint { at: to + turn.turn(self.hands.at - from), turn: (turn * self.hands.turn).normalized() }
     }
 
     fn root(&self, pose: &mut Pose, rig: &Skeleton, bone: impl Fn(&str) -> Option<usize>) -> Joint {
@@ -724,38 +832,23 @@ impl CarryPose {
         });
         let key = sample(self.clip.keys, 0.);
         let scan = key.turn.inverse() * IMPORT;
-        let local = IMPORT * self.hands.turn.inverse();
+        let hands = self.stance();
+        let local = IMPORT * hands.turn.inverse();
         let object = local * self.part.turn;
         let pair = two_hands(self.kind);
         let other = if pair { crate::grips::contact(self.kind, true) } else { right };
-        // The import is a half turn about Y. In this frame positive X
-        // is observer left. Pass through an open, separated stance when
-        // two sockets project onto one another, including end-on tubes.
-        let span = other.frame().0 - right.frame().0;
-        let width = object.turn(span).x;
-        let swap = pair && width < 0.;
-        let edge_on = if pair { 1. - smooth(width.abs() / (0.53 * span.length())) } else { 0. };
         for left in [false, true] {
             if left && !pair {
                 continue;
             }
-            let grip = if left != swap { other } else { right };
-            let relaxed = if left { other } else { right };
+            let grip = if left { other } else { right };
             let hand = if left { bone("LHand").unwrap() } else { wrist };
             let upper = hand - 4;
             let sign = if left { 1. } else { -1. };
             let reflect = |v: Vec3| if left { Vec3::new(-v.x, v.y, v.z) } else { v };
             let (offset, turn) = grip.frame();
-            let locked = local.turn(self.part.at - self.hands.at) + object.turn(offset);
-            let shoulder = pose.at[upper];
-            let limit = arm_reach(rig, upper);
-            let distance = locked.distance(shoulder);
-
-            let outside = smooth((distance - limit - 0.032) / 0.10);
-            // Open before the last 44 mm of shoulder reserve runs out.
-            // A remote socket must never pull a sleeve across the yard.
-            let open = (1. - self.contact).max(edge_on).max(outside);
-            let rest = Vec3::new(sign * 0.230, -0.355, 0.235);
+            let locked = local.turn(self.part.at - hands.at) + object.turn(offset);
+            let open = 1. - self.contact;
             let centre = match self.kind {
                 PART_BAHTINOV => MOUTH,
                 PART_BIG_TUB_8 => Vec3::Y * 0.118,
@@ -766,27 +859,22 @@ impl CarryPose {
             };
             let away = object.turn((offset - centre).direction_or(Vec3::Y));
             let spread = Vec3::X * sign;
-            let separation = smooth(open / 0.45);
+            let separation = smooth(open / 0.20);
             let lateral = object.turn(turn.turn(-spread));
             // Clear the yokes along the scanned pinch axis. On the camera
             // barrel and the tripod the pads part radially around the grip.
             let travel = match self.kind {
+                PART_FILTER_MOON | PART_FILTER_UHC => object.turn(Vec3::new(0.08, -0.03, -0.02)),
+                PART_BURROW_127 => object.turn(Vec3::new(-0.10, 0.037, 0.)),
                 PART_CMOS_CAMERA => away * 0.10,
                 PART_TRIPOD => spread * 0.080,
                 PART_EQ_HEAD | PART_ALTAZ_HEAD | PART_HARMONIC_HEAD | PART_CW25 | PART_CW15
                 | PART_BAHTINOV => lateral * 0.10,
                 _ => away * 0.079 + spread * 0.028,
             };
-            let mut goal = locked + travel * separation;
-            let brace = Vec3::new(sign * 0.30, -0.25, 0.30);
-            goal = goal.blend(brace, smooth((edge_on.max(outside) - 0.34) / 0.66));
-            if pair {
-                // Reserve 34 mm of cuff plus an 18 mm sight line.
-                goal.x = sign * (goal.x * sign).max(0.052);
-            }
-            goal = goal.blend(rest, smooth((1. - self.contact - 0.20) / 0.80));
+            let goal = locked + travel * separation;
             let pole = if items::is_filter(self.kind) {
-                Vec3::new(-1.65, -0.64, -0.25)
+                away * 1.5 + Vec3::new(-0.45, -0.64, -0.25)
             } else {
                 Vec3::new(sign * (1.2 + 0.45 * open), -0.72 - self.settling, -0.25)
             };
@@ -826,14 +914,14 @@ impl CarryPose {
                     _ => -0.25,
                 };
                 for (j, angle) in bends.iter().enumerate().rev() {
-                    let angle = angle + (relaxed.bends[digit][j] - angle) * edge_on;
                     let curl = angle + if j == 0 { clearance } else { 0. };
-                    let bend = curl + smooth(open / 0.28) * relax * 1.4;
+                    let ease = if self.kind == PART_ALTAZ_HEAD { 0.14 } else { 0.11 };
+                    let bend = curl + smooth(open / ease) * relax * 1.4;
                     pose.turn(rig, hand + 1 + digit * 3 + j, Quat::around(axis, bend));
                 }
             }
         }
-        self.hands
+        hands
     }
 }
 
@@ -1085,6 +1173,19 @@ impl Sleeves {
     fn follow(&self, pose: &mut Pose, rig: &Skeleton, body: &Moving, arms: &Moving, player: Joint) {
         let turn = player.turn.inverse() * self.root.turn * IMPORT;
         let offset = player.turn.inverse().turn(self.root.at - player.at);
+        // As the stride pulls a shoulder back, tip the chest toward the
+        // grip before spending the remaining clavicle travel.
+        if let Some(spine) = body.bone("Bip01_Spine") {
+            let mut lean = 0_f32;
+            for (side, weight) in [("R", self.weight[0]), ("L", self.weight[1])] {
+                let upper = body.bone(&format!("Bip01_{side}UpperArm")).unwrap();
+                let hand = arms.bone(&format!("{side}Hand")).unwrap();
+                let target = offset + turn.turn(self.pose.at[hand]);
+                let reserve = target.distance(pose.at[upper]) - arm_reach(rig, upper) - 0.055;
+                lean = lean.max(weight * reserve);
+            }
+            pose.turn(rig, spine, Quat::around(Vec3::X, -(lean * 2.6).min(0.25)));
+        }
         for (side, weight, sign) in [("R", self.weight[0], 1.), ("L", self.weight[1], -1.)] {
             if weight <= 0. {
                 continue;
@@ -1350,8 +1451,8 @@ fn grip_compass(pose: &mut Pose, rig: &Skeleton, arms: &Moving, case: Joint) -> 
         // Ease the last curl in the bezel frame, after the base turns.
         if i > 0 {
             let axis = case.turn.turn(Vec3::X);
-            pose.turn(rig, thumb + 3 * i + 2, Quat::around(axis, -0.14));
-            pose.turn(rig, thumb + 3 * i + 1, Quat::around(axis, [0., 0.04, 0.045, 0.05, 0.07][i]));
+            pose.turn(rig, thumb + 3 * i + 2, Quat::around(axis, [0., -0.24, -0.28, -0.14, -0.14][i]));
+            pose.turn(rig, thumb + 3 * i + 1, Quat::around(axis, [0., 0.063, 0.090, 0.05, 0.07][i]));
         }
     }
     Some(())
@@ -1474,6 +1575,12 @@ fn emitter(scene: &mut Scene, lens: &mut Option<MeshId>, id: u64, face: Joint, c
 }
 
 impl Gear {
+    pub fn working_eye(&self, mut spot: Spot) -> Spot {
+        spot.at += self.step.at.wide();
+        spot.turn = self.step.turn * spot.turn;
+        spot
+    }
+
     /// Set a common rack position for previews. Live racks follow the replicated eyepieces.
     #[cfg_attr(not(test), allow(dead_code, reason = "Optional preview control in the private gear module"))]
     pub fn set_focus_mm(&mut self, mm: f32) {
@@ -1577,7 +1684,16 @@ impl Gear {
         .and_then(|color| data.bone("Bip01_Head").map(|joint| (joint, color)));
         self.players.retain(|&entity, _| session.world.has::<Walker>(entity));
         for (entity, (walker, legs)) in session.world.view::<(&Walker, &Legs)>() {
-            let Some(spot) = session.shown(entity, now) else { continue };
+            let Some(mut spot) = session.shown(entity, now) else { continue };
+            // The local reflection and its shadow take the same step.
+            // Keep the soles on the ground and bend the knees for low loads.
+            let mut eyes = legs.eyes;
+            if entity == session.me && self.step.at != Vec3::ZERO {
+                spot.at += self.step.at.along_plane(Vec3::Y).wide();
+                let forward = (self.step.turn * spot.turn).forward().along_plane(Vec3::Y);
+                spot.turn = Quat::facing(forward.direction_or(spot.turn.forward()), Vec3::Y);
+                eyes += self.step.at.y;
+            }
             let at = (spot.at - scene.eye.at).narrow();
             let Some(mesh) = self.body.mesh("body", 0.) else { continue };
             let player = self.players.entry(entity).or_default();
@@ -1597,7 +1713,7 @@ impl Gear {
                 player.play(idle, true);
             }
             let mut pose = player.step(rig, &data.takes, dt);
-            let low = ((STAND_EYES - legs.eyes) / (STAND_EYES - CROUCH_EYES)).clamp(0., 1.);
+            let low = ((STAND_EYES - eyes) / (STAND_EYES - CROUCH_EYES)).clamp(0., 1.);
             if low > 0. {
                 let take = &data.takes[crouch];
                 let time = now.rem_euclid(f64::from(take.seconds())) as f32;
@@ -1649,6 +1765,8 @@ impl Gear {
             .unwrap_or_default();
         mirrors(scene, lights, &mut self.dresser_glass);
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
+        let standing =
+            self.standing.take().map_or(eye, |spot| Joint { at: spot.at.narrow(), turn: spot.turn });
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
 
@@ -1691,7 +1809,7 @@ impl Gear {
         });
         let mut carry_pose = if let Some((_, _, item)) = carried {
             self.cap.time = None;
-            let view = self.carry.update(eye, walker, two_hands(item.kind), dt);
+            let view = self.carry.update(standing, walker, two_hands(item.kind), dt);
             let cp = CarryPose::new(view, item.kind, self.carry_time + dt);
             self.carry_time = cp.seconds;
             Some(cp)
@@ -1793,9 +1911,6 @@ impl Gear {
                 optics.dec_slide_m
             }
         };
-        let eq_tilt = (Quat::around(Vec3::X, live_eq.level_x_deg * eq_sim::DEG)
-            * Quat::around(Vec3::Z, live_eq.level_z_deg * eq_sim::DEG))
-        .normalized();
         let eq_lat_tilt = Quat::around(Vec3::X, (live_eq.latitude_deg() - 40.0) * eq_sim::DEG);
         let eq_ra_rot = Quat::around(items::eq_ra_axis(), live_eq.ra_angle_rad);
         let eq_dec_rot = Quat::around(items::eq_dec_axis(), live_eq.dec_angle_rad);
@@ -1915,7 +2030,7 @@ impl Gear {
                 Joint { at: spot.at.narrow(), turn: spot.turn }
             };
             let motion = self.transfers.entry(entity).or_default();
-            motion.advance(item, session.me, spot.at.narrow(), dt);
+            let changed = motion.advance(item, session.me, spot.at.narrow(), dt);
             if is_mine {
                 motion.placement = match target.primary {
                     Some(WorldTarget::Item(ItemAction::PlaceSurface { at, .. })) => Some(at),
@@ -1923,6 +2038,14 @@ impl Gear {
                 };
             }
             let mut transfer = |target| {
+                if changed && (is_mine || motion.releasing) {
+                    if self.arms.moving("arms").is_some() {
+                        motion.pace(item.kind, target);
+                    } else if !items::is_filter(item.kind) {
+                        // No reach or withdrawal clip while the arm pack streams.
+                        motion.duration = 0.55;
+                    }
+                }
                 motion.world = motion.sample(item, target);
                 motion.world
             };
@@ -2242,7 +2365,7 @@ impl Gear {
                         base_joint
                     } else {
                         let base_turn = Quat::around(Vec3::Y, -item.az);
-                        Joint { at: base_joint.at, turn: (eq_tilt * base_turn).normalized() }
+                        Joint { at: base_joint.at, turn: base_turn }
                     };
                     let pose = transfer(pose);
                     let has_pad_or_goto = gear.iter().any(|(_, _, g)| {
@@ -2805,8 +2928,12 @@ impl Gear {
             if is_mine {
                 let cp = carry_pose.as_mut().unwrap();
                 cp.follow_transfer(motion, item);
-            } else if carried.is_none() && motion.releasing && motion.progress < 1. {
-                let mut cp = CarryPose::new(eye, item.kind, 0.);
+            } else if carried.is_none()
+                && motion.releasing
+                && motion.progress < 1.
+                && (!self.compass_auto_raise || motion.progress < 0.78)
+            {
+                let mut cp = CarryPose::new(standing, item.kind, 0.);
                 cp.follow_transfer(motion, item);
                 if releasing.as_ref().is_none_or(|(t, _)| *t > motion.progress) {
                     releasing = Some((motion.progress, cp));
@@ -2923,7 +3050,18 @@ impl Gear {
         };
         let night_cfg = items::night_config(&session.world).unwrap_or_default();
         let watch_minutes = telescope_shared::guide::night_clock_minutes(lights.elapsed, &night_cfg);
-        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, watch_minutes);
+        let sleeves = self.draw_sleeves(scene, standing, now, dt, carry_pose, watch_minutes);
+        if self.step.at != Vec3::ZERO {
+            let place = session.world.get_or_default::<Spot>(session.me).place;
+            self.step.at = crate::clamp_offset_against_solids(
+                &session.world,
+                place,
+                standing.at,
+                self.step.at,
+                0.12,
+                What::layers(layer::SOLID).without(items::LAYER_GEAR).but(session.me),
+            );
+        }
         if !compass_owned && self.compass_lift == 0. {
             let bench_turn = Quat::around(Vec3::Y, tools::SHED_COMPASS_YAW);
             let bench_j = Joint { at: tools::SHED_COMPASS, turn: bench_turn };
@@ -3038,6 +3176,7 @@ impl Gear {
         carry_pose: Option<CarryPose>,
         watch_minutes: u32,
     ) -> Option<Sleeves> {
+        self.step = Joint::default();
         let raised = carry_pose.as_ref().map_or(0., |cp| cp.contact);
         let two = carry_pose.as_ref().is_some_and(|cp| two_hands(cp.kind));
         let compass = self.compass_lift > 0.;
@@ -3065,21 +3204,60 @@ impl Gear {
         let (mut pose, root) = if let Some(cp) = carry_pose {
             let mut pose = play(cp.clip.name, 0., false)?;
             let mut root = cp.root(&mut pose, skeleton, |name| data.bone(name));
-            if cp.contact < 0.5 {
-                let mix = 1. - smooth(cp.contact * 2.);
+            // Clear the pads before backing out. Interpolate the wrist
+            // positions themselves, then recover rigid elbow lengths.
+            let mix = ((1. - cp.contact - 0.12) / 0.88).clamp(0., 1.);
+            if cp.contact < 1. {
                 let mut idle = play("idle", now as f32, true)?;
                 if self.walking > 0.001 {
                     idle.blend(&play("walk", now as f32, true)?, self.walking);
                 }
+                // Turn about the wrists, not the camera. Turning the
+                // shoulders through a half-turn otherwise swings the
+                // hands in a metre-wide arc across the load.
+                let centre = |pose: &Pose| {
+                    let right = pose.at[25];
+                    IMPORT.turn(if two { (right + pose.at[4]) * 0.5 } else { right })
+                };
+                let reach = root.child(centre(&pose), Quat::NONE);
+                let rest = eye.child(centre(&idle), Quat::NONE);
                 pose.blend(&idle, mix);
-                // Blend rotations, then restore lengths along the chain.
-                // Linear interpolation of two bent arms shortens both links.
-                for i in 0..skeleton.len() {
-                    if let Some(parent) = skeleton.parents[i] {
+                for upper in [0, 21] {
+                    let hand = upper + 4;
+                    let pole = pose.at[upper + 1] - pose.at[upper];
+                    let target = pose.at[hand];
+                    let wrist = solve_arm(&mut pose, skeleton, upper, target, pole);
+                    pose.at[hand] = wrist;
+                    for i in hand + 1..hand + 16 {
+                        let parent = skeleton.parents[i].unwrap();
                         pose.at[i] = pose.point(skeleton, parent, skeleton.rest[i]);
                     }
                 }
-                root = root.blend(eye, mix);
+                root = reach.blend(rest, mix).child(-centre(&pose), Quat::NONE);
+                let lift = match cp.kind {
+                    PART_BIG_TUB_8 | PART_BURROW_127 | PART_MERIDIAN_8 | PART_LARKSPUR_80 => 0.42,
+                    PART_ALTAZ_HEAD | PART_TRIPOD => 0.25,
+                    _ => 0.,
+                };
+                // First slide clear in the grip's frame (especially the
+                // near lip of a reverse-facing barrel), then clear the
+                // top in world space before turning back to neutral.
+                let exit = match cp.kind {
+                    PART_BIG_TUB_8 => Vec3::new(-0.32, -0.16, 0.),
+                    PART_BURROW_127 => Vec3::new(-0.13, 0.06, 0.),
+                    PART_TRIPOD => Vec3::new(-0.26, 0., 0.15),
+                    PART_FILTER_MOON | PART_FILTER_UHC => Vec3::new(0.15, 0., 0.08),
+                    PART_ALTAZ_HEAD => Vec3::Z * 0.16,
+                    PART_CMOS_CAMERA => Vec3::new(0.09, 0., 0.03),
+                    _ => Vec3::ZERO,
+                };
+                root.at.y += lift * (smooth(mix / 0.38) - smooth((mix - 0.38) / 0.62));
+                root.at += cp.part.turn.turn(exit) * (smooth(mix / 0.20) - smooth((mix - 0.20) / 0.65));
+            }
+            if !cp.cap {
+                let neutral = cp.hands.blend(eye, mix);
+                self.step.at = root.at - neutral.at;
+                self.step.turn = (root.turn * neutral.turn.inverse()).normalized();
             }
             (pose, root)
         } else {
@@ -3162,7 +3340,7 @@ impl Gear {
             id: named("sleeves", 0),
             casts: false, // Also excludes the first-person mesh from mirror rays.
             mesh,
-            at: root.at - eye.at,
+            at: root.at - scene.eye.at.narrow(),
             turn: root.turn * IMPORT,
             bones: first..scene.bones.len() as u32,
             ..Body::default()
@@ -3281,11 +3459,12 @@ mod tests {
     use das_asset::{Arriving, POINT_BYTES, Part};
     #[test]
     fn mount_pivots_and_wrists_follow_the_rendered_root_through_transfers() {
-        mount_transfers(true);
-        mount_transfers(false);
+        mount_transfers(true, false);
+        mount_transfers(false, false);
+        mount_transfers(false, true);
     }
 
-    fn mount_transfers(near: bool) {
+    fn mount_transfers(near: bool, realtime: bool) {
         let mut gear = field_gear();
         load_pack(&gear.burrow, include_bytes!("../assets/burrow.pack"));
         load_pack(&gear.harmonic, include_bytes!("../assets/harmonic.pack"));
@@ -3295,8 +3474,9 @@ mod tests {
         let entities = items::spawn_gear(&mut session.world, Entity::NONE);
         let tripod = entities[PART_TRIPOD as usize];
         session.world.get_mut::<GearItem>(tripod).unwrap().state = STATE_FITTED;
-        if near {
-            session.world.get_mut::<Spot>(tripod).unwrap().at = Vec3::new(2.023, 0.245, -5.26).wide();
+        if near || realtime {
+            let z = if realtime { -6.35 } else { -5.26 };
+            session.world.get_mut::<Spot>(tripod).unwrap().at = Vec3::new(2.023, 0.245, z).wide();
             // Start on the nearby bench. The initial shed spawn is metres
             // away and cannot be a wrist-lock fixture with rigid arms.
             for kind in [PART_EQ_HEAD, PART_HARMONIC_HEAD, PART_ALTAZ_HEAD] {
@@ -3304,7 +3484,7 @@ mod tests {
                 session.world.get_mut::<GearItem>(entity).unwrap().state = STATE_LOOSE;
                 session.world.get_mut::<GearItem>(entity).unwrap().az = 0.;
                 let mut spot = session.world.get_mut::<Spot>(entity).unwrap();
-                spot.at = Vec3::new(2., 1.15, -5.27).wide();
+                spot.at = Vec3::new(2., 1.15, if realtime { -6.45 } else { -5.27 }).wide();
                 spot.turn = Quat::NONE;
             }
         } else {
@@ -3335,8 +3515,13 @@ mod tests {
                 item.parent = if state == STATE_FITTED { tripod } else { Entity::NONE };
                 item.holder = if picking { session.me } else { Entity::NONE };
                 items::sync_fitted_transforms(&mut session.world);
-                for tick in 0..=100 {
-                    let dt = handling_seconds(kind) * if state == STATE_LOOSE { 0.0075 } else { 0.01 };
+                let ticks = if realtime { 240 } else { 100 };
+                for tick in 0..=ticks {
+                    let dt = if realtime {
+                        1. / 60.
+                    } else {
+                        handling_seconds(kind) * if state == STATE_LOOSE { 0.0075 } else { 0.01 }
+                    };
                     let scene = field_scene(&mut gear, &session, dt);
                     let part = |i| body(&scene, named("equipment", i));
                     for &(parent, child, offset) in links {
@@ -3353,7 +3538,11 @@ mod tests {
                             };
                             assert!(at(upper).distance(at(hand)) < 0.485);
                         }
-                    } else if (picking && tick >= 30) || (!picking && tick <= 78) {
+                    }
+                    let progress = gear.transfers[&entity].progress;
+                    if (near && ((picking && tick >= 30) || (!picking && tick <= 78)))
+                        || (realtime && ((picking && progress >= 0.30) || (!picking && progress <= 0.78)))
+                    {
                         let root = part(id);
                         let wrists = ["LHand", "RHand"].map(|name| {
                             let i = arms.bone(name).unwrap();
@@ -3367,11 +3556,51 @@ mod tests {
                             );
                         }
                     }
+                    if realtime && progress == 1. {
+                        break;
+                    }
+                }
+                if realtime {
+                    assert_eq!(gear.transfers[&entity].progress, 1.);
                 }
             }
             println!("{} peak pivot error {:.3} mm", items::spec(kind).id, peak * 1000.);
             assert!(peak < 0.0005);
+            assert!(peak * 1000. < 0.0005, "pivot error must round to 0.000 mm");
         }
+    }
+
+    #[test]
+    fn early_lower_finishes_the_grasp_before_moving_the_load() {
+        let mut session = Session::<Telescope>::new();
+        let me = session.world.spawn((Walker::default(),));
+        let mut motion = Transfer::default();
+        let mut item = GearItem { kind: PART_TRIPOD, state: STATE_HOME, ..GearItem::default() };
+        let shelf = Joint { at: Vec3::new(0., 0.04, -1.4), turn: Quat::NONE };
+        let carry = CarryPose::new(Joint { at: Vec3::Y * STAND_EYES, turn: Quat::NONE }, item.kind, 0.).part;
+        motion.advance(item, me, shelf.at, 0.);
+        motion.world = shelf;
+        item.state = STATE_CARRIED;
+        item.holder = me;
+        motion.advance(item, me, shelf.at, 0.);
+        motion.pace(item.kind, carry);
+        motion.advance(item, me, shelf.at, 0.2);
+        let grip = motion.contact(item);
+        assert!(grip > 0. && grip < 1.);
+        item.state = STATE_LOOSE;
+        item.holder = Entity::NONE;
+        let floor = Joint { at: Vec3::new(0., 0.04, -0.78), turn: Quat::NONE };
+        motion.advance(item, me, floor.at, 0.);
+        motion.pace(item.kind, floor);
+        assert!((motion.contact(item) - grip).abs() < 1e-6);
+        for _ in 0..360 {
+            motion.advance(item, me, floor.at, 1. / 60.);
+            let part = motion.sample(item, floor);
+            if motion.contact(item) < 1. {
+                assert!(part.at == shelf.at || part.at == floor.at);
+            }
+        }
+        assert_eq!(motion.progress, 1.);
     }
 
     #[test]
@@ -3625,6 +3854,9 @@ mod tests {
             }
             println!("{name} crossings {hits} first {first:?}, gaps mm {gaps:.3?}");
             let mut ok = hits == 0;
+            if kind == PART_MERIDIAN_8 {
+                assert!(gaps[0][0] < 0.60, "left palm gap {} mm", gaps[0][0]);
+            }
             let carrying = if name == "compass" {
                 &gaps[..1]
             } else if two_hands(kind) {
@@ -3671,6 +3903,10 @@ mod tests {
             PART_CW25,
             PART_BAHTINOV,
             PART_TRIPOD,
+            PART_BIG_TUB_8,
+            PART_BURROW_127,
+            PART_FILTER_MOON,
+            PART_FILTER_UHC,
         ] {
             let name = items::mesh_id(kind);
             let mut faces = contact_faces(&meshes, name);
@@ -3686,45 +3922,60 @@ mod tests {
             } else {
                 0.
             };
-            for state in [STATE_FITTED, STATE_CARRIED] {
-                let mut frames = Vec::new();
-                stroke(&mut gear, kind, yaw, state, |tick, sleeves, _, part| {
-                    let turn = part.turn.inverse() * sleeves.root.turn;
-                    let at = part.turn.inverse().turn(sleeves.root.at - part.at);
-                    let points: Vec<_> = skinned(&mesh.points, &rig, &sleeves.pose)
-                        .map(|p| (at + turn.turn(p)) * 1000.)
-                        .collect();
-                    let mut check = |tree: &Bounds, faces: &[Triangle], points: &[Vec3]| {
-                        for indices in mesh.order.as_chunks::<3>().0 {
-                            let tri = indices.map(|i| points[i as usize]);
-                            let [a, b, c] = tri;
-                            let mut hit = false;
-                            tree.near(faces, a.min(b).min(c), a.max(b).max(c), &mut |other| {
-                                hit |= crosses(tri, other) || crosses(other, tri);
-                            });
-                            if hit {
-                                frames.push((tick, vertices[indices[0] as usize][32]));
-                                break;
+            let directions =
+                if matches!(kind, PART_BIG_TUB_8 | PART_BURROW_127 | PART_FILTER_MOON | PART_FILTER_UHC) {
+                    4
+                } else {
+                    1
+                };
+            for side in 0..directions {
+                let yaw = yaw + side as f32 * FRAC_PI_2;
+                for state in [STATE_FITTED, STATE_CARRIED] {
+                    let mut frames = Vec::new();
+                    stroke(&mut gear, kind, yaw, state, |tick, sleeves, _, part| {
+                        let turn = part.turn.inverse() * sleeves.root.turn;
+                        let at = part.turn.inverse().turn(sleeves.root.at - part.at);
+                        let points: Vec<_> = skinned(&mesh.points, &rig, &sleeves.pose)
+                            .map(|p| (at + turn.turn(p)) * 1000.)
+                            .collect();
+                        let mut check = |tree: &Bounds, faces: &[Triangle], points: &[Vec3]| {
+                            for indices in mesh.order.as_chunks::<3>().0 {
+                                let tri = indices.map(|i| points[i as usize]);
+                                let [a, b, c] = tri;
+                                let mut hit = false;
+                                tree.near(faces, a.min(b).min(c), a.max(b).max(c), &mut |other| {
+                                    let [u, v, w] = other;
+                                    let low = a.min(b).min(c).max(u.min(v).min(w));
+                                    let high = a.max(b).max(c).min(u.max(v).max(w));
+                                    if low.x <= high.x && low.y <= high.y && low.z <= high.z {
+                                        hit |= crosses(tri, other) || crosses(other, tri);
+                                    }
+                                });
+                                if hit {
+                                    frames.push((tick, vertices[indices[0] as usize][32]));
+                                    break;
+                                }
                             }
-                        }
-                    };
-                    check(&static_tree, &faces, &points);
-                    if let Some(tree) = &moving_tree {
-                        let (pivot, tilt) = match kind {
-                            PART_EQ_HEAD => (items::EQ_PIVOT, eq.latitude_deg() - 40.),
-                            PART_HARMONIC_HEAD => (items::HARMONIC_PIVOT, eq.latitude_deg() - 40.),
-                            _ => (items::ALTAZ_PIVOT, 0.),
                         };
-                        let centre = pivot * 1000.;
-                        let rot = if state == STATE_CARRIED { 0. } else { smooth(tick as f32 / 55.) };
-                        let rotation = Quat::around(Vec3::X, -tilt * DEG * rot);
-                        let local: Vec<_> =
-                            points.iter().map(|p| centre + rotation.turn(*p - centre)).collect();
-                        check(tree, &moving, &local);
+                        check(&static_tree, &faces, &points);
+                        if let Some(tree) = &moving_tree {
+                            let (pivot, tilt) = match kind {
+                                PART_EQ_HEAD => (items::EQ_PIVOT, eq.latitude_deg() - 40.),
+                                PART_HARMONIC_HEAD => (items::HARMONIC_PIVOT, eq.latitude_deg() - 40.),
+                                _ => (items::ALTAZ_PIVOT, 0.),
+                            };
+                            let centre = pivot * 1000.;
+                            let rot = if state == STATE_CARRIED { 0. } else { smooth(tick as f32 / 55.) };
+                            let rotation = Quat::around(Vec3::X, -tilt * DEG * rot);
+                            let local: Vec<_> =
+                                points.iter().map(|p| centre + rotation.turn(*p - centre)).collect();
+                            check(tree, &moving, &local);
+                        }
+                    });
+                    if !frames.is_empty() {
+                        println!("{name} {side} {state} {frames:?}");
+                        failures.push((name, side, state, frames));
                     }
-                });
-                if !frames.is_empty() {
-                    failures.push((name, state, frames));
                 }
             }
         }
@@ -3781,8 +4032,275 @@ mod tests {
             cp.follow_transfer(&motion, item);
             let part = cp.part;
             let sleeves = gear.draw_sleeves(&mut scene, eye, 0., 1. / 60., Some(cp), 0).unwrap();
-            check(tick, &sleeves, eye, part);
+            let view = gear.working_eye(Spot { at: eye.at.wide(), turn: eye.turn, ..Spot::default() });
+            check(tick, &sleeves, Joint { at: view.at.narrow(), turn: view.turn }, part);
         }
+    }
+
+    #[test]
+    fn installed_tripod_keeps_all_three_feet_on_the_lawn() {
+        let mut gear = field_gear();
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(),));
+        let tripod = items::spawn_gear(&mut session.world, Entity::NONE)[PART_TRIPOD as usize];
+        session.world.get_mut::<GearItem>(tripod).unwrap().state = STATE_FITTED;
+        let ground = Vec3::new(3., 0.04, -4.);
+        session.world.get_mut::<Spot>(tripod).unwrap().at = ground.wide();
+        let faces = contact_faces(&contact_meshes(), "tripod");
+        for mut eq in [eq_sim::EqSetup::placed_at(ground), eq_sim::EqSetup::on_patio()] {
+            for level in [false, true] {
+                if level {
+                    eq.level_x_deg = 0.;
+                    eq.level_z_deg = 0.;
+                }
+                session.world.insert(tripod, eq);
+                items::sync_fitted_transforms(&mut session.world);
+                let scene = field_scene(&mut gear, &session, 1.);
+                let legs = body(&scene, named("equipment", 9));
+                let origin = scene.eye.at.narrow() + legs.at;
+                for i in 0..3 {
+                    let foot = Quat::around(Vec3::Y, i as f32 * TAU / 3.).turn(Vec3::Z * 430.);
+                    let low = faces
+                        .iter()
+                        .flatten()
+                        .filter(|v| v.distance(foot) < 60.)
+                        .map(|&v| (origin.y - ground.y) * 1000. + legs.turn.turn(v).y)
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(low.abs() < 2., "foot {i} off ground by {low} mm");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn continuous_contact_at_sixty_hz() {
+        let mut gear = field_gear();
+        let mut session = Session::<Telescope>::new();
+        let me = session.world.spawn((Walker::default(),));
+        let rig = Skeleton::of(&gear.arms.moving("arms").unwrap().bones);
+        let skin = arm_mesh();
+        let vertices = skin.points.as_chunks::<POINT_BYTES>().0;
+        let meshes = contact_meshes();
+        let dt = 1. / 60.;
+        let eye = Joint { at: Vec3::Y * STAND_EYES, turn: Quat::around(Vec3::X, -0.62) };
+        let mut scene =
+            Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
+        let mut worst_step = 0_f32;
+        let mut worst_gap = 0_f32;
+        let mut failures = Vec::new();
+        let mut count = 0;
+        let rest: Vec<_> = skinned(&skin.points, &rig, &Pose::rest(&rig)).collect();
+        let cloth = |v: &[u8; POINT_BYTES]| v[31] == 64 && i16::from_le_bytes([v[22], v[23]]) <= 6848;
+        let seams: Vec<_> = skin
+            .order
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
+            .map(|(a, b)| (a as usize, b as usize))
+            .filter(|&(i, _)| cloth(&vertices[i]))
+            .map(|(i, j)| (i, j, rest[i].distance(rest[j])))
+            .collect();
+        let panels: Vec<_> =
+            skin.order.as_chunks::<3>().0.iter().filter(|t| cloth(&vertices[t[0] as usize])).collect();
+        let mut stretch = 0_f32;
+        for spec in items::PARTS {
+            let kind = spec.kind;
+            let name = items::mesh_id(kind);
+            let mut faces = contact_faces(&meshes, name);
+            // The moving stages rotate above the grip on the fixed casting.
+            if matches!(kind, PART_EQ_HEAD | PART_HARMONIC_HEAD | PART_ALTAZ_HEAD) {
+                faces.truncate(meshes[name].order.len() / 3);
+            }
+            let bounds = Bounds::build(&mut faces);
+            let pivot = match kind {
+                PART_BIG_TUB_8 => Vec3::Y * 0.118,
+                PART_BAHTINOV => MOUTH,
+                PART_FINDER_850 => Vec3::Y * 0.044,
+                _ => Vec3::ZERO,
+            };
+            let far = |y: f32, z: f32, yaw: f32| {
+                Joint { at: Vec3::new(0., y, -z), turn: Quat::around(Vec3::Y, yaw) }.child(-pivot, Quat::NONE)
+            };
+            let floor = items::resting_y_on_surface(kind, 0.04);
+            let seat = if items::is_ground_mount(kind) { floor } else { 1.08 };
+            let carry = CarryPose::new(eye, kind, 0.).part;
+            let bench = far(floor + 0.81, 1.42, FRAC_PI_2);
+            let fitted = far(seat, 1.35, PI);
+            for (index, (start, target, state)) in [
+                (bench, carry, STATE_CARRIED),
+                (carry, fitted, STATE_FITTED),
+                (fitted, carry, STATE_CARRIED),
+                (carry, far(floor, 1.20, -FRAC_PI_2), STATE_LOOSE),
+                (carry, far(floor, 0.65, 0.), STATE_LOOSE),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let picking = state == STATE_CARRIED;
+                let mut item = GearItem {
+                    kind,
+                    state: if picking { STATE_HOME } else { STATE_CARRIED },
+                    holder: if picking { Entity::NONE } else { me },
+                    ..GearItem::default()
+                };
+                let mut motion = Transfer { world: start, ..Transfer::default() };
+                motion.advance(item, me, start.at, 0.);
+                item.state = state;
+                item.holder = if picking { me } else { Entity::NONE };
+                motion.placement = (index == 3).then_some(target.at);
+                let at_wrists =
+                    |s: &Sleeves| [4, 25].map(|i| s.root.at + s.root.turn.turn(IMPORT.turn(s.pose.at[i])));
+                let start_pose = if picking { None } else { Some(CarryPose::new(eye, kind, 0.)) };
+                let mut prev = at_wrists(&gear.draw_sleeves(&mut scene, eye, 0., dt, start_pose, 0).unwrap());
+                let mut peak = (0_f32, 0., 0);
+                let mut gap = 0_f32;
+                let mut witnesses = [Vec::new(), Vec::new()];
+                for tick in 0..400 {
+                    let mut cp = CarryPose::new(eye, kind, tick as f32 * dt);
+                    let dest = if picking { cp.part } else { target };
+                    motion.advance(item, me, target.at, dt);
+                    if tick == 0 {
+                        motion.pace(kind, dest);
+                    }
+                    motion.world = motion.sample(item, dest);
+                    cp.follow_transfer(&motion, item);
+                    // The camera is requested before drawing the next pose.
+                    let camera =
+                        gear.working_eye(Spot { at: eye.at.wide(), turn: eye.turn, ..Spot::default() });
+                    scene.eye.at = camera.at;
+                    scene.eye.turn = camera.turn;
+                    scene.bodies.clear();
+                    scene.bones.clear();
+                    let sleeves =
+                        gear.draw_sleeves(&mut scene, eye, tick as f64 / 60., dt, Some(cp), 0).unwrap();
+                    let root = sleeves.root;
+                    let wrists = at_wrists(&sleeves);
+                    for i in 0..2 {
+                        let d = prev[i].distance(wrists[i]) * 1000.;
+                        if d > peak.0 {
+                            peak = (d, motion.progress, i);
+                        }
+                    }
+                    prev = wrists;
+                    let skin_points: Vec<_> = skinned(&skin.points, &rig, &sleeves.pose).collect();
+                    for &(i, j, length) in &seams {
+                        stretch = stretch.max(skin_points[i].distance(skin_points[j]) / length);
+                    }
+                    // Test the ray against full triangles too. A thin
+                    // strip can straddle the ray with no vertex on it.
+                    let ray = root.turn.inverse().turn(camera.turn.forward());
+                    let origin = root.turn.inverse().turn(camera.at.narrow() - root.at);
+                    for panel in &panels {
+                        let tri = panel.map(|i| skin_points[i as usize]);
+                        let [a, b, c] = tri;
+                        let n = (b - a).cross(c - a);
+                        let denom = n.dot(ray);
+                        if denom.abs() > 1e-10 {
+                            let t = (a - origin).dot(n) / denom;
+                            assert!(
+                                t <= 0. || !face_contains(tri, n, origin + ray * t),
+                                "sleeve on centre ray {kind} {index} {tick}"
+                            );
+                        }
+                    }
+                    let view = (gear.step.turn * eye.turn).inverse() * root.turn;
+                    let mut inner = [f32::INFINITY; 2];
+                    for (&v, p) in vertices.iter().zip(&skin_points) {
+                        let i = usize::from(v[32] / 21);
+                        let x = if i == 0 { -p.x } else { p.x };
+                        inner[i] = inner[i].min(x);
+                        if cloth(&v) {
+                            let p = view.turn(*p);
+                            assert!(
+                                p.x.abs().max(p.y.abs()) > -0.025 * p.z,
+                                "reticle {kind} {index} {tick} {p:?}"
+                            );
+                        }
+                    }
+                    if inner[0] + inner[1] <= 0. {
+                        let mut arms = [Vec::new(), Vec::new()];
+                        for indices in skin.order.as_chunks::<3>().0 {
+                            let side = usize::from(vertices[indices[0] as usize][32] / 21);
+                            arms[side].push(indices.map(|i| skin_points[i as usize] * 1000.));
+                        }
+                        let tree = Bounds::build(&mut arms[0]);
+                        for &[a, b, c] in &arms[1] {
+                            tree.near(&arms[0], a.min(b).min(c), a.max(b).max(c), &mut |t| {
+                                assert!(
+                                    !crosses([a, b, c], t) && !crosses(t, [a, b, c]),
+                                    "arm crossing {kind} {index} {tick}"
+                                );
+                            });
+                        }
+                    }
+                    if (picking && motion.progress >= 0.30) || (!picking && motion.progress <= 0.78) {
+                        let local = motion.world.turn.inverse();
+                        let at = local.turn(root.at - motion.world.at);
+                        let turn = local * root.turn;
+                        let points: Vec<_> =
+                            skin_points.iter().map(|&p| (at + turn.turn(p)) * 1000.).collect();
+                        // Keep actual vertex/triangle pairs. Each successive
+                        // frame must still touch one of those surfaces.
+                        for (side, pads) in witnesses.iter_mut().enumerate() {
+                            if side == 0 && !two_hands(kind) {
+                                continue;
+                            }
+                            if pads.is_empty() {
+                                for (i, (&p, v)) in points.iter().zip(vertices).enumerate() {
+                                    if usize::from(v[32] / 21) != side || !(4..20).contains(&(v[32] % 21)) {
+                                        continue;
+                                    }
+                                    let pad = Vec3::new(1., 1., 1.);
+                                    bounds.near(&faces, p - pad, p + pad, &mut |tri| {
+                                        if clearance(p, tri) < 1. {
+                                            pads.push((i, tri));
+                                        }
+                                    });
+                                }
+                            }
+                            let closest = pads
+                                .iter()
+                                .map(|&(i, tri)| clearance(points[i], tri))
+                                .fold(f32::INFINITY, f32::min);
+                            gap = gap.max(closest);
+                            if items::is_filter(kind) {
+                                for digit in [5..8, 8..11] {
+                                    assert!(
+                                        pads.iter().any(|&(i, tri)| digit.contains(&(vertices[i][32] % 21))
+                                            && clearance(points[i], tri) < 1.),
+                                        "lost filter pinch at {tick}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if motion.progress == 1. {
+                        if !picking {
+                            let idle = gear
+                                .draw_sleeves(&mut scene, eye, (tick + 1) as f64 / 60., dt, None, 0)
+                                .unwrap();
+                            for (w, p) in at_wrists(&idle).into_iter().zip(prev) {
+                                assert!(w.distance(p) < 0.045, "return to idle {kind} {}", w.distance(p));
+                            }
+                        }
+                        break;
+                    }
+                }
+                assert_eq!(motion.progress, 1.);
+                count += 1;
+                worst_step = worst_step.max(peak.0);
+                worst_gap = worst_gap.max(gap);
+                if peak.0 >= 45. || gap >= 1. {
+                    failures.push((kind, index, peak, gap));
+                }
+            }
+        }
+        assert!(stretch < 1.15);
+        println!(
+            "{count} transfers, garment {stretch:.4}x, worst step {worst_step:.3} mm, gap {worst_gap:.3} mm"
+        );
+        assert!(failures.is_empty(), "(kind,stroke,(step,progress,hand),gap) {failures:.3?}");
     }
 
     #[test]

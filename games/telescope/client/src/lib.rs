@@ -594,6 +594,21 @@ impl TelescopeView {
         self.red_dot_brightness
     }
 
+    // Keep the interaction ray and carry destination in the server's
+    // walking frame. Feeding the preceding lean back into either drifts.
+    fn standing_eye(&self, session: &Session<Telescope>, body: &Spot, now: f64) -> Option<Spot> {
+        let (world, me) = (&session.world, session.me);
+        let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
+        let mut spot = eyes_after(body, world.get::<Walker>(me)?, &legs, self.left, self.up);
+        let (seat_blend, seat) = self.preview_seat_blend(world, now);
+        if seat_blend > 1e-4 && seat.is_seated() {
+            let eased = seat_blend * seat_blend * (3.0 - 2.0 * seat_blend);
+            let pose = house_life::seat_pose(seat);
+            spot.at = spot.at.narrow().blend(pose.eye_world_pos(), eased).wide();
+        }
+        Some(spot)
+    }
+
     fn eye_height(&self) -> f32 {
         STAND_EYES + (CROUCH_EYES - STAND_EYES) * self.crouch_t
     }
@@ -3159,14 +3174,7 @@ impl View for TelescopeView {
         let mut aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
         if aim.view == 0 {
-            let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
-            let mut spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
-            let (seat_blend, seat) = self.preview_seat_blend(world, now);
-            if seat_blend > 1e-4 && seat.is_seated() {
-                let eased = seat_blend * seat_blend * (3.0 - 2.0 * seat_blend);
-                let pose = house_life::seat_pose(seat);
-                spot.at = spot.at.narrow().blend(pose.eye_world_pos(), eased).wide();
-            }
+            let spot = self.gear.working_eye(self.standing_eye(session, &body, now)?);
             return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
         if aim.view == VIEW_BINOS {
@@ -3431,9 +3439,15 @@ impl View for TelescopeView {
         self.gear.set_watch_raised(self.watch_open && aim.view == 0 && !self.title_open && !self.guide_open);
         self.gear.set_compass_auto_raise(aim.view == VIEW_EQ_AIM && !self.title_open && !self.guide_open);
         self.gear.set_focus_mm(aim.focus_mm);
-        let target = if aim.view == 0 && !self.guide_open && !self.title_open {
-            let place = world.get_or_default::<Spot>(me).place;
-            inspect_target_from_eye(world, me, Spot { at: scene.eye.at, turn: scene.eye.turn, place })
+        self.gear.standing = session
+            .shown(me, now)
+            .filter(|_| aim.view == 0)
+            .and_then(|body| self.standing_eye(session, &body, now));
+        let target = if !self.guide_open
+            && !self.title_open
+            && let Some(eye) = self.gear.standing
+        {
+            inspect_target_from_eye(world, me, eye)
         } else {
             TargetInfo::default()
         };
