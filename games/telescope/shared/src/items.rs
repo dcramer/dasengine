@@ -2937,13 +2937,6 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     let origin = eye.at.narrow();
     let p_pos = world.get::<Spot>(player).map_or(origin, |s| s.at.narrow());
     let flat = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    let mut yaw = atan2(-flat.x, -flat.z);
-    let mut turn = Quat::around(Vec3::Y, yaw);
-
-    // Q ALWAYS sets the carried item down directly in front of the player (never snaps to a home
-    // slot, mount socket, or distant crosshair placement), enforcing clean horizontal clearance
-    // from the player's Walker capsule while checking solid walls so it never spawns inside a wall,
-    // then raycasting straight down onto whatever surface is right under your hands.
     let base_ahead: f32 = if is_ground_mount(gear.kind) {
         0.78
     } else if part.two_handed {
@@ -2951,53 +2944,68 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     } else {
         0.55
     };
-    let (back_extent, front_extent) = item_extents_along(part, turn, flat);
-    let min_dist = player_capsule_radius(world, player) + back_extent + PLAYER_DROP_CLEARANCE_M;
-    let ahead_m = base_ahead.max(min_dist);
-    let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
-    let wall_limit = |space: &Space, probe_ahead: f32, f_ext: f32| -> f32 {
-        let mut safe = probe_ahead;
-        for y_off in [0.0_f32, -0.55] {
-            let probe_spot = Spot { at: (origin + Vec3::Y * y_off).wide(), ..eye };
-            let probe_len = probe_ahead + f_ext + 0.04;
-            if let Some(hit) = space.ray(world, &probe_spot, flat * probe_len, ray_what) {
-                let clamped = (probe_len * hit.part - f_ext - 0.04).clamp(0.18, probe_ahead);
-                safe = safe.min(clamped);
+    let space = world.derived_before::<Space>();
+    let solids = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
+    let radius = player_capsule_radius(world, player) + PLAYER_DROP_CLEARANCE_M;
+    let landing = |heading: f32, crosswise: bool| {
+        let facing = Quat::around(Vec3::Y, heading);
+        let dir = facing.forward();
+        let turn = if crosswise { facing * Quat::around(Vec3::Y, FRAC_PI_2) } else { facing };
+        let (back, front) = item_extents_along(part, turn, dir);
+        let minimum = radius + back;
+        let mut ahead = base_ahead.max(minimum);
+        let mut surface = p_pos.y;
+        if let Some(space) = &space {
+            // Sweep the entire leading edge, including the low cabinet and
+            // oblique corners which two rays at chest height can miss.
+            let (left, right) = item_extents_along(part, turn, facing.right());
+            let height = (origin.y - p_pos.y - 0.06).max(part.size.y);
+            let edge = Form::of(&Collider {
+                size: Vec3::new(left + right, height, 0.01),
+                form: form::BOX,
+                ..Collider::default()
+            });
+            let from = Spot {
+                at: (p_pos + Vec3::Y * (0.06 + height * 0.5) + facing.right() * ((right - left) * 0.5))
+                    .wide(),
+                turn: facing,
+                ..eye
+            };
+            let length = ahead + front + 0.04;
+            if let Some(hit) = space.sweep(world, edge, &from, dir * length, solids) {
+                ahead = length * hit.part - front - 0.04;
+                if ahead < minimum {
+                    return None;
+                }
+            }
+            let above = Spot { at: (origin + dir * ahead).wide(), ..eye };
+            if let Some(hit) = space.ray(world, &above, -Vec3::Y * 3., solids) {
+                surface = origin.y - 3. * hit.part;
             }
         }
-        safe
+        let mut at = p_pos + dir * ahead;
+        at.y = resting_y_on_surface(gear.kind, surface) + 0.015;
+        if let Some(space) = &space {
+            let centre = Spot { at: (at + turn.turn(part.middle)).wide(), turn, ..eye };
+            let shape = Form::of(&collider_for(part, true));
+            if !space.touching(world, shape, &centre, 0., solids).is_empty() {
+                return None;
+            }
+        }
+        Some((at, turn, surface))
     };
-    let mut dist_ahead = ahead_m;
-    if let Some(space) = world.derived_before::<Space>() {
-        dist_ahead = wall_limit(&space, ahead_m, front_extent);
-        // If an elongated item (e.g. Big Tub 8″ or Larkspur 80) is blocked by a close wall ahead
-        // so nose-out placement would overlap the player's capsule, rotate crosswise to fit cleanly.
-        if dist_ahead < min_dist - 0.01 && part.size.z > part.size.x * 1.25 {
-            let cross_yaw = yaw + FRAC_PI_2;
-            let cross_turn = Quat::around(Vec3::Y, cross_yaw);
-            let (cross_back, cross_front) = item_extents_along(part, cross_turn, flat);
-            let cross_min = player_capsule_radius(world, player) + cross_back + PLAYER_DROP_CLEARANCE_M;
-            let cross_ahead = base_ahead.max(cross_min);
-            let cross_dist = wall_limit(&space, cross_ahead, cross_front);
-            if cross_dist >= cross_min - 0.01 {
-                yaw = cross_yaw;
-                turn = cross_turn;
-                dist_ahead = cross_dist;
-            }
-        }
-    }
-    let _ = yaw;
-    let horiz_x = p_pos.x + flat.x * dist_ahead;
-    let horiz_z = p_pos.z + flat.z * dist_ahead;
-    let probe_start_y = origin.y - 0.10;
-    let surface_y = world
-        .derived_before::<Space>()
-        .and_then(|space| {
-            let above = Spot { at: Vec3::new(horiz_x, probe_start_y, horiz_z).wide(), ..eye };
-            space.ray(world, &above, -Vec3::Y * 3.0, ray_what).map(|hit| probe_start_y - 3.0 * hit.part)
+    // Prefer straight ahead, rotating long tubes first. In a tight aisle
+    // move to the nearest clear side instead of shrinking the capsule gap.
+    let yaw = atan2(-flat.x, -flat.z);
+    let Some((release, turn, surface_y)) =
+        [0., 30., -30., 60., -60., 90., -90.].into_iter().find_map(|angle| {
+            let heading = yaw + angle * DEG;
+            landing(heading, false)
+                .or_else(|| if part.size.z > part.size.x * 1.25 { landing(heading, true) } else { None })
         })
-        .unwrap_or(origin.y - 1.54);
-    let release = Vec3::new(horiz_x, resting_y_on_surface(gear.kind, surface_y) + 0.015, horiz_z);
+    else {
+        return false;
+    };
 
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
@@ -3388,4 +3396,66 @@ pub fn step_gear(world: &mut World, dt: f32) {
         }
     }
     sync_fitted_transforms(world);
+}
+
+#[cfg(test)]
+mod drop_tests {
+    use super::*;
+    use crate::{STAND_EYES, STAND_HEIGHT};
+    use das_movement::{Wish, walk};
+    use das_place::Place;
+
+    #[test]
+    fn interrupted_harmonic_drop_clears_cabinet_and_walker() {
+        let mut world = World::new();
+        world.tick = 1;
+        world.register::<Spot>();
+        world.register::<Place>();
+        das_physics::register(&mut world);
+        das_movement::register(&mut world);
+        register(&mut world);
+        let place = world.spawn((Spot::default(), Place { gravity: -Vec3::Y * 9.81, ..Place::default() }));
+        for block in crate::yard::layout() {
+            world.spawn((
+                Spot { at: block.middle.wide(), turn: block.turn, place },
+                Collider { size: block.size, form: block.form, ..Collider::default() },
+            ));
+        }
+        let mount = spawn_gear(&mut world, place)[PART_HARMONIC_HEAD as usize];
+        let feet = Vec3::new(6.81, 0.049, -1.39);
+        let player = world.spawn((
+            Spot { at: feet.wide(), turn: Quat::around(Vec3::Y, -0.2213), place },
+            Walker { pitch: -0.5936, ..Walker::default() },
+            Legs { height: STAND_HEIGHT, eyes: STAND_EYES, radius: 0.35, ..Legs::default() },
+            Collider {
+                form: form::CAPSULE,
+                size: Vec3::new(0.70, STAND_HEIGHT, 0.70),
+                middle: Vec3::Y * (STAND_HEIGHT * 0.5),
+                layers: layer::BODY,
+            },
+        ));
+        let dt = 1. / 60.;
+        for _ in 0..5 {
+            world.refresh::<Space>();
+            walk(&mut world, player, &Wish::default(), dt);
+        }
+        let before = world.get::<Spot>(player).unwrap().at;
+        assert!(pick_up(&mut world, player, mount));
+        for _ in 0..6 {
+            step_gear(&mut world, dt);
+        }
+        assert!(drop_item(&mut world, player, mount));
+        for tick in 0..=90 {
+            let pose = world.get::<Spot>(mount).unwrap();
+            let at = pose.at.narrow();
+            let (_, front) = item_extents_along(spec(PART_HARMONIC_HEAD), pose.turn, -Vec3::Z);
+            let gap = at.z - front - (-2.594 + 0.705 * 0.5);
+            assert!(gap > 0.035, "cabinet clearance {gap} on tick {tick}");
+            assert!(at.y < 0.065, "expected shed floor, got {at:?}");
+            step_gear(&mut world, dt);
+            world.refresh::<Space>();
+            walk(&mut world, player, &Wish::default(), dt);
+            assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+        }
+    }
 }
