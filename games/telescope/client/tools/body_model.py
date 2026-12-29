@@ -277,27 +277,31 @@ def iris_layout(segments, for_rays):
     # so the offset glint lands at 10:30 in the vanity mirror.
     angle = (np.arange(segments)+.5) * (2*np.pi/segments) - np.pi
     circle = np.column_stack((np.cos(angle), np.sin(angle)))
-    glint, radius = np.array([2.24, 2.24]), .8
+    glint, radius, spread = np.array([2.24, 2.24]), .8, .8
     if for_rays:
-        # At 1.06 m the vanity scatters rays by up to 1.86 mm before
-        # filtering neighbouring pixels. Widen the reflection on this
-        # level and shift it clear of the pupil centre and upper lid.
-        glint, radius = np.array([3.45, 1.18]), 3.16
+        # The vanity scatters rays by up to 1.86 mm at 1.06 m.
+        # Give the pinpoint a dimmer fringe on the mirror mesh. Its
+        # two ends on the pupil line up with the 3.05 mm boundary.
+        glint, radius, spread = np.array([3.69, 1.34]), 1.55, 3.08
 
     # Cut the glint through the rings it crosses. Triangulate as a single
     # surface so the white dot has no gap or depth conflict at any angle.
-    outer, limbus, iris, pupil = 7.5, 6.1, 4.56, 3.05
+    outer, limbus, iris, pupil = 7.5, 6.1, 4.95, 3.05
     xy = np.vstack((outer*circle, limbus*circle, iris*circle, pupil*circle, [0, .7]))
-    assert np.linalg.norm(glint) + radius + .09 < outer, 'Move the glint inside the sclera seam.'
-    xy = xy[np.linalg.norm(xy-glint, axis=1) > radius+.09]
+    assert np.linalg.norm(glint) + spread + .09 < outer, 'Move the glint inside the sclera seam.'
+    xy = xy[np.linalg.norm(xy-glint, axis=1) > spread+.09]
     rim_start = len(xy)
+    if for_rays:
+        xy = np.vstack((xy, glint + spread*circle))
+    core_start = len(xy)
     xy = np.vstack((xy, glint + radius*circle, glint))
     triangles = Delaunay(xy).simplices
     centres = xy[triangles].mean(axis=1)
     distance = np.linalg.norm(centres, axis=1)
     reflection = (triangles >= rim_start).all(axis=1)
-    band = np.select([reflection, distance < pupil, distance < iris, distance < limbus],
-                     ['catchlight', 'pupil', 'iris', 'limbus'], default='sclera')
+    core = (triangles >= core_start).all(axis=1)
+    band = np.select([core, reflection, distance < pupil, distance < iris, distance < limbus],
+                     ['catchlight', 'fringe', 'pupil', 'iris', 'limbus'], default='sclera')
     centres[reflection] -= glint
     theta = np.arctan2(centres[:, 1], centres[:, 0])
     fibre = np.floor((theta-angle[0])*segments/(2*np.pi)).astype(int) % 2
@@ -364,13 +368,16 @@ def corneas(scene, part, indices, eye, points, normals, head, folder, for_rays):
 def iris_mesh(scene, folder, head, caps, triangles, band, fibre):
     # Alternate adjacent radial fibres. The material seams also keep the
     # reducer from collapsing the concentric rings in the mirror level.
+    white = [(255, 255, 255), (254, 254, 254)]
     bands = [
         ('limbus', [(6, 12, 19), (10, 17, 26)]),
-        ('iris', [(57, 92, 119), (78, 113, 137)]),
-        ('pupil', [(1, 2, 3), (2, 3, 4)]),
-        ('catchlight', [(255, 255, 255), (254, 254, 254)]),
+        ('iris', [(68, 109, 139), (88, 131, 156)]),
+        ('pupil', [(0, 0, 0), (1, 1, 2)]),
+        ('catchlight', white),
         ('sclera', [(144, 140, 132), (146, 142, 134)]),
     ]
+    if 'fringe' in band:
+        bands.append(('fringe', white))
     buffer = bytearray()
     accessors = scene['accessors']
     scene['extensionsUsed'] = ['KHR_materials_emissive_strength']
@@ -403,10 +410,11 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre):
                     material=len(scene['materials'])-1)
 
     # The importer packs strengths from 0 to 8 into one byte for rays.
+    strength = {'catchlight': 8, 'fringe': 6.8}
     for name, colors in bands:
         for k, color in enumerate(colors):
             order = triangles[(band == name) & (fibre == k)].ravel()
-            yield surface(name+str(k), color, order, strength=8 if name == 'catchlight' else 0)
+            yield surface(name+str(k), color, order, strength=strength.get(name, 0))
     scene['buffers'].append(dict(uri='eyes.bin', byteLength=len(buffer)))
     (folder / 'eyes.bin').write_bytes(buffer)
 
