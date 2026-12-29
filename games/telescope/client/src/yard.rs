@@ -580,16 +580,20 @@ impl Yard {
         }
 
         // 5. Kitchen refrigerator upper door leaf (always rendered flush over the carved cavity
-        //    at 0° closed, swinging smoothly 0° → 95° into the kitchen) + brushed-steel handle
-        //    + cool-white interior cavity point light when open.
+        //    at 0° closed, swinging smoothly 0° → FRIDGE_MAX_ANGLE_DEG into the kitchen around
+        //    its external front-corner hinge pin so neither the 60 mm steel casing, the handle,
+        //    nor the stocked `fridge_bins` liner ever clips the adjacent green kitchen wall) +
+        //    brushed-steel handle + warm-white interior cavity point light when open.
+        const FRIDGE_DOOR_THICKNESS: f32 = 0.060;
         let fridge_light = self.house_life.fridge_light_intensity();
         let swing = Quat::around(Vec3::Y, -self.house_life.fridge_angle_rad());
-        let leaf_center = FRIDGE_DOOR_HINGE + swing.turn(Vec3::new(-0.030, 0.0, 0.438));
+        let hinge_pin = FRIDGE_DOOR_HINGE - Vec3::X * FRIDGE_DOOR_THICKNESS;
+        let leaf_center = hinge_pin + swing.turn(Vec3::new(FRIDGE_DOOR_THICKNESS * 0.5, 0.0, 0.438));
         scene.items.push(Item {
             id: named("fridge_door", 0),
             at: leaf_center - eye,
             turn: swing,
-            size: Vec3::new(0.060, 1.155, 0.876),
+            size: Vec3::new(FRIDGE_DOOR_THICKNESS, 1.155, 0.876),
             rounding: 0.012,
             color: Vec3::new(0.76, 0.80, 0.84),
             metal: 0.72,
@@ -601,7 +605,7 @@ impl Yard {
             scene.bodies.push(Body {
                 id: named("fridge_bins", 0),
                 mesh,
-                at: FRIDGE_DOOR_HINGE - eye,
+                at: hinge_pin + swing.turn(Vec3::X * FRIDGE_DOOR_THICKNESS) - eye,
                 turn: swing * IMPORT,
                 ..Body::default()
             });
@@ -616,7 +620,7 @@ impl Yard {
         for (idx, (local_pos, size)) in handle_parts.into_iter().enumerate() {
             scene.items.push(Item {
                 id: named("fridge_handle", idx as u64),
-                at: FRIDGE_DOOR_HINGE + swing.turn(local_pos) - eye,
+                at: hinge_pin + swing.turn(local_pos + Vec3::X * FRIDGE_DOOR_THICKNESS) - eye,
                 turn: swing,
                 size,
                 rounding: 0.006,
@@ -722,7 +726,10 @@ mod tests {
     use das_physics::form;
     use das_render::{Eye, Light, MeshId, NoCard};
     use std::io::Read;
-    use telescope_shared::yard::{SHED_HEADLAMP, door_solid, layout};
+    use telescope_shared::{
+        house_life::FRIDGE_MAX_ANGLE_DEG,
+        yard::{SHED_HEADLAMP, door_solid, layout},
+    };
 
     #[test]
     fn compact_eyepiece_fits_the_envelope_used_for_both_wells() {
@@ -923,8 +930,10 @@ mod tests {
             yard.draw(&mut scene);
             let body = |tag, index| scene.bodies.iter().find(|b| b.id == named(tag, index as u64)).unwrap();
             let bins = body("fridge_bins", 0);
-            assert_eq!(bins.at, FRIDGE_DOOR_HINGE - eye.at.narrow());
-            assert_eq!(bins.turn, Quat::around(Vec3::Y, -(95. * amount) * DEG) * IMPORT);
+            let fridge_swing = Quat::around(Vec3::Y, -(FRIDGE_MAX_ANGLE_DEG * amount) * DEG);
+            let hinge_pin = FRIDGE_DOOR_HINGE - Vec3::X * 0.060;
+            assert_eq!(bins.at, hinge_pin + fridge_swing.turn(Vec3::X * 0.060) - eye.at.narrow());
+            assert_eq!(bins.turn, fridge_swing * IMPORT);
             for i in 0..7 {
                 assert_eq!(body("fixture", i).glow > 0., i == target);
                 assert_eq!(body("fixture", i).mesh, yard.pack.mesh(FIXTURES[i], 0.).unwrap());
@@ -1084,5 +1093,183 @@ mod tests {
                 solid.middle
             );
         }
+    }
+
+    #[test]
+    fn fridge_door_bins_and_handle_clear_kitchen_north_wall_across_full_swing() {
+        const MIN_CLEARANCE_M: f32 = 0.010;
+        const {
+            assert!(
+                FRIDGE_MAX_ANGLE_DEG >= 72.0,
+                "fridge door must open wide enough (>= 72 deg) to inspect interior"
+            );
+        }
+
+        let parts = Arriving::default().more(&unpack()).unwrap();
+        let Part::Contents(contents) = &parts[0] else { panic!("missing yard manifest") };
+
+        // Measure the exact green kitchen north wall face (+Z side facing the kitchen) directly
+        // from the packed `yard.pack` vertices at refrigerator door heights (y in 0.94..2.11 m).
+        let mut wall_z = f32::NEG_INFINITY;
+        let mut bin_vertices = Vec::new();
+        for part in &parts {
+            let Part::Level { shape, level: 0, mesh } = part else { continue };
+            let name = contents.shapes[*shape].name.as_str();
+            if name == "fridge_bins" {
+                for v in mesh.points.as_chunks::<POINT_BYTES>().0 {
+                    let raw = Vec3::from_array(std::array::from_fn(|i| {
+                        f32::from_le_bytes(v[i * 4..i * 4 + 4].try_into().unwrap())
+                    }));
+                    bin_vertices.push(raw);
+                }
+            } else if matches!(name, "grounds" | "joinery" | "interior") {
+                let pts = mesh.points.as_chunks::<POINT_BYTES>().0;
+                let world_pt = |idx: u32| {
+                    let v = &pts[idx as usize];
+                    IMPORT.turn(Vec3::from_array(std::array::from_fn(|i| {
+                        f32::from_le_bytes(v[i * 4..i * 4 + 4].try_into().unwrap())
+                    })))
+                };
+                for tri in mesh.order.as_chunks::<3>().0 {
+                    let a = world_pt(tri[0]);
+                    let b = world_pt(tri[1]);
+                    let c = world_pt(tri[2]);
+                    let min_x = a.x.min(b.x).min(c.x);
+                    let max_x = a.x.max(b.x).max(c.x);
+                    let min_y = a.y.min(b.y).min(c.y);
+                    let max_y = a.y.max(b.y).max(c.y);
+                    let min_z = a.z.min(b.z).min(c.z);
+                    let max_z = a.z.max(b.z).max(c.z);
+                    // Kitchen north wall spans x in 2.46..6.24, full room height y in 0.36..3.08,
+                    // with its celadon kitchen face at z = -13.940 (above the y <= 0.478 baseboard).
+                    if max_x >= 4.5
+                        && min_x <= 6.24
+                        && max_y >= 0.94
+                        && min_y <= 2.11
+                        && min_z >= -14.08
+                        && max_z <= -13.90
+                    {
+                        wall_z = wall_z.max(max_z);
+                    }
+                }
+            }
+        }
+        assert!(!bin_vertices.is_empty(), "yard.pack must contain packed fridge_bins vertices");
+        assert!(
+            (wall_z - (-13.940)).abs() < 0.001,
+            "expected kitchen north wall plane near z = -13.940 m, measured {wall_z:.6} m"
+        );
+
+        // Sanity-check that the legacy 95° swing around FRIDGE_DOOR_HINGE reproduces Visual Critic #34's
+        // ~38.34 mm wall penetration on the packed `fridge_bins` mesh.
+        let legacy_swing = Quat::around(Vec3::Y, -95.0 * DEG) * IMPORT;
+        let legacy_min_z = bin_vertices
+            .iter()
+            .map(|&raw| (FRIDGE_DOOR_HINGE + legacy_swing.turn(raw)).z)
+            .fold(f32::INFINITY, f32::min);
+        let legacy_penetration_mm = (wall_z - legacy_min_z) * 1000.0;
+        assert!(
+            (legacy_penetration_mm - 38.340).abs() < 0.05,
+            "expected legacy 95° bin penetration near 38.340 mm, measured {legacy_penetration_mm:.3} mm"
+        );
+
+        // Sweep the actual rendered `Yard::draw` output from closed (0.0) to full open (1.0).
+        let mut yard = Yard::default();
+        yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
+        yard.pack.more(&unpack()).unwrap();
+        let mut card = NoCard::default();
+        while yard.pack.take_one(&mut card).unwrap() {}
+        let eye = Eye { at: Vec3::new(4.8, 1.54, -13.4).wide(), turn: Quat::NONE, field_of_view: 1. };
+
+        let mut worst_bins_clearance = f32::INFINITY;
+        let mut worst_door_clearance = f32::INFINITY;
+        let mut worst_handle_clearance = f32::INFINITY;
+
+        for step in 0..=100 {
+            let t = step as f32 / 100.0;
+            yard.house_life.fridge_open_t = t;
+            let mut scene = Scene::empty(eye);
+            yard.draw(&mut scene);
+
+            let bins = scene
+                .bodies
+                .iter()
+                .find(|b| b.id == named("fridge_bins", 0))
+                .expect("fridge_bins body must render");
+            let bins_origin = bins.at + eye.at.narrow();
+            for &raw in &bin_vertices {
+                let world = bins_origin + bins.turn.turn(raw);
+                let clearance = world.z - wall_z;
+                worst_bins_clearance = worst_bins_clearance.min(clearance);
+                assert!(
+                    clearance >= MIN_CLEARANCE_M,
+                    "fridge_bins penetrated/crowded kitchen wall at t={t:.2} ({:.2}°): clearance={:.3} mm",
+                    t * FRIDGE_MAX_ANGLE_DEG,
+                    clearance * 1000.0
+                );
+                // While any bin vertex is still inside the cabinet cavity (x > 5.610), verify it
+                // clears both the north (-13.863) and south (-13.077) refrigerator jambs.
+                if world.x > 5.610 {
+                    assert!(
+                        world.z > -13.863 && world.z < -13.077,
+                        "fridge_bins hit cabinet jamb at t={t:.2}: world={world:?}"
+                    );
+                }
+            }
+
+            let min_item_z = |item: &Item| -> f32 {
+                let center = item.at + eye.at.narrow();
+                let half = item.size * 0.5;
+                let mut min_z = f32::INFINITY;
+                for sx in [-1.0_f32, 1.0] {
+                    for sy in [-1.0_f32, 1.0] {
+                        for sz in [-1.0_f32, 1.0] {
+                            let corner =
+                                center + item.turn.turn(Vec3::new(sx * half.x, sy * half.y, sz * half.z));
+                            min_z = min_z.min(corner.z);
+                        }
+                    }
+                }
+                min_z
+            };
+
+            let door = scene
+                .items
+                .iter()
+                .find(|it| it.id == named("fridge_door", 0))
+                .expect("fridge_door item must render");
+            let door_clearance = min_item_z(door) - wall_z;
+            worst_door_clearance = worst_door_clearance.min(door_clearance);
+            assert!(
+                door_clearance >= MIN_CLEARANCE_M,
+                "fridge_door casing crowded kitchen wall at t={t:.2} ({:.2}°): clearance={:.3} mm",
+                t * FRIDGE_MAX_ANGLE_DEG,
+                door_clearance * 1000.0
+            );
+
+            for idx in 0..3 {
+                let handle = scene
+                    .items
+                    .iter()
+                    .find(|it| it.id == named("fridge_handle", idx))
+                    .expect("fridge_handle item must render");
+                let handle_clearance = min_item_z(handle) - wall_z;
+                worst_handle_clearance = worst_handle_clearance.min(handle_clearance);
+                assert!(
+                    handle_clearance >= MIN_CLEARANCE_M,
+                    "fridge_handle[{idx}] crowded kitchen wall at t={t:.2} ({:.2}°): clearance={:.3} mm",
+                    t * FRIDGE_MAX_ANGLE_DEG,
+                    handle_clearance * 1000.0
+                );
+            }
+        }
+
+        println!(
+            "wall_z={wall_z:.6} m | legacy_95_bins_penetration={legacy_penetration_mm:.3} mm | \
+             max_angle={FRIDGE_MAX_ANGLE_DEG:.1}° clearances: door={:.3} mm, bins={:.3} mm, handle={:.3} mm",
+            worst_door_clearance * 1000.0,
+            worst_bins_clearance * 1000.0,
+            worst_handle_clearance * 1000.0
+        );
     }
 }

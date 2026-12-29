@@ -328,7 +328,7 @@ fn fridge_hinge_angle_interior_light_and_stray_glare() {
     assert_eq!(life.fridge_stray_lamps(), 0.0);
     assert_eq!(life.fridge_kitchen_exposure(), 0.0);
 
-    // Open fridge door smoothly from 0° to 95°.
+    // Open fridge door smoothly from 0° to FRIDGE_MAX_ANGLE_DEG.
     life.toggle_fridge();
     assert!(life.fridge_open_target);
     life.tick_fridge(FRIDGE_SWING_DURATION_S * 0.5);
@@ -337,8 +337,8 @@ fn fridge_hinge_angle_interior_light_and_stray_glare() {
     assert!(life.fridge_stray_lamps() > 0.0);
 
     life.tick_fridge(FRIDGE_SWING_DURATION_S * 0.5);
-    assert!((life.fridge_angle_deg() - 95.0).abs() < 1e-4);
-    assert!((life.fridge_angle_rad() - 95.0 * house_life::DEG).abs() < 1e-5);
+    assert!((life.fridge_angle_deg() - FRIDGE_MAX_ANGLE_DEG).abs() < 1e-4);
+    assert!((life.fridge_angle_rad() - FRIDGE_MAX_ANGLE_DEG * house_life::DEG).abs() < 1e-5);
     assert_eq!(life.fridge_light_intensity(), 1.0);
     assert!(life.fridge_stray_lamps() > 0.04 && life.fridge_stray_lamps() <= 0.07);
     assert!(life.fridge_kitchen_exposure() > 0.2);
@@ -722,7 +722,7 @@ fn unified_tick_combines_stray_lamps_and_events() {
     assert!(ev.floodlight_tripped);
     assert_eq!(ev.floodlight_toast, Some(FLOODLIGHT_TOAST));
     assert_eq!(life.curtain_closed_t(CURTAIN_LIVING), 1.0);
-    assert_eq!(life.fridge_angle_deg(), 95.0);
+    assert_eq!(life.fridge_angle_deg(), FRIDGE_MAX_ANGLE_DEG);
     assert!(life.total_extra_stray_lamps() > life.fridge_stray_lamps());
     assert!(
         (life.total_extra_stray_lamps() - (life.fridge_stray_lamps() + life.neighbor_stray_lamps())).abs()

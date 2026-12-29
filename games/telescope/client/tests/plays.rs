@@ -6516,7 +6516,7 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     game.steps(30);
 
     // 1. P2 #3 — Hinged steel fridge_door + handle ALWAYS render flush at closed 0° (even idle & unhighlighted),
-    //    then swing smoothly open to 95° when interacted with E!
+    //    then swing smoothly open to FRIDGE_MAX_ANGLE_DEG when interacted with E!
     {
         let scene = game.seats[0].scene.as_ref().unwrap();
         let eye = scene.eye.at.narrow();
@@ -6553,7 +6553,11 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
             .find(|it| it.id == named("fridge_door", 0))
             .expect("open fridge_door must still render");
         let open_deg = 2.0 * acos(door.turn.w.abs().clamp(0.0, 1.0)) / DEG;
-        assert!((open_deg - 95.0).abs() < 1.5, "open fridge_door must swing to ~95°, got {open_deg:.2}°");
+        assert!(
+            (open_deg - telescope_shared::house_life::FRIDGE_MAX_ANGLE_DEG).abs() < 1.5,
+            "open fridge_door must swing to ~{}°, got {open_deg:.2}°",
+            telescope_shared::house_life::FRIDGE_MAX_ANGLE_DEG
+        );
     }
 
     // 2. P1 #2 & #3 — Big Tub 8 collimation knobs seat flush inside rear plate AND E turns strictly CW!

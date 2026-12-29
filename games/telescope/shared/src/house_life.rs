@@ -337,8 +337,10 @@ pub fn curtain_light_spill_factor(curtain_closed_t: f32) -> f32 {
 // 3. Kitchen Fridge Door, Interior Light & Astronomy Fridge Notes
 // ---------------------------------------------------------------------------
 
-/// Maximum fridge door swing angle in degrees (`0° → 95°`).
-pub const FRIDGE_MAX_ANGLE_DEG: f32 = 95.0;
+/// Maximum fridge door swing angle in degrees (`0° → 82°`), capped so the door leaf,
+/// brushed-steel handle, and interior `fridge_bins` liner all clear the adjacent green kitchen
+/// north wall (`z = -13.940 m`) with generous positive margin while keeping the full interior open.
+pub const FRIDGE_MAX_ANGLE_DEG: f32 = 82.0;
 /// Full-swing duration for the refrigerator door (`0.40 s`).
 pub const FRIDGE_SWING_DURATION_S: f32 = 0.40;
 /// Door-switch threshold fraction where the interior cool-white fridge lamp clicks on.
@@ -794,7 +796,7 @@ impl HouseLife {
         self.fridge_open_target = !self.fridge_open_target;
     }
 
-    /// Current refrigerator door hinge opening angle in degrees (`0.0°..=95.0°`).
+    /// Current refrigerator door hinge opening angle in degrees (`0.0°..=FRIDGE_MAX_ANGLE_DEG`).
     pub fn fridge_angle_deg(&self) -> f32 {
         self.fridge_open_t.clamp(0.0, 1.0) * FRIDGE_MAX_ANGLE_DEG
     }
