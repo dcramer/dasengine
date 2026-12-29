@@ -62,23 +62,24 @@ def portrait(picture):
     dy, dx = np.mgrid[-160:160, -160:160] + .5
     dy -= 18  # centre the iris in the opening below the lid
     r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
-    # Warm shadow where the sclera turns away into the socket.
+    # Reserve white for the glint. Warm the sclera towards the sockets.
     shade = np.clip((r-84)/58, 0, 1)**2
-    eye = [237, 234, 221] - shade[:, :, None]*[124, 149, 147]
+    eye = [182, 179, 168] - shade[:, :, None]*[69, 94, 94]
     fibre = 10*np.sin(37*a+.18*r) + 7*np.sin(59*a-.08*r) + 5*np.cos(83*a)
     # Keep the upper iris dark under the lid. Let the lower fibres
     # pick up the blue of the window, away from the corneal glint.
-    iris = [48, 118, 153] + (fibre+.78*dy)[:, :, None]
+    iris = [74, 107, 132] + (fibre+.55*dy)[:, :, None]
 
     def paint(distance, tint):
         eye[:] += np.clip(.5-distance, 0, 1)[:, :, None] * (tint-eye)
 
-    paint(r-72, [7, 13, 24])
-    paint(r-51, iris)
-    paint(r-28, [12, 12, 14])
-    # Place the glint across the pupil edge at 10:30, clear of the
-    # upper lashes. Its white core needs to survive mip 2 and mirror filtering.
-    paint(np.hypot(dx+22, dy+22)-14, [255, 255, 255])
+    paint(r-72, [4, 8, 13])
+    paint(r-50, iris)
+    paint(r-31, [1, 2, 3])
+    # The traced lamp term is diffuse. Give the cornea a white reflection
+    # at 10:30 as well as its gloss. Centre it on a mip-2 texel and leave
+    # ten texels across the core before the mirror pass averages neighbours.
+    paint(np.hypot(dx+26, dy+20)-20, [255, 255, 255])
     result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (704, 704))
     return result
 
@@ -93,9 +94,10 @@ def convert(source, folder):
     def array(index):
         a = accessors[index]
         view = views[a['bufferView']]
-        dtype = {5121: 'u1', 5126: '<f4'}[a['componentType']]
-        width = {'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
-        return np.frombuffer(data, dtype, a['count'] * width, view['byteOffset']).reshape(-1, width)
+        dtype = {5121: 'u1', 5123: '<u2', 5126: '<f4'}[a['componentType']]
+        width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
+        offset = view['byteOffset'] + a.get('byteOffset', 0)
+        return np.frombuffer(data, dtype, a['count'] * width, offset).reshape(-1, width)
 
     # Expand WebP for the importer, retaining the opacity atlas for the hair.
     del scene['extensionsRequired'], scene['extensionsUsed']
@@ -286,6 +288,29 @@ def animate(source, folder, scene, rig, soles):
     return idle
 
 
+def corneas(scene, part, indices, eye):
+    """Share the face atlas and skin weights, but give both eyes their own finish."""
+    face = scene['materials'][part['material']]
+    gloss = dict(face['pbrMetallicRoughness'], roughnessFactor=.02)
+    cornea = len(scene['materials'])
+    scene['materials'].append(dict(face, name='cornea', pbrMetallicRoughness=gloss))
+
+    # Slice the original index buffer in place. Reordering faces here would
+    # change which edges the importer collapses for the mirror mesh.
+    mask = eye[indices.reshape(-1, 3)]
+    assert (mask == mask[:, :1]).all(), 'A triangle crosses the eye island. Check the eyeball UV seams.'
+    runs = np.flatnonzero(np.diff(mask[:, 0])) + 1
+    accessors = scene['accessors']
+    source = accessors[part['indices']]
+    start = 0
+    for end in [*runs.tolist(), len(mask)]:
+        material = cornea if mask[start, 0] else part['material']
+        offset = source.get('byteOffset', 0) + start * 3 * indices.itemsize
+        accessors.append(dict(source, byteOffset=offset, count=(end-start)*3))
+        yield dict(part, indices=len(accessors)-1, material=material)
+        start = end
+
+
 def relax(scene, array, rig, joints, idle):
     # Mirror rays attach each triangle to just one bone. Starting the arms
     # at rest by the sides keeps the shoulder seams together in reflection.
@@ -312,6 +337,7 @@ def relax(scene, array, rig, joints, idle):
         bind[i] = np.linalg.inv(matrix).T.ravel()
 
     for mesh in scene['meshes']:
+        parts = []
         for part in mesh['primitives']:
             attr = part['attributes']
             indices = array(attr['JOINTS_0'])
@@ -330,6 +356,7 @@ def relax(scene, array, rig, joints, idle):
                 # reflections alike, then turn the corneas slightly inward
                 # toward the viewer and a fraction to the observer's left.
                 eye = (v > .86) & (u > .20) & (u < .33) & (points[:, 1] > 1.66)
+                parts.extend(corneas(scene, part, array(part['indices']), eye))
                 # Double the previous density over the cornea. Compress
                 # only the outer sclera to fit the existing face atlas.
                 x, y = 270-u[eye]*1024, v[eye]*1024-955
@@ -343,6 +370,16 @@ def relax(scene, array, rig, joints, idle):
                     gaze = Rotation.from_euler('xy', [-1.2, 1.8-side*1.4], degrees=True)
                     points[mask] = pivot + gaze.apply(points[mask]-pivot)
                     normals[mask] = gaze.apply(normals[mask])
+                # The scan's globe normals point below the shifted pupils.
+                # Centre the steeper corneal curvature on the painted iris.
+                # About 13 texels/mm at the pole, with an 8 mm radius.
+                dx, dy = x*scale, y*scale-18
+                cap = np.column_stack((-dx, -dy, np.full_like(dx, 104)))
+                cap /= np.linalg.norm(cap, axis=1, keepdims=True)
+                blend = np.clip((134-np.hypot(dx, dy))/44, 0, 1)
+                normals[eye] += blend[:, None] * (cap-normals[eye])
+            else:
+                parts.append(part)
             # The original hair rises 16.1 cm above the pupils. Keep it
             # under 1.70 m even at the top of the running stride. Blend
             # into a 25% reduction above the brows on scalp and hair alike.
@@ -355,6 +392,7 @@ def relax(scene, array, rig, joints, idle):
             normals[:] /= np.linalg.norm(normals, axis=1, keepdims=True)
             scene['accessors'][attr['POSITION']].update(min=points.min(axis=0).tolist(),
                                                         max=points.max(axis=0).tolist())
+        mesh['primitives'] = parts
 
 
 def tuck(points, uv, bones, weights, joints, rest):

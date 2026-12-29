@@ -56,7 +56,7 @@ else:
         "chrome": ("eaf1fa", .16, .97),
         # The silver spot faces the lamp directly through the meniscus.
         # Give its outward face a dark, satin anti-reflection coating.
-        "aluminium": ("1e3036", .46, .97),
+        "aluminium": ("15181e", .46, .99),
         "oxide": ("1c202b", .38, .65),
         "emerald": ("10c48a", .24, .73),
         "cast": ("414650", .5, .49),
@@ -66,7 +66,9 @@ else:
         "edge_plum": ("544263", .12, .45),
         "gasket": ("17191d", .73, 0),
         "retainer": ("191c22", .56, .58),
-        "primary_teal": ("17252a", .24, .99),
+        # Keep teal on the corrector edge. A polished, nearly neutral
+        # aluminium primary confines the headlamp return to the inner rim.
+        "primary_teal": ("0c0e12", .14, 1),
         "primary_indigo": ("786987", .17, .88),
         "optic": ("ffffff", .09, .48),
         "engraved": ("ffffff", .32, .75),
