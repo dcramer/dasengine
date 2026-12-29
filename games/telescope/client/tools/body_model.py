@@ -437,7 +437,7 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
                     material=len(scene['materials'])-1)
 
     # The importer packs strengths from 0 to 8 into one byte for rays.
-    strength = {'catchlight': 8, 'fringe': 2.5}
+    strength = {'catchlight': 8, 'fringe': 1.25}
     for name, colors in bands:
         for k, color in enumerate(colors):
             order = triangles[(band == name) & (fibre == k)].ravel()
