@@ -1144,6 +1144,97 @@
   #guide[data-is="red"] .target-list::-webkit-scrollbar-thumb:hover,
   #guide[data-is="red"] .keys-body::-webkit-scrollbar-thumb:hover { background:#8c2424 }
 
+  /* Subtle optical view entry/exit iris fade (eliminates 1-frame pops) */
+  #view-iris {
+    position:fixed; inset:0; pointer-events:none; z-index:9;
+    background:radial-gradient(circle at 50% 50%, rgba(2, 2, 4, 0.24) 0%, rgba(2, 2, 4, 0.80) 70%, #020203 100%);
+    opacity:var(--iris-alpha, 0)
+  }
+
+  /* Observatory Diagnostics & Debug Inspector (F9 / ?debug=1 — 100% hidden in normal play) */
+  #debug-hud {
+    position:fixed; left:14px; top:14px;
+    width:min(364px, calc(100vw - 28px)); max-height:calc(100vh - 148px);
+    overflow-y:auto; box-sizing:border-box;
+    padding:10px 12px; border-radius:10px;
+    pointer-events:auto; z-index:35;
+    background:color-mix(in srgb, var(--shade) 94%, #050202);
+    backdrop-filter:blur(10px);
+    border:1px solid color-mix(in srgb, var(--hud) 34%, transparent);
+    box-shadow:0 16px 44px rgba(0, 0, 0, 0.72);
+    color:var(--hud);
+    font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;
+    display:flex; flex-direction:column; gap:8px
+  }
+  #debug-hud .dbg-head {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding-bottom:6px; border-bottom:1px solid color-mix(in srgb, var(--hud) 22%, transparent)
+  }
+  #debug-hud .dbg-title {
+    font-size:10.5px; font-weight:700; letter-spacing:0.10em; text-transform:uppercase; color:var(--hud)
+  }
+  #debug-hud .dbg-sec {
+    display:flex; flex-direction:column; gap:4px;
+    padding-bottom:6px; border-bottom:1px solid color-mix(in srgb, var(--hud) 14%, transparent)
+  }
+  #debug-hud .dbg-sec:last-child { border-bottom:none; padding-bottom:0 }
+  #debug-hud .dbg-sec h3 {
+    margin:0; font-size:9.5px; font-weight:700; letter-spacing:0.11em;
+    text-transform:uppercase; color:var(--hud2); opacity:0.86
+  }
+  #debug-hud .dbg-kv {
+    display:grid; grid-template-columns:88px minmax(0, 1fr); gap:2px 8px; align-items:baseline
+  }
+  #debug-hud .dbg-k { color:var(--hud2); opacity:0.78 }
+  #debug-hud .dbg-v {
+    color:var(--hud); font-weight:600; min-width:0;
+    white-space:normal; overflow-wrap:anywhere
+  }
+  #debug-hud .dbg-hist {
+    height:24px; display:flex; align-items:flex-end; gap:2px;
+    padding:3px 4px; border-radius:4px;
+    background:rgba(0, 0, 0, 0.34);
+    border:1px solid color-mix(in srgb, var(--hud) 16%, transparent)
+  }
+  #debug-hud .dbg-bar {
+    flex:1; min-width:2px; border-radius:1px 1px 0 0;
+    background:color-mix(in srgb, var(--hud) 76%, transparent)
+  }
+  #debug-hud .dbg-bar.warn { background:#f09652 }
+  #debug-hud .dbg-bar.hot { background:#ff5640 }
+  #debug-hud .dbg-row { display:flex; flex-wrap:wrap; gap:4px; align-items:center }
+  #debug-hud .dbg-btn {
+    cursor:pointer; padding:3px 7px; border-radius:4px;
+    border:1px solid color-mix(in srgb, var(--hud) 30%, transparent);
+    background:color-mix(in srgb, var(--hud) 10%, transparent);
+    color:var(--hud); font:600 10.5px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
+  }
+  #debug-hud .dbg-btn:hover, #debug-hud .dbg-btn:focus-visible {
+    background:color-mix(in srgb, var(--hud) 22%, transparent);
+    border-color:var(--hud); outline:none
+  }
+  #debug-hud .dbg-btn[data-is="active"] {
+    background:var(--hud); color:var(--hudink); border-color:var(--hud)
+  }
+  #debug-hud .dbg-filter {
+    width:100%; box-sizing:border-box; padding:4px 7px; border-radius:4px;
+    border:1px solid color-mix(in srgb, var(--hud) 26%, transparent);
+    background:rgba(0, 0, 0, 0.35); color:var(--hud);
+    font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
+  }
+  #debug-hud .dbg-targets {
+    max-height:156px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; padding-right:2px
+  }
+  #debug-hud .dbg-trow {
+    display:grid; grid-template-columns:minmax(0, 1fr) auto auto auto; gap:6px; align-items:center;
+    padding:3px 5px; border-radius:4px;
+    background:color-mix(in srgb, var(--hud) 6%, transparent)
+  }
+  #debug-hud .dbg-tname { white-space:normal; overflow-wrap:anywhere; font-weight:600 }
+  #debug-hud .dbg-tsize { color:var(--hud2); opacity:0.78; font-size:10px; white-space:nowrap }
+  #debug-hud .dbg-talt { color:var(--hud2); font-size:10px; min-width:34px; text-align:right }
+
   @media (max-width: 780px) {
     #guide .spread { grid-template-columns:1fr }
     #guide .page-left { border-right:none; border-bottom:1px solid color-mix(in srgb, var(--ink) 20%, transparent); box-shadow:none }
@@ -1152,6 +1243,7 @@
 </style>
 
 <div id="mirror-flip" data-show="mirror_flip" aria-hidden="true"></div>
+<div id="view-iris" data-show="view_iris" data-style="--iris-alpha:view_iris_alpha" aria-hidden="true"></div>
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
   <div id="finder" class="reticle" data-show="finder">
@@ -1620,8 +1712,91 @@
 
   <div id="obs-fade-gate" data-mark="obs_fade_gate" hidden></div>
   <div id="obs-optic-key" data-text="obs_optic_key" hidden></div>
+  <div id="debug-json" data-text="debug_telemetry_json" hidden></div>
+  <div id="debug-hist-src" data-text="dbg_hist" hidden></div>
+  <button id="debug-boot-open" data-do="debug_open" hidden></button>
   <div hidden data-text="prompt"></div>
   <div hidden data-text="hint"></div>
+
+  <aside id="debug-hud" data-show="debug_hud" aria-label="Observatory Diagnostics Inspector">
+    <div class="dbg-head">
+      <span class="dbg-title">Observatory Diagnostics · F9</span>
+      <button id="dbg_close" class="dbg-btn" data-do="debug_close">✕ Close</button>
+    </div>
+
+    <div class="dbg-sec">
+      <h3>Frame &amp; Smoothness Profiler</h3>
+      <div class="dbg-kv">
+        <span class="dbg-k">Frame Rate</span><span class="dbg-v" data-text="dbg_fps"></span>
+        <span class="dbg-k">Frame Time</span><span class="dbg-v" data-text="dbg_frame_ms"></span>
+        <span class="dbg-k">Snap / PLL</span><span class="dbg-v"><span data-text="dbg_snap_ms"></span> · PLL <span data-text="dbg_pll_px"></span></span>
+        <span class="dbg-k">Mount Speed</span><span class="dbg-v" data-text="dbg_slew_rate"></span>
+        <span class="dbg-k">View Mode</span><span class="dbg-v" data-text="dbg_view_mode"></span>
+        <span class="dbg-k">Gear State</span><span class="dbg-v" data-text="dbg_gear_state"></span>
+      </div>
+      <div id="dbg-hist-bars" class="dbg-hist" aria-label="Rolling frame time histogram"></div>
+    </div>
+
+    <div class="dbg-sec">
+      <h3>Optical Physics Truth</h3>
+      <div class="dbg-kv">
+        <span class="dbg-k">Tube</span><span class="dbg-v" data-text="dbg_tube"></span>
+        <span class="dbg-k">Train</span><span class="dbg-v" data-text="dbg_train"></span>
+        <span class="dbg-k">Mag / TFOV</span><span class="dbg-v"><span data-text="dbg_mag"></span> · <span data-text="dbg_tfov"></span></span>
+        <span class="dbg-k">Pupil / Dawes</span><span class="dbg-v"><span data-text="dbg_exit_pupil"></span> · <span data-text="dbg_dawes"></span></span>
+        <span class="dbg-k">Seeing</span><span class="dbg-v" data-text="dbg_seeing"></span>
+        <span class="dbg-k">Air / Limit</span><span class="dbg-v"><span data-text="dbg_airmass"></span> · <span data-text="dbg_lim_mag"></span></span>
+        <span class="dbg-k">Crosshair</span><span class="dbg-v" data-text="dbg_crosshair"></span>
+      </div>
+    </div>
+
+    <div class="dbg-sec">
+      <h3>Mount, Balance &amp; Alignment</h3>
+      <div class="dbg-kv">
+        <span class="dbg-k">Coords</span><span class="dbg-v" data-text="dbg_coords"></span>
+        <span class="dbg-k">Pier</span><span class="dbg-v" data-text="dbg_pier"></span>
+        <span class="dbg-k">Payload</span><span class="dbg-v" data-text="dbg_payload"></span>
+        <span class="dbg-k">CW / Torque</span><span class="dbg-v" data-text="dbg_cw_torque"></span>
+        <span class="dbg-k">Polar / Find</span><span class="dbg-v">Polar <span data-text="dbg_polar_err"></span> · Finder <span data-text="dbg_finder_err"></span></span>
+        <span class="dbg-k">Collim / Env</span><span class="dbg-v">Collim <span data-text="dbg_collim_err"></span> · <span data-text="dbg_thermal_dew"></span></span>
+      </div>
+    </div>
+
+    <div class="dbg-sec">
+      <h3>Debug Lab Controls</h3>
+      <div class="dbg-row">
+        <button class="dbg-btn" data-do="weather 0" data-mark="dbg_w0_mark">Crystal</button>
+        <button class="dbg-btn" data-do="weather 1" data-mark="dbg_w1_mark">Good</button>
+        <button class="dbg-btn" data-do="weather 2" data-mark="dbg_w2_mark">Avg</button>
+        <button class="dbg-btn" data-do="weather 3" data-mark="dbg_w3_mark">Poor</button>
+      </div>
+      <div class="dbg-row">
+        <button class="dbg-btn" data-do="site_go 0" data-mark="dbg_s0_mark">Bortle 4</button>
+        <button class="dbg-btn" data-do="site_go 1" data-mark="dbg_s1_mark">Bortle 3</button>
+        <button class="dbg-btn" data-do="site_go 2" data-mark="dbg_s2_mark">Bortle 1</button>
+        <button class="dbg-btn" data-do="site_go 3" data-mark="dbg_s3_mark">Summit</button>
+      </div>
+      <div class="dbg-row">
+        <button class="dbg-btn" data-do="moon_natural" data-mark="dbg_m0_mark">Natural</button>
+        <button class="dbg-btn" data-do="moon_new" data-mark="dbg_m1_mark">New</button>
+        <button class="dbg-btn" data-do="moon_half" data-mark="dbg_m2_mark">Half</button>
+        <button class="dbg-btn" data-do="moon_full" data-mark="dbg_m3_mark">Full</button>
+        <button class="dbg-btn" data-do="wait 60">+1h</button>
+        <button class="dbg-btn" data-do="wait 180">+3h</button>
+      </div>
+      <input id="dbg-target-filter" class="dbg-filter" type="search" placeholder="Filter catalog (M13, M57, Albireo, Mars…)" autocomplete="off">
+      <div class="dbg-targets" data-list="dbg_targets">
+        <template>
+          <div class="dbg-trow">
+            <span class="dbg-tname" data-field="0"></span>
+            <span class="dbg-tsize" data-field="1"></span>
+            <span class="dbg-talt" data-field="2"></span>
+            <button class="dbg-btn" data-field-do="3">Point</button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </aside>
 
   <section id="guide" data-show="guide" data-mark="guide_theme" aria-label="Field Guide">
     <div class="book">
@@ -2133,5 +2308,110 @@
         }
       }
     }, 180);
+
+    // Observatory Diagnostics (?debug=1 auto-open, frame histogram, target filter, window.__telescopeDebug)
+    var wantDebugQuery = false;
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      wantDebugQuery = params.get('debug') === '1' || params.get('debug') === 'true';
+    } catch (_err) {
+      wantDebugQuery = false;
+    }
+
+    var bootTries = 0;
+    if (wantDebugQuery) {
+      var bootTimer = window.setInterval(function() {
+        bootTries += 1;
+        var hudEl = document.getElementById('debug-hud');
+        var bootBtn = document.getElementById('debug-boot-open');
+        if (hudEl && !hudEl.hasAttribute('hidden')) {
+          window.clearInterval(bootTimer);
+          return;
+        }
+        if (bootBtn) bootBtn.click();
+        if (bootTries >= 25) window.clearInterval(bootTimer);
+      }, 200);
+    }
+
+    var filterEl = document.getElementById('dbg-target-filter');
+    function applyTargetFilter() {
+      var listEl = document.querySelector('#debug-hud .dbg-targets');
+      if (!listEl || !filterEl) return;
+      var q = (filterEl.value || '').trim().toLowerCase();
+      var rows = listEl.querySelectorAll('.dbg-trow');
+      for (var i = 0; i < rows.length; i += 1) {
+        var nameEl = rows[i].querySelector('.dbg-tname');
+        var txt = nameEl ? (nameEl.textContent || '').toLowerCase() : '';
+        rows[i].style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+      }
+    }
+    if (filterEl) {
+      filterEl.addEventListener('input', applyTargetFilter);
+      filterEl.addEventListener('keydown', function(ev) { ev.stopPropagation(); });
+    }
+
+    var lastHistText = '';
+    function renderHistogram() {
+      var src = document.getElementById('debug-hist-src');
+      var barsEl = document.getElementById('dbg-hist-bars');
+      if (!src || !barsEl) return;
+      var raw = src.textContent || '';
+      if (raw === lastHistText) return;
+      lastHistText = raw;
+      var parts = raw ? raw.split(',') : [];
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < parts.length; i += 1) {
+        var ms = parseFloat(parts[i]);
+        if (!isFinite(ms)) ms = 16.7;
+        var bar = document.createElement('div');
+        bar.className = ms > 33.0 ? 'dbg-bar hot' : (ms > 20.0 ? 'dbg-bar warn' : 'dbg-bar');
+        var pct = Math.max(10, Math.min(100, Math.round((ms / 40.0) * 100)));
+        bar.style.height = pct + '%';
+        bar.title = ms.toFixed(1) + ' ms';
+        frag.appendChild(bar);
+      }
+      barsEl.textContent = '';
+      barsEl.appendChild(frag);
+    }
+
+    window.setInterval(function() {
+      var hudEl = document.getElementById('debug-hud');
+      if (hudEl && !hudEl.hasAttribute('hidden')) {
+        renderHistogram();
+        applyTargetFilter();
+      }
+    }, 200);
+
+    function deepFreeze(obj) {
+      if (!obj || typeof obj !== 'object') return obj;
+      var keys = Object.keys(obj);
+      for (var i = 0; i < keys.length; i += 1) {
+        deepFreeze(obj[keys[i]]);
+      }
+      return Object.freeze(obj);
+    }
+
+    function readTelemetrySnapshot() {
+      var el = document.getElementById('debug-json');
+      var raw = el ? (el.textContent || '') : '';
+      if (!raw) {
+        return deepFreeze({ open: false, frame: null, optics: null, target: null, mount: null, sky: null });
+      }
+      try {
+        return deepFreeze(JSON.parse(raw));
+      } catch (_err) {
+        return deepFreeze({ open: false, parseError: true });
+      }
+    }
+
+    try {
+      Object.defineProperty(window, '__telescopeDebug', {
+        enumerable: true,
+        configurable: false,
+        get: readTelemetrySnapshot
+      });
+    } catch (_err) {
+      // Already defined on hot reload.
+    }
   })();
 </script>

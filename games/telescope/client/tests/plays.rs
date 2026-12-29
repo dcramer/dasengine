@@ -9571,3 +9571,148 @@ fn wave21c_zko_zki533_brand_prompt_sync_and_short_tap_pickup_drop_reliability() 
         face(&mut game, pad_center);
     }
 }
+
+#[test]
+fn wave24a_observatory_diagnostics_inspector_debug_slew_and_smoothness() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+
+    // 1. Diagnostics Inspector is 100% hidden by default during normal gameplay.
+    assert!(!game.seats[0].view.is_debug_open(), "debug inspector must start hidden");
+    assert_eq!(game.seats[0].page.value("debug_hud"), "", "debug_hud must be hidden by default");
+
+    // Mount Big Tub 8 + 8x50 finder + 9 mm eyepiece on the patio so we can verify exact optical physics truth.
+    let player = game.seats[0].session.me;
+    let base = gear_entity(&game, PART_DOB_BASE);
+    let tube = gear_entity(&game, PART_BIG_TUB_8);
+    let finder = gear_entity(&game, PART_FINDER_850);
+    let ep9 = gear_entity(&game, PART_EYEPIECE_9);
+    assert!(items::pick_up(&mut game.host.world, player, base));
+    assert!(items::place_base(&mut game.host.world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, tube));
+    assert!(items::fit_item(&mut game.host.world, player, tube, base));
+    assert!(items::toggle_cap(&mut game.host.world, tube));
+    assert!(items::pick_up(&mut game.host.world, player, finder));
+    assert!(items::fit_item(&mut game.host.world, player, finder, tube));
+    assert!(items::pick_up(&mut game.host.world, player, ep9));
+    assert!(items::fit_item(&mut game.host.world, player, ep9, tube));
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    // 2. Press F9 -> opens Observatory Diagnostics Inspector with live profiler, optics, and mount telemetry!
+    game.seats[0].press("F9");
+    game.steps(8);
+    assert!(game.seats[0].view.is_debug_open(), "F9 must open Diagnostics Inspector");
+    assert_eq!(game.seats[0].page.value("debug_hud"), "1", "debug_hud must show after F9");
+
+    // Step into the 9 mm eyepiece (133.3×) and verify smooth iris fade triggers and decays cleanly.
+    let ep9_pos = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    let tube_pos = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    let back = (ep9_pos - tube_pos).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(&mut game, Vec3::new(ep9_pos.x + back.x * 0.75, 0.035, ep9_pos.z + back.z * 0.75));
+    let ep9_pos = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    press_e_at(&mut game, ep9_pos, "look through eyepiece");
+    assert_eq!(aim(&game).view, 2, "must enter VIEW_EYE (2)");
+    // After settling ~35 frames, iris fade decays completely back to hidden.
+    game.steps(35);
+    assert_eq!(game.seats[0].page.value("view_iris"), "", "optical iris fade must decay to hidden");
+
+    // Verify exact Optical Physics Truth for Big Tub 8 (203 mm / 1200 mm) + 9 mm (60° AFOV) = 133.3×:
+    let mag_txt = game.seats[0].page.value("dbg_mag").to_owned();
+    let tfov_txt = game.seats[0].page.value("dbg_tfov").to_owned();
+    let pupil_txt = game.seats[0].page.value("dbg_exit_pupil").to_owned();
+    let dawes_txt = game.seats[0].page.value("dbg_dawes").to_owned();
+    let seeing_txt = game.seats[0].page.value("dbg_seeing").to_owned();
+    let airmass_txt = game.seats[0].page.value("dbg_airmass").to_owned();
+    let lim_txt = game.seats[0].page.value("dbg_lim_mag").to_owned();
+    let view_txt = game.seats[0].page.value("dbg_view_mode").to_owned();
+    let payload_txt = game.seats[0].page.value("dbg_payload").to_owned();
+    let frame_txt = game.seats[0].page.value("dbg_frame_ms").to_owned();
+
+    assert!(mag_txt.contains("133.3×"), "expected 133.3× magnification, got {mag_txt:?}");
+    assert!(
+        tfov_txt.contains("0.45°") && tfov_txt.contains("27.0′"),
+        "expected 0.45° (27.0′) TFOV, got {tfov_txt:?}"
+    );
+    assert!(pupil_txt.contains("1.52 mm"), "expected 1.52 mm exit pupil, got {pupil_txt:?}");
+    assert!(dawes_txt.contains("0.57″"), "expected 0.57″ Dawes limit for 203 mm, got {dawes_txt:?}");
+    assert!(seeing_txt.contains("Antoniadi"), "expected Antoniadi grade in seeing, got {seeing_txt:?}");
+    assert!(airmass_txt.contains("sec z"), "expected sec z airmass, got {airmass_txt:?}");
+    assert!(lim_txt.contains("mag"), "expected limiting mag, got {lim_txt:?}");
+    assert!(view_txt.contains("VIEW_EYE"), "expected VIEW_EYE mode, got {view_txt:?}");
+    assert!(payload_txt.contains("kg"), "expected mount payload telemetry, got {payload_txt:?}");
+    assert!(
+        frame_txt.contains("p50") && frame_txt.contains("p95") && frame_txt.contains("max"),
+        "expected p50/p95/max profiler, got {frame_txt:?}"
+    );
+
+    // 3. DebugSlewToTarget aims the active scope dead-on onto ANY catalog target without 2-star GoTo alignment!
+    for target_id in ["M13", "M57", "Albireo", "Mars", "EpsLyr"] {
+        let (idx, spec) = guide::find_any_target(target_id).unwrap_or_else(|| panic!("missing {target_id}"));
+        game.seats[0].controls.asked.push(format!("dbg_slew {idx}"));
+        game.steps(16);
+
+        let root = game.host.world.only::<HouseLights>().unwrap();
+        let lights = *game.host.world.get::<HouseLights>(root).unwrap();
+        let sky = SkyState::at(f64::from(lights.elapsed), 0.0, lights.adapt);
+        let want_dir = guide::target_direction(spec, &sky);
+        let actual_dir = aim(&game).tube().forward();
+        let err_deg = acos(actual_dir.dot(want_dir).clamp(-1.0, 1.0)) / DEG;
+        assert!(
+            err_deg < 0.25,
+            "DebugSlewToTarget({target_id}) must aim scope onto target (err={err_deg:.3}°)"
+        );
+        let crosshair = game.seats[0].page.value("dbg_crosshair");
+        assert!(
+            crosshair.contains(target_id) || crosshair.contains(spec.name),
+            "crosshair readout should identify {target_id}, got {crosshair:?}"
+        );
+    }
+
+    // Verify debug lab weather button works cleanly from inside the Debug Inspector.
+    game.seats[0].controls.asked.push("weather 0".to_owned());
+    game.steps(16);
+    assert_eq!(game.seats[0].page.value("dbg_w0_mark"), "active", "Crystal weather pill must highlight");
+
+    // Verify backing JSON for window.__telescopeDebug contains structured live telemetry.
+    let json = game.seats[0].page.value("debug_telemetry_json").to_owned();
+    assert!(
+        json.starts_with("{\"open\":true,")
+            && json.contains("\"magnification\":133.33")
+            && json.contains("\"dawesArcsec\":0.57")
+            && json.contains("\"mount\":{")
+            && json.contains("\"sky\":{"),
+        "unexpected debug_telemetry_json: {json}"
+    );
+
+    // 4. Press F9 again -> cleanly hides Diagnostics Inspector and returns to zero-clutter normal play.
+    game.seats[0].press("F9");
+    game.steps(8);
+    assert!(!game.seats[0].view.is_debug_open(), "second F9 must close Diagnostics Inspector");
+    assert_eq!(game.seats[0].page.value("debug_hud"), "", "debug_hud must hide after closing F9");
+
+    // 5. Verify zero-jank camera look when opening & closing Field Guide (Tab): accumulated turns while open must NOT fire on close!
+    game.seats[0].press("KeyQ");
+    game.steps(12);
+    assert_eq!(aim(&game).view, 0);
+    let yaw_before = {
+        let f = game.seats[0].spot().turn.forward();
+        atan2(-f.x, -f.z)
+    };
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].turn(0.85, 0.35);
+    game.steps(4);
+    game.seats[0].press("Tab");
+    game.steps(10);
+    let yaw_after = {
+        let f = game.seats[0].spot().turn.forward();
+        atan2(-f.x, -f.z)
+    };
+    let yaw_spike = optics_sim::shortest_angle_diff(yaw_before, yaw_after).abs();
+    assert!(
+        yaw_spike < 0.02,
+        "closing Field Guide must NOT fire stale accumulated look spike (yaw_spike={yaw_spike:.4} rad)"
+    );
+}

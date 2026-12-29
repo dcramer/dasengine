@@ -1157,6 +1157,91 @@ impl Rules for TelescopeRules {
                         workshop.credits = obs_prog.credits;
                     }
                 }
+                GuideCommand::DebugSlewToTarget(idx) => {
+                    if let Some(spec) = guide::debug_target(usize::from(idx)) {
+                        let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
+                            + field_tools.headlamp_stray();
+                        let sky = SkyState::at_site(
+                            f64::from(lights.elapsed),
+                            lamps,
+                            lights.adapt,
+                            night_cfg,
+                            obs_prog.site(),
+                        );
+                        let dir = guide::target_direction(spec, &sky);
+                        let (az, raw_alt) = sky::angles(dir);
+                        let alt = raw_alt.clamp(-4.0 * DEG, 89.5 * DEG);
+
+                        let target_tube = (!obs.tube.is_none()
+                            && world.get::<GearItem>(obs.tube).is_some_and(|g| items::is_tube(g.kind)))
+                        .then_some(obs.tube)
+                        .or_else(|| items::active_eq_tube(world).map(|(e, _)| e))
+                        .or_else(|| {
+                            [
+                                items::PART_MERIDIAN_8,
+                                items::PART_BURROW_127,
+                                items::PART_LARKSPUR_80,
+                                items::PART_BIG_TUB_8,
+                            ]
+                            .into_iter()
+                            .filter_map(|k| items::find_kind(world, k))
+                            .find(|&e| {
+                                world.get::<GearItem>(e).is_some_and(|g| g.state == items::STATE_FITTED)
+                            })
+                        });
+
+                        if let Some(tube_e) = target_tube {
+                            if let Some(mut tg) = world.get_mut::<GearItem>(tube_e) {
+                                tg.az = az;
+                                tg.alt = alt;
+                            }
+                            optics.cancel_slew();
+                            pad.slewing = false;
+                            track_anchor.flip_slew = 0;
+                            track_anchor.active = 0;
+
+                            let on_eq = world
+                                .get::<GearItem>(tube_e)
+                                .and_then(|g| {
+                                    (!g.parent.is_none()).then(|| world.get::<GearItem>(g.parent)).flatten()
+                                })
+                                .is_some_and(|p| items::is_equatorial_mount(p.kind));
+                            let is_harmonic = active_eq_is_harmonic(world);
+                            if on_eq
+                                && let Some(eq_e) = items::eq_setup_entity(world)
+                                && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+                            {
+                                let cradle_turn = if is_harmonic {
+                                    items::harmonic_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0).cradle_turn
+                                } else {
+                                    items::eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0).cradle_turn
+                                };
+                                let (ra, dec) = items::solve_eq_angles(
+                                    cradle_turn,
+                                    sky::pointing(az, alt).forward(),
+                                    eq.ra_angle_rad,
+                                );
+                                eq.ra_angle_rad = ra;
+                                eq.dec_angle_rad = dec;
+                                eq.ra_vel_rad_s = 0.0;
+                                eq.dec_vel_rad_s = 0.0;
+                            }
+                            if !obs.player.is_none()
+                                && obs.tube == tube_e
+                                && let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player)
+                            {
+                                aim_mut.az = az;
+                                aim_mut.alt = alt;
+                            }
+                            items::sync_fitted_transforms(world);
+                        } else if world.get::<Aim>(player).is_some_and(|a| a.view == VIEW_BINOS)
+                            && let Some(mut aim_mut) = world.get_mut::<Aim>(player)
+                        {
+                            aim_mut.az = az;
+                            aim_mut.alt = alt;
+                        }
+                    }
+                }
             }
         }
 

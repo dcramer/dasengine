@@ -300,6 +300,9 @@ pub enum GuideCommand {
     CaptureCameraSub,
     TravelToSite(u8),
     UnlockSiteCredits(u8),
+    /// Observatory Debug Inspector (`F9` / `?debug=1`): instantly aim active mounted scope onto any
+    /// catalog target (`0..guide::debug_target_count()`) without requiring 2-star GoTo alignment.
+    DebugSlewToTarget(u16),
 }
 
 const fn pack_knob_dir(dir: i8) -> u32 {
@@ -395,6 +398,8 @@ impl GuideCommand {
             Self::TravelToSite(_) => 0,
             Self::UnlockSiteCredits(site) if site < 4 => 2250 + site as u32,
             Self::UnlockSiteCredits(_) => 0,
+            Self::DebugSlewToTarget(idx) if (idx as usize) < guide::debug_target_count() => 3000 + idx as u32,
+            Self::DebugSlewToTarget(_) => 0,
             Self::SetRealTonight(unix_s) => {
                 let offset = unix_s.saturating_sub(REAL_TONIGHT_BASE_UNIX);
                 let clamped = if offset > 0x7FFF_FFFF { 0x7FFF_FFFF } else { offset as u32 };
@@ -472,6 +477,14 @@ impl GuideCommand {
             2232 => Self::CaptureCameraSub,
             2240..=2243 => Self::TravelToSite((raw - 2240) as u8),
             2250..=2253 => Self::UnlockSiteCredits((raw - 2250) as u8),
+            3000..=3255 => {
+                let idx = (raw - 3000) as usize;
+                if idx < guide::debug_target_count() {
+                    Self::DebugSlewToTarget(idx as u16)
+                } else {
+                    Self::None
+                }
+            }
             _ => Self::None,
         }
     }
