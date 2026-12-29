@@ -274,27 +274,32 @@ def animate(source, folder, scene, rig, soles):
 
 def iris_layout(segments, for_rays):
     # Work in finished millimetres. The glTF importer turns +X to -X,
-    # so the offset glint lands at 10:30 in the vanity mirror.
+    # so the offset glint lands to the left of the pupil in the mirror.
     angle = (np.arange(segments)+.5) * (2*np.pi/segments) - np.pi
     circle = np.column_stack((np.cos(angle), np.sin(angle)))
     glint, radius, spread = np.array([2.24, 2.24]), .8, .8
+    outer, limbus, iris, pupil = 7.5, 6.1, 4.95, 3.05
+    glint_angle = angle
     if for_rays:
-        # The vanity scatters rays by up to 1.86 mm at 1.06 m.
-        # Give the pinpoint a dimmer fringe on the mirror mesh. Its
-        # two ends on the pupil line up with the 3.05 mm boundary.
-        glint, radius, spread = np.array([3.69, 1.34]), 1.55, 3.08
+        # The vanity scatters rays by up to 1.86 mm at 1.06 m. Only the
+        # dim rim should cross the pupil, even before mirror filtering.
+        glint, radius, spread = np.array([4.75, 1.05]), 1.80, 2.43
+        assert np.linalg.norm(glint) - radius > pupil, 'Move the bright core clear of the pupil.'
+        # Budget the two glint rings together. Extra protected edges here
+        # cost the reducer an upper lid vertex and hide the right glint.
+        glint_angle = np.arange(16) * (2*np.pi/16) + np.pi/16
 
     # Cut the glint through the rings it crosses. Triangulate as a single
     # surface so the white dot has no gap or depth conflict at any angle.
-    outer, limbus, iris, pupil = 7.5, 6.1, 4.95, 3.05
     xy = np.vstack((outer*circle, limbus*circle, iris*circle, pupil*circle, [0, .7]))
     assert np.linalg.norm(glint) + spread + .09 < outer, 'Move the glint inside the sclera seam.'
     xy = xy[np.linalg.norm(xy-glint, axis=1) > spread+.09]
+    rim = np.column_stack((np.cos(glint_angle), np.sin(glint_angle)))
     rim_start = len(xy)
     if for_rays:
-        xy = np.vstack((xy, glint + spread*circle))
+        xy = np.vstack((xy, glint + spread*rim))
     core_start = len(xy)
-    xy = np.vstack((xy, glint + radius*circle, glint))
+    xy = np.vstack((xy, glint + radius*rim, glint))
     triangles = Delaunay(xy).simplices
     centres = xy[triangles].mean(axis=1)
     distance = np.linalg.norm(centres, axis=1)
@@ -304,7 +309,9 @@ def iris_layout(segments, for_rays):
                      ['catchlight', 'fringe', 'pupil', 'iris', 'limbus'], default='sclera')
     centres[reflection] -= glint
     theta = np.arctan2(centres[:, 1], centres[:, 0])
-    fibre = np.floor((theta-angle[0])*segments/(2*np.pi)).astype(int) % 2
+    start = np.where(reflection, glint_angle[0], angle[0])
+    count = np.where(reflection, len(glint_angle), segments)
+    fibre = np.floor((theta-start)*count/(2*np.pi)).astype(int) % 2
     return xy, triangles, band, fibre
 
 
@@ -410,7 +417,7 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre):
                     material=len(scene['materials'])-1)
 
     # The importer packs strengths from 0 to 8 into one byte for rays.
-    strength = {'catchlight': 8, 'fringe': 6.8}
+    strength = {'catchlight': 8, 'fringe': 2.5}
     for name, colors in bands:
         for k, color in enumerate(colors):
             order = triangles[(band == name) & (fibre == k)].ravel()
