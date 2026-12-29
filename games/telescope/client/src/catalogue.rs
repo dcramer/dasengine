@@ -891,6 +891,18 @@ impl Field {
         ratio * ratio
     }
 
+    // Compact features also drive the dark-adapted contrast response.
+    // Their light already includes pupil area A, so the added term falls
+    // as A^0.42 (the night model's brightness response). Keep the survey,
+    // sky and broad halos linear, and leave filter and stray-light losses intact.
+    fn scotopic_gain(&self) -> f32 {
+        if self.optic.is_eyepiece() && !self.optic.is_camera() {
+            powf(self.pupil_area(), 0.42 - 1.)
+        } else {
+            0.
+        }
+    }
+
     // The camera preview and unresolved stellar grain retain the
     // original compressed response calibrated against the survey.
     fn stellar_gain(&self) -> f32 {
@@ -1529,6 +1541,7 @@ fn draw_structure(
     };
     match name {
         "M42" => {
+            let huygens = 1. + 2. * field.scotopic_gain();
             if ir {
                 // BN/KL lies about one arcminute NW of the Trapezium.
                 let bn = n * 1.02 - e * 0.59;
@@ -1547,11 +1560,16 @@ fn draw_structure(
                     let t = i as f32 / 63.;
                     let pos = e * (3.2 * t - 1.3) + n * (1.3 * t * t - 1.15 + 0.08 * sin(17. * t));
                     let crest = 0.064 + 0.036 * cos(44. * t);
-                    cloud(pos, 0.21 + 0.05 * sin(25. * t), oxygen, crest * if oiii { 1. } else { 0.55 });
+                    cloud(
+                        pos,
+                        0.21 + 0.05 * sin(25. * t),
+                        oxygen,
+                        crest * huygens * if oiii { 1. } else { 0.55 },
+                    );
                 }
             }
-            cloud(Vec3::ZERO, 3.8, oxygen, 0.16);
-            cloud(-n * 0.38 - e * 0.32, 1.9, oxygen, 0.12);
+            cloud(Vec3::ZERO, 3.8, oxygen, 0.16 * huygens);
+            cloud(-n * 0.38 - e * 0.32, 1.9, oxygen, 0.12 * huygens);
             cloud(-n * 2., 8., mist, 0.033);
             // Two lips of the Fish's Mouth. Leave a dark wedge NE of θ¹ Ori.
             for i in 0..12 {
@@ -1588,7 +1606,7 @@ fn draw_structure(
                 cloud(pos, 0.26 + 0.4 * t, oxygen, 0.08 * sin(0.5 * TAU * t));
             }
         }
-        "M27" => dumbbell(dir, n, e, oxygen, mist, oiii, cloud),
+        "M27" => dumbbell(dir, n, e, oxygen, mist, field, cloud),
         "M8" => {
             // Hourglass and the two bright banks of the Lagoon.
             cloud(-e * 9. - n * 0.5, 2.5, oxygen, 0.32);
@@ -1643,11 +1661,15 @@ fn draw_structure(
                 "M82" => 0.35,
                 _ => 1.,
             };
+            // The shared Andromeda plate averages over the bright nuclei.
+            // Resolve the inner bulge separately from the much wider disc.
+            let contrast = if name == "M31" { field.scotopic_gain() } else { 0. };
             if !field.optic.is_camera() {
-                cloud(Vec3::ZERO, 0.13, ivory, 1.5 * bulge);
-                cloud(Vec3::ZERO, 0.42, ivory, 0.85 * bulge);
+                let nucleus = bulge * (1. + 2. * contrast);
+                cloud(Vec3::ZERO, 0.13, ivory, 1.5 * nucleus);
+                cloud(Vec3::ZERO, 0.42, ivory, 0.85 * nucleus);
             }
-            cloud(Vec3::ZERO, 0.035 * scale, ivory, 0.19 * bulge);
+            cloud(Vec3::ZERO, 0.035 * scale, ivory, 0.19 * bulge * (1. + 7. * contrast));
             for i in -12..=12 {
                 let t = i as f32 / 12.;
                 cloud(major * (scale * 0.15 * t), scale * 0.12, ivory, 0.033 * bulge * exp(-4. * t * t));
@@ -1678,11 +1700,13 @@ fn draw_structure(
                 "M31" => {
                     let m32 = offset(object_data("M32").eq);
                     let m110 = offset(object_data("M110").eq);
-                    cloud(m32, 2.4, ivory, 0.35);
-                    cloud(m32, 0.32, ivory, 1.1);
+                    let m32_gain = 1. + 3. * contrast;
+                    let m110_gain = 1. + 6. * contrast;
+                    cloud(m32, 2.4, ivory, 0.35 * m32_gain);
+                    cloud(m32, 0.32, ivory, 1.1 * m32_gain);
                     cloud(m110, 9., ivory, 0.06);
-                    cloud(m110, 3.6, ivory, 0.11);
-                    cloud(m110, 0.65, ivory, 0.16);
+                    cloud(m110, 3.6, ivory, 0.11 * m110_gain);
+                    cloud(m110, 0.65, ivory, 0.16 * m110_gain);
                 }
                 "M51" => {
                     let companion = offset(object_data("NGC5195").eq);
@@ -1707,17 +1731,19 @@ fn dumbbell(
     e: Vec3,
     oxygen: Vec3,
     mist: Vec3,
-    oiii: bool,
+    field: &Field,
     mut cloud: impl FnMut(Vec3, f32, Vec3, f32),
 ) {
+    let contrast = field.scotopic_gain();
+    let lobes = 1. + 3.5 * contrast;
     let axis = n * 0.97 + e * 0.24;
     let waist = axis.cross(dir);
     // A narrow throat opens into two scalloped, limb-brightened
     // caps. Leave the transverse ears mostly to the survey map.
-    cloud(Vec3::ZERO, 1.9, oxygen, 0.28);
+    cloud(Vec3::ZERO, 1.9, oxygen, 0.28 * (1. + 6. * contrast));
     let mut rng = Random::new(27);
     for side in [-1., 1.] {
-        cloud(axis * (side * 1.85), 3.15, oxygen, 0.56);
+        cloud(axis * (side * 1.85), 3.15, oxygen, 0.56 * lobes);
         cloud(waist * (side * 3.1), 2.5, mist, 0.041);
         // Dust shadows modulate the light emitted behind them.
         // Work in lobe coordinates so the obscuration stays fixed
@@ -1747,7 +1773,7 @@ fn dumbbell(
                 let y = 0.56 + (height - 0.56) * t;
                 let x = root + (tip - root) * t + bend * sin(3.7 * t) + 0.034 * cos(19. * t + tip);
                 let pos = (axis * y + waist * x) * side;
-                let light = peak * transmission(x, y) * smooth(3. * t) * smooth(6. * (1. - t));
+                let light = lobes * peak * transmission(x, y) * smooth(3. * t) * smooth(6. * (1. - t));
                 cloud(pos, 0.74 - 0.23 * t, oxygen, light);
             }
         }
@@ -1760,21 +1786,21 @@ fn dumbbell(
                 let x = mid + span * t;
                 let y = 2.72 - 0.24 * x * x - inset + 0.05 * sin(8. * x + side);
                 let pos = (axis * y + waist * x) * side;
-                cloud(pos, 0.52, oxygen, 0.084 * (1. - t * t) * transmission(x, y));
+                cloud(pos, 0.52, oxygen, 0.084 * lobes * (1. - t * t) * transmission(x, y));
             }
         }
         for i in -16..=16 {
             let t = i as f32 / 16.;
             let edge = 2.68 - 1.12 * t * t + 0.08 * sin(11. * t + side);
             let pos = (axis * edge + waist * (2.12 * t)) * side;
-            let peak = rng.between(0.072, 0.16) * (1. - 0.54 * t * t);
+            let peak = lobes * rng.between(0.072, 0.16) * (1. - 0.54 * t * t);
             cloud(pos, 1.1, oxygen, peak);
             cloud(pos * 0.74, 1.26, oxygen, 0.38 * peak * transmission(1.57 * t, 0.74 * edge));
-            if oiii {
+            if field.sensor == SensorMode::OiiiNarrowband {
                 cloud(pos + axis * (0.15 * side), 0.45, oxygen, 1.65 * peak);
             }
             let throat = 0.55 + 1.41 * t * t;
-            cloud(waist * (side * throat) + axis * (1.67 * t), 0.86, oxygen, 0.048);
+            cloud(waist * (side * throat) + axis * (1.67 * t), 0.86, oxygen, 0.048 * lobes);
             cloud((waist * (3.6 - t * t) + axis * (2. * t)) * side, 1., oxygen, 0.006);
         }
     }
@@ -2834,7 +2860,10 @@ impl Catalogue {
                         && dark > 0.
                     {
                         let north = sky.axes[2].along_plane(dir).direction_or(field.up);
-                        ring_nebula(field, dir, north, oxygen, cloud);
+                        let shell = 1. + 2.5 * field.scotopic_gain() * structure_gain;
+                        ring_nebula(field, dir, north, oxygen, |pos, radius, color, peak| {
+                            cloud(pos, radius, color, peak * shell);
+                        });
                     }
                     oxygen
                 }
@@ -3323,6 +3352,9 @@ mod tests {
         Optic::Custom { tube_kind, eyepiece_kind, barlow, diagonal: false }
     }
 
+    // Western Double Cluster pointing (h Persei), in J2000 degrees.
+    const NGC869: (f32, f32) = (34.75, 57.13);
+
     fn zoom_series() -> [Optic; 6] {
         use telescope_shared::items::*;
         [
@@ -3538,6 +3570,71 @@ mod tests {
     }
 
     #[test]
+    fn compact_emission_dims_but_survives_at_400x_on_the_summit() {
+        use telescope_shared::astro_cam::SiteId;
+        use telescope_shared::items::*;
+        use telescope_shared::seasons::{MoonMode, NightConfig, NightPreset};
+
+        let catalogue = deep_catalogue();
+        let optics = [
+            eyepiece(PART_BIG_TUB_8, PART_EYEPIECE_40, false),
+            eyepiece(PART_BIG_TUB_8, PART_EYEPIECE_13, false),
+            Optic::Plossl9,
+            Optic::Plossl9Barlow,
+            eyepiece(PART_BIG_TUB_8, PART_EYEPIECE_6, true),
+        ];
+        let night = NightConfig::for_preset(NightPreset::Autumn, MoonMode::NewMoon);
+        for (name, hours) in [("M31", 4.), ("M32", 4.), ("M110", 4.), ("M42", 8.), ("M57", 0.), ("M27", 0.)] {
+            let sky = SkyState::at_site(hours * 3600., 0., 1., night, SiteId::MountainObservatory);
+            assert!((sky.night.sqm - 21.99).abs() < 0.02, "{name} {}", sky.night.sqm);
+            let dir = sky.to_world(object_data(name).eq);
+            let north = sky.axes[2].along_plane(dir).direction().unwrap();
+            let east = north.cross(dir);
+            let samples = optics.map(|optic| {
+                let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+                let field = Field::new(scene.eye, optic, 0.);
+                catalogue.deep_sky(&mut scene, &sky, &field, field.limit(&sky));
+                // Require the angular profiles alone to carry the core, excluding
+                // both the survey plate and stars such as the central dwarf.
+                let sample = |offset| profile(&scene.puffs, (dir + offset * ARCSEC) * DEEP_DISTANCE);
+                // Test opposite halves of the shell, both lobes, or the
+                // nucleus and inner glow 30″ away from it.
+                match name {
+                    "M57" => [-1., 1.].map(|side| {
+                        (0..32)
+                            .map(|i| {
+                                let (s, c) = sin_cos(TAU * i as f32 / 64.);
+                                sample((north * c + east * s) * (23. * side))
+                            })
+                            .fold(0., f32::max)
+                    }),
+                    "M27" => [-1., 1.].map(|side| sample((north * 0.97 + east * 0.24) * (111. * side))),
+                    _ => [sample(Vec3::ZERO), sample(north * 30.)],
+                }
+            });
+            println!("{name} 30× through 400× linear luminance {samples:?}");
+            for [a, b] in samples.array_windows() {
+                assert!(a[0] > b[0] && a[1] > b[1], "{name} {samples:?}");
+            }
+            // At unit eyepiece exposure, finish.wgsl's as_seen clips below
+            // 0.0033. These linear bands give about 28–90 and 18–55 sRGB
+            // levels respectively for the nucleus/ring and the two lobes.
+            let visible = match name {
+                "M31" | "M57" => 0.045..=0.18,
+                "M27" => 0.030..=0.093,
+                _ => 0.018..=0.18,
+            };
+            let [peak, other] = samples[4];
+            assert!(visible.contains(&peak), "{name} {samples:?}");
+            if matches!(name, "M57" | "M27") {
+                assert!(visible.contains(&other), "{name} {samples:?}");
+            } else {
+                assert!(other > 0.008 && other < peak, "{name} {samples:?}");
+            }
+        }
+    }
+
+    #[test]
     fn plates_give_way_to_angular_structure_and_gaia_members() {
         let catalogue = deep_catalogue();
         for optic in zoom_series() {
@@ -3569,7 +3666,7 @@ mod tests {
             }
             for (name, ra, dec) in [
                 ("M45", 56.75, 24.117),
-                ("NGC869", 34.744, 57.117),
+                ("NGC869", NGC869.0, NGC869.1),
                 ("NGC884", 35.634, 57.144),
                 ("M35", 92.271, 24.339),
                 ("M37", 88.076, 32.553),
@@ -3588,6 +3685,11 @@ mod tests {
                 });
                 let expected: Vec<_> = patch.stars(limit).filter(|s| field.contains(s.eq, 0.)).collect();
                 assert!(expected.iter().all(|s| stars.contains(&s.eq)), "{name} {optic:?}");
+                if name == "NGC869" && optic.power() == 400. {
+                    let core = expected.iter().filter(|s| s.eq.distance(centre) < ARCMIN).count();
+                    println!("NGC 869 at 400×: {core} Gaia stars in the central arcminute");
+                    assert!(core >= 5, "h Persei has only {core} stars within 1′ of the pointing");
+                }
                 if optic.power() <= 133.4 {
                     assert!(expected.iter().any(|s| s.magnitude > 12.2), "{name} {optic:?}");
                 }
@@ -5384,7 +5486,7 @@ mod tests {
             ("M13", 250.425, 36.467, 0., 80),
             ("M15", 322.49, 12.17, 1., 60),
             ("M45", 56.75, 24.117, 6., 12),
-            ("NGC869", 34.75, 57.14, 5., 100),
+            ("NGC869", NGC869.0, NGC869.1, 5., 100),
             ("NGC884", 35.6, 57.14, 5., 100),
             ("M42", 83.8186, -5.3897, 8., 35),
         ] {
@@ -5424,7 +5526,7 @@ mod tests {
     fn zooming_from_eye_to_finder_32mm_9mm_resolves_monotonically_fainter_magnitudes() {
         let catalogue = load();
         let sky = SkyState::at(5. * 3600., 0., 1.);
-        let target = sky.to_world(equatorial(34.75 * DEG, 57.14 * DEG));
+        let target = sky.to_world(equatorial(NGC869.0 * DEG, NGC869.1 * DEG));
         let key = |at: Vec3| at.to_array().map(f32::to_bits);
         let mut previous = 0.;
         for (optic, expected) in [
@@ -5434,7 +5536,7 @@ mod tests {
             (Optic::Plossl9, 14.06),
             (Optic::Plossl9Barlow, 14.17),
         ] {
-            let scene = aimed(&catalogue, &sky, optic, 34.75, 57.14);
+            let scene = aimed(&catalogue, &sky, optic, NGC869.0, NGC869.1);
             let points: BTreeMap<_, _> = scene
                 .puffs
                 .iter()
