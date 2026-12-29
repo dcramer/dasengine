@@ -1,8 +1,8 @@
 # /// script
 # dependencies = ["pillow==11.3.0"]
 # ///
-"""Helios AM5. Run from root with a scratch directory, e.g.
-taskset -c 0-3 uv run games/telescope/client/tools/harmonic_models.py /tmp/helios --pack
+"""ZKO HM5. Run from root with a scratch directory, e.g.
+taskset -c 0-3 uv run games/telescope/client/tools/harmonic_models.py /tmp/hm5 --pack
 Use --check for a byte comparison or omit both switches for studio glTFs.
 
 Millimetres, game axes, same pre-tilt and origins as the EQ kit. No IMPORT.
@@ -277,21 +277,22 @@ def engraving(out, name):
                     x, y = at(156)
                     cuts.paste(255, (round(x-glyph.width/2), round(y-glyph.height/2)), glyph)
         base.ellipse((554, 522, 1018, 986), "#20242b")
-        write(786, 635, "H E L I O S", 36)
+        write(786, 640, "ZKO HM5", 39)
         base.line((687, 668, 885, 668), "#eeb951", 4)
-        write(786, 693, "AM5    /    STRAIN WAVE", 18)
+        write(786, 694, "S T R A I N   W A V E", 20)
         write(693, 845, "12 V", 21)
         write(786, 845, "ON", 21)
         write(879, 845, "HC", 21)
     if name == "harmonic_ra":
         base.ellipse((54, 544, 474, 964), "#161920")
-        for j in range(16):
-            a = tau*j/16
-            base.line([(264+r*cos(a), 692+r*sin(a)) for r in (28, 44 if j%4 else 51)],
-                      "#f0bc58", 5)
-        base.ellipse((244, 672, 284, 712), "#ee3445")
-        write(264, 775, "HELIOS", 55)
-        write(264, 835, "A M 5", 31)
+        # Match the five spectral bars on the cooled camera. Both
+        # cheeks read from the outside, with the model below the maker.
+        for i, height in enumerate((18, 34, 55, 27, 12)):
+            x = 236+i*14
+            base.line((x, 650-height/2, x, 650+height/2), "#f0bc58", 8)
+        write(264, 737, "ZKO", 94)
+        base.line((174, 794, 354, 794), "#f0bc58", 5)
+        write(264, 840, "HM5", 67)
     if name == "harmonic_saddle":
         base.rectangle((0, 395, 1023, 569), "#262a32")
         for mm in range(-45, 46):

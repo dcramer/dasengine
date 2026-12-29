@@ -54,7 +54,9 @@ else:
         "champagne": ("f2cf99", .28, .84),
         "brass": ("efb660", .3, .88),
         "chrome": ("eaf1fa", .16, .97),
-        "aluminium": ("8393a4", .24, .94),
+        # The silver spot faces the lamp directly through the meniscus.
+        # Give its outward face a dark, satin anti-reflection coating.
+        "aluminium": ("1e3036", .46, .97),
         "oxide": ("1c202b", .38, .65),
         "emerald": ("10c48a", .24, .73),
         "cast": ("414650", .5, .49),
@@ -64,7 +66,7 @@ else:
         "edge_plum": ("544263", .12, .45),
         "gasket": ("17191d", .73, 0),
         "retainer": ("191c22", .56, .58),
-        "primary_teal": ("507074", .25, .88),
+        "primary_teal": ("17252a", .24, .99),
         "primary_indigo": ("786987", .17, .88),
         "optic": ("ffffff", .09, .48),
         "engraved": ("ffffff", .32, .75),
@@ -105,7 +107,11 @@ def chamber(m, p, aperture, front, rear, hub, shade, mirror):
                   (0, rear+12, "flock")], 32)
     # Project the polished surfaces in mm. At 16 texels/mm even the
     # finest brushed-metal grain in shape.wgsl stays below one texel.
-    centre = p+Z*(rear-aperture/.14)
+    # The Burrow's faster spherical figure rolls the headlamp reflection
+    # off towards the edge. Change the optical normals only, keeping the
+    # turned liner and its two seats exactly where they were.
+    radius = aperture / (.15 if mirror == "primary_teal" else .14)
+    centre = p+Z*(rear-radius)
     m.faces[mirror] = [(q, (centre-q).unit(), polish_uv(q-p)) for q, _, _ in m.faces[mirror]]
     # Extend the secondary shade under the silver spot or Fastar cell.
     m.turn(p, Z, [(0, shade), (hub, shade, "flock"), (hub+3, shade+hub, "black"),

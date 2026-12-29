@@ -362,9 +362,13 @@ def carbon(image, draw):
     draw.ellipse((70, 382, 97, 453), outline=orange, width=3)
     draw.line((33, 431, 132, 404), white, 4)
     draw.ellipse((95, 383, 111, 399), fill=white)
-    words(draw, 282, 397, "M E R I D I A N", 39, white)
-    words(draw, 443, 396, "8", 55, orange)
-    words(draw, 301, 444, "S C T    /    2032 mm     f/10", 22, orange)
+    words(draw, 302, 369, "S O L E S T R O N", 24, orange)
+    words(draw, 275, 413, "M E R I D I A N", 38, white)
+    words(draw, 433, 411, "8", 54, orange)
+    # Double prime, drawn explicitly for the bundled font.
+    for x in (455, 465):
+        draw.line((x, 393, x-4, 406), orange, 4)
+    words(draw, 302, 458, "S C T    /    2032 mm     f/10", 22, orange)
 
 
 def artwork(out, name):
@@ -391,13 +395,14 @@ def artwork(out, name):
     else:
         coating(color)
         if name == "cmos_camera":
+            # Clock both repeats towards the bench viewing angle, clear
+            # of the UV seam and the fins.
             draw.rectangle((0, 332, 511, 511), "#da1734")
             for i, height in enumerate([18, 34, 55, 27, 12]):
-                x = 60+i*11
+                x = 160+i*10
                 draw.line((x, 410-height/2, x, 410+height/2), "white", 5)
-            words(draw, 203, 407, "IR  78", 44, "white")
-            words(draw, 370, 395, "COOLED", 22, "white")
-            words(draw, 370, 423, "C M O S", 19, "white")
+            words(draw, 348, 396, "ZKO ZKI533", 45, "white")
+            words(draw, 348, 434, "C O O L E D    C M O S", 20, "white")
         else:
             paint_grip(color, normal)
             ultra = name == "eyepiece_13"

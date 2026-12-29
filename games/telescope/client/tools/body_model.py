@@ -57,27 +57,28 @@ def portrait(picture):
     pixels[:, :, :3] *= 1-.42*lash[:, :, None]
 
     result = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
-    # A 128-texel iris gives mirror rays 32 texels across at mip 2.
+    # A 144-texel iris gives mirror rays 36 texels across at mip 2.
     # The two eyes share the unused square below the hair.
     dy, dx = np.mgrid[-160:160, -160:160] + .5
     dy -= 18  # centre the iris in the opening below the lid
     r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
     # Warm shadow where the sclera turns away into the socket.
     shade = np.clip((r-84)/58, 0, 1)**2
-    eye = [234, 231, 219] - shade[:, :, None]*[124, 149, 147]
+    eye = [237, 234, 221] - shade[:, :, None]*[124, 149, 147]
     fibre = 10*np.sin(37*a+.18*r) + 7*np.sin(59*a-.08*r) + 5*np.cos(83*a)
-    amber = np.exp(-((r-34)/10)**2)
-    iris = [103, 149, 161] + (fibre+.36*dy)[:, :, None] + amber[:, :, None]*[54, -14, -67]
+    # Keep the upper iris dark under the lid. Let the lower fibres
+    # pick up the blue of the window, away from the corneal glint.
+    iris = [48, 118, 153] + (fibre+.78*dy)[:, :, None]
 
     def paint(distance, tint):
         eye[:] += np.clip(.5-distance, 0, 1)[:, :, None] * (tint-eye)
 
-    paint(r-64, [21, 30, 36])
-    paint(r-53, iris)
-    paint(r-22.5, [2, 3, 4])
-    # Upper left in reflection, away from the dark pupil. A five-texel
-    # highlight at mip 2 survives the block compressor.
-    paint(np.hypot(dx+28, dy+28)-10, [255, 255, 255])
+    paint(r-72, [7, 13, 24])
+    paint(r-51, iris)
+    paint(r-28, [12, 12, 14])
+    # Place the glint across the pupil edge at 10:30, clear of the
+    # upper lashes. Its white core needs to survive mip 2 and mirror filtering.
+    paint(np.hypot(dx+22, dy+22)-14, [255, 255, 255])
     result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (704, 704))
     return result
 
