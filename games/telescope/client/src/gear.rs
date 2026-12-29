@@ -1099,7 +1099,14 @@ impl Sleeves {
             let wrist = upper + 4;
             let goal = target(wrist);
             let bend = Vec3::new(sign * 0.45, -1., 0.4);
-            let goal = raised.at[upper] + (goal - raised.at[upper]).shortened_to(arm_reach(rig, upper));
+            let full = rig.rest[elbow].distance(rig.rest[upper]) + rig.rest[elbow].distance(rig.rest[wrist]);
+            let limit = 0.98 * full;
+            let delta = goal - raised.at[upper];
+            let lean = (delta.length() - limit + 0.018).clamp(0., 0.095);
+            if lean > 0. {
+                raised.shift(rig, upper, delta.direction_or(Vec3::Z) * lean);
+            }
+            let goal = raised.at[upper] + (goal - raised.at[upper]).shortened_to(limit);
             raised.reach(rig, [upper, elbow], rig.rest[wrist], goal, bend);
             let finger = |n: usize| wrist + 1 + n * 3;
             let palm = |point: &dyn Fn(usize) -> Vec3| {
