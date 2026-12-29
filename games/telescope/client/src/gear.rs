@@ -68,7 +68,6 @@ pub struct Gear {
     dresser_glass: Option<MeshId>,
     lens: Option<MeshId>,
     sleeve: Option<MeshId>,
-    jacket: Option<MeshId>,
     shoulders: [Option<Quat>; 2],
     focus_mm: f32,
     focus_set: bool,
@@ -310,7 +309,6 @@ impl Default for Gear {
             dresser_glass: None,
             lens: None,
             sleeve: None,
-            jacket: None,
             shoulders: [None; 2],
             focus_mm: NEUTRAL_MM,
             focus_set: false,
@@ -1073,40 +1071,8 @@ fn blend_arms(
     }
 }
 
-// Continue the last fold of the jacket out of the first-person view.
-// The arm asset ends in a closed 75 mm shoulder panel (hands.py).
-fn jacket_panel() -> Mesh {
-    let mut mesh = Mesh::default();
-    for row in 0..=24 {
-        let t = row as f32 / 24.;
-        for side in 0..32 {
-            let a = TAU * side as f32 / 32.;
-            let radial = Vec3::new(cos(a), sin(a), 0.);
-            let fold = sin(5. * a + 23. * t) + 0.5 * sin(3. * a - 45. * t);
-            let crease = sin(76. * t + 2.5 * fold);
-            // Bury the open edge inside the closed shoulder fold. Flare
-            // out beyond the seam so its two surfaces never run flush.
-            let tuck = 1. - smooth(t / 0.16);
-            let r = 0.076 - 0.032 * tuck + t * 0.009 + 0.002 * fold + 0.002 * crease;
-            mesh.points.push(MeshPoint {
-                at: radial * r + Vec3::Z * t,
-                facing: (radial - Vec3::Z * (0.12 * cos(76. * t + 2.5 * fold))).direction_or(radial),
-                color: Vec3::new(0.13, 0.15, 0.17) * (1. + 0.04 * fold + 0.06 * crease),
-                roughness: 0.95,
-                ..MeshPoint::default()
-            });
-            if row > 0 {
-                let i = (row - 1) * 32 + side;
-                let j = (row - 1) * 32 + (side + 1) % 32;
-                mesh.order.extend([i, j, i + 32, j, j + 32, i + 32]);
-            }
-        }
-    }
-    mesh
-}
-
 struct Jacket<'a> {
-    mesh: &'a mut Option<MeshId>,
+    mesh: MeshId,
     shoulders: &'a mut [Option<Quat>; 2],
     dt: f32,
 }
@@ -1253,17 +1219,31 @@ fn extend_arms(
         // Keep the jacket behind the raised fold while the forearm
         // passes over the mouth. Return both to the usual seam together.
         let raised = across * weight * (1. - unwind);
+        // Bring the coat back to the clavicle below the frame. Leave
+        // more room over the tube lip and around the mount cheeks.
+        let mount = items::is_equatorial_mount(cp.kind) && cp.grasp == Grasp::Front;
+        let draw = if mount {
+            0.16
+        } else if steep {
+            0.10 - 0.04 * end_on
+        } else {
+            0.
+        };
+        let collar = seam - eye.turn.right() * (side * draw * weight);
         let hem =
-            (seam + eye.turn.forward() * lean).blend(eye.turn.turn(Vec3::new(0.35, 0.18, 0.32)), raised);
+            (collar + eye.turn.forward() * lean).blend(eye.turn.turn(Vec3::new(0.35, 0.18, 0.32)), raised);
         // Return the upper sleeves to their own shoulders. Aim along
         // the jacket without moving the elbow or straightening the arm.
-        if cp.grasp != Grasp::Front || cp.kind == PART_DOB_BASE {
+        if cp.grasp != Grasp::Front || cp.kind == PART_DOB_BASE || mount {
             let elbow = pose.at[upper + 1];
             let link = pose.at[upper] - elbow;
             let from = link.direction_or(-Vec3::Z);
-            let end =
-                if cp.grasp == Grasp::Front { shoulder } else { turn.inverse().turn(eye.at - root.at + hem) };
-            let high = turn.inverse().turn(eye.at - root.at + eye.turn.turn(Vec3::new(0.1, 0.85, 0.1)));
+            let end = if cp.grasp == Grasp::Front && !mount {
+                shoulder
+            } else {
+                turn.inverse().turn(eye.at - root.at + hem)
+            };
+            let high = turn.inverse().turn(eye.at - root.at + eye.turn.turn(Vec3::new(0.21, 0.82, 0.13)));
             let to = (end.blend(high, raised) - elbow).direction_or(from);
             let forearm = (elbow - target).direction_or(from);
             let follow = if cp.grasp == Grasp::Front {
@@ -1277,7 +1257,8 @@ fn extend_arms(
                 // Lead over high shelves until the elbow clears the rim.
                 weight * smooth((eye.at.y - pivot.at.y - 0.74) / 0.26)
             };
-            let follow = follow.max(end_on * weight);
+            // Share the bend with the upper arm on high mount reaches.
+            let follow = if mount { follow.max(0.55 * weight) } else { follow.max(end_on * weight) };
             let mut aim = from.blend(to, follow).direction_or(from);
             let limit = forearm.dot(from);
             if aim.dot(forearm) > limit {
@@ -1312,10 +1293,9 @@ fn extend_arms(
         }
         let at = root.at - eye.at + turn.turn(pose.at[upper]);
         let back = hem - at;
-        if steep {
-            // Centre the separate shoulder fold over the join. Share
-            // the bend between the upper sleeve and the jacket instead
-            // of exposing the flat end of the fold across the seam.
+        if steep || mount {
+            // Split the bend between sleeve and jacket. Centre the
+            // widest ring of the rounded fold on the shared pivot.
             let out = (pose.at[upper] - pose.at[upper + 1]).direction_or(Vec3::Z);
             let bisector = (out + turn.inverse().turn(back).direction_or(out)).direction_or(out);
             let fold = upper + 20;
@@ -1324,16 +1304,18 @@ fn extend_arms(
             pose.turn[fold] = align * pose.turn[upper];
             pose.at[fold] = pose.at[upper] - align.turn(out) * (0.070 * wrap);
         }
-        let mesh = *jacket.mesh.get_or_insert_with(|| {
-            let id = MeshId::made(6);
-            scene.meshes.push((id, Some(Packed::from(&jacket_panel()).into())));
-            id
-        });
+        // Carry the weave around the shoulder instead of letting it
+        // roll independently with the camera. The panel in hands.py
+        // uses local -Z along the arm and X across the cloth.
+        let axis = (rig.rest[upper + 1] - rig.rest[upper]).direction_or(Vec3::Y);
+        let across = axis.cross(Vec3::Z).direction_or(Vec3::X);
+        let fold = turn * pose.turn[upper + 20] * Quat::from_axes(across, across.cross(axis), -axis);
+        let out = fold.turn(Vec3::Z);
         scene.bodies.push(Body {
             id: named("jacket", upper as u64),
             at,
-            mesh,
-            turn: Quat::between(Vec3::Z, back.direction_or(Vec3::Z)),
+            mesh: jacket.mesh,
+            turn: Quat::between(out, back.direction_or(out)) * fold,
             scale: Vec3::new(1., 1., back.length().max(0.01)),
             casts: false,
             ..Body::default()
@@ -1507,7 +1489,14 @@ impl CarryPose {
     }
 
     fn root(&self, pose: &mut Pose, rig: &Skeleton, bone: impl Fn(&str) -> Option<usize>) -> Joint {
-        let right = if self.cap { crate::grips::DUST_CAP } else { crate::grips::contact(self.kind, false) };
+        let mut right =
+            if self.cap { crate::grips::DUST_CAP } else { crate::grips::contact(self.kind, false) };
+        if items::is_filter(self.kind) {
+            // Seat the index pad on the rim and let the unloaded little
+            // finger trail the ring finger as the pinch closes.
+            right.bends[1][0] += 0.009;
+            right.bends[4] = [-0.025, -0.095, -0.065].map(|a| a * smooth(self.contact));
+        }
         self.apply(pose, rig, bone, right)
     }
 
@@ -2447,6 +2436,7 @@ impl Gear {
         self.body.ask("body");
         self.arms = models.pack("arms");
         self.arms.ask("arms");
+        self.arms.ask("jacket");
     }
 
     pub fn pack(&self) -> Pack {
@@ -4040,7 +4030,8 @@ impl Gear {
             root.at += cp.shift;
             if cp.shift.length_squared() > 0.000001 || (cp.grasp != Grasp::Front && cp.kind == PART_BIG_TUB_8)
             {
-                let jacket = Jacket { mesh: &mut self.jacket, shoulders: &mut self.shoulders, dt };
+                let jacket =
+                    Jacket { mesh: self.arms.mesh("jacket", 0.)?, shoulders: &mut self.shoulders, dt };
                 extend_arms(&mut pose, skeleton, root, eye, &cp, scene, jacket);
             }
             if let Some(load) = cp.seated {
@@ -4919,7 +4910,7 @@ mod tests {
         arms()
             .into_iter()
             .find_map(|part| match part {
-                Part::Level { level: 0, mesh, .. } => Some(mesh),
+                Part::Level { shape: 0, level: 0, mesh } => Some(mesh),
                 _ => None,
             })
             .unwrap()
@@ -5540,6 +5531,31 @@ mod tests {
         nearest
     }
 
+    // Audit the same quantized extension the renderer draws, including the
+    // tucked edge and every fold. Both shapes share skin zero in arms.pack.
+    fn jacket_panel() -> Mesh {
+        let mesh = arms()
+            .into_iter()
+            .find_map(|part| match part {
+                Part::Level { shape: 1, level: 0, mesh } => Some(mesh),
+                _ => None,
+            })
+            .expect("Rebuild arms.pack with the jacket panel from hands.py");
+        let points = mesh
+            .points
+            .as_chunks::<POINT_BYTES>()
+            .0
+            .iter()
+            .map(|v| {
+                let at = Vec3::from_array(std::array::from_fn(|k| {
+                    f32::from_le_bytes(v[k * 4..k * 4 + 4].try_into().unwrap())
+                }));
+                MeshPoint { at, ..MeshPoint::default() }
+            })
+            .collect();
+        Mesh { points, order: mesh.order }
+    }
+
     fn arms() -> Vec<Part> {
         use std::io::Read;
         let mut file = Vec::new();
@@ -5969,7 +5985,7 @@ mod tests {
         let mesh = parts
             .iter()
             .find_map(|part| match part {
-                Part::Level { level: 0, mesh, .. } => Some(mesh),
+                Part::Level { shape: 0, level: 0, mesh } => Some(mesh),
                 _ => None,
             })
             .unwrap();
@@ -6012,7 +6028,7 @@ mod tests {
         let points = arms()
             .into_iter()
             .find_map(|part| match part {
-                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -6113,7 +6129,7 @@ mod tests {
         let points = arms()
             .into_iter()
             .find_map(|part| match part {
-                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -6169,7 +6185,7 @@ mod tests {
         let points = arms()
             .into_iter()
             .find_map(|p| match p {
-                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -6646,7 +6662,7 @@ mod tests {
         let points = parts
             .iter()
             .find_map(|part| match part {
-                Part::Level { level: 0, mesh, .. } => Some(&mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(&mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -6716,7 +6732,7 @@ mod tests {
         let points = parts
             .iter()
             .find_map(|p| match p {
-                Part::Level { level: 0, mesh, .. } => Some(&mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(&mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -6893,7 +6909,7 @@ mod tests {
         let skin = parts
             .iter()
             .find_map(|p| match p {
-                Part::Level { level: 0, mesh, .. } => Some(&mesh.points),
+                Part::Level { shape: 0, level: 0, mesh } => Some(&mesh.points),
                 _ => None,
             })
             .unwrap();
@@ -7544,7 +7560,7 @@ mod tests {
                 let frame = sleeves as f32 / buffer.len() as f32;
                 let center = middle as f32 / ((WIDTH / 3) * (HEIGHT / 3)) as f32;
                 assert!(
-                    hidden <= 0.35 && frame <= 0.32 && center < 0.5,
+                    hidden <= 0.30 && frame <= 0.30 && center < 0.5,
                     "{altitude}° from {approach}° tick {tick}: barrel hidden {hidden}, sleeve frame {frame}, center {center}"
                 );
                 peak = [peak[0].max(hidden), peak[1].max(frame), peak[2].max(center)];
@@ -7607,6 +7623,7 @@ mod tests {
                 let mut planted = false;
                 let mut worst_pad = 0_f32;
                 let mut depth = f32::INFINITY;
+                let mut rim_gap = f32::INFINITY;
                 let mut scale_error = 0_f32;
                 let mut longest = 0_f32;
                 let span = if kind == PART_BIG_TUB_8 { Vec3::Z } else { Vec3::X };
@@ -7696,9 +7713,12 @@ mod tests {
                                         "yaw {yaw} altitude {altitude:.1} tick {tick} tube hit rocker"
                                     );
                                     if pickup.grasp.steep() && world.turn != start.turn {
+                                        for p in tri {
+                                            rim_gap = rim_gap.min(p.y - tree.high.y);
+                                        }
                                         assert!(
-                                            tri.iter().all(|p| p.y > tree.high.y),
-                                            "yaw {yaw} altitude {altitude:.1} tick {tick} turned below rim"
+                                            rim_gap >= 26.,
+                                            "yaw {yaw} altitude {altitude:.1} tick {tick} turning clearance {rim_gap} mm"
                                         );
                                     }
                                 }
@@ -7812,7 +7832,7 @@ mod tests {
                                 .fold(f32::INFINITY, f32::min);
                             depth = depth.min(axis - lowest);
                             assert!(
-                                depth > if state == STATE_FITTED { 125. } else { 120. },
+                                depth >= 126.,
                                 "yaw {yaw} altitude {altitude:.1} tick {tick} underside cradle {depth} mm"
                             );
                             let lower = glove_gaps_below(&skin, &points, &bounds, &faces, axis - 100.);
@@ -7830,7 +7850,7 @@ mod tests {
                     }
                 }
                 println!(
-                    "{} yaw {:.2} altitude {altitude:.1} turn {turn:?} step {step:?} gap {gap} pad {worst_pad} jacket {longest} state {state} poses {poses} depth {depth} scale error {scale_error}",
+                    "{} yaw {:.2} altitude {altitude:.1} turn {turn:?} step {step:?} gap {gap} pad {worst_pad} jacket {longest} state {state} poses {poses} depth {depth} scale error {scale_error} rim gap {rim_gap}",
                     spec.id,
                     yaw / DEG
                 );

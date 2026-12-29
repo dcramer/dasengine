@@ -307,7 +307,7 @@ fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
         }
         // Fade finger influence in over the heel of the palm, beyond
         // the folded lip. A hard weight cut pinches the thumb on flexion.
-        // Keep the entire heel under the welt rigid, then bring in the
+        // Keep the seam under the welt rigid, then bring in the
         // palm before the thumb. This avoids dragging the wrist with
         // the thumb when it swings around the compass or the camera.
         let twist = if at[0] < 0. {3} else {24};
@@ -315,7 +315,10 @@ fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
         let flex = ((r-0.033)/0.020).min((depth-0.0301)/0.020).clamp(0.,1.);
         let total: f32 = sums.iter().sum();
         for w in &mut sums { *w *= flex; }
-        let heel = ((depth-0.0301)/0.007).clamp(0.,1.);
+        // Keep the full 30 mm return on ForeTwist1. Ease over the
+        // following 14 mm of glove so the hinge has no hard end rows.
+        let heel = ((depth-0.0302)/0.014).clamp(0.,1.);
+        let heel = heel*heel*(3.-2.*heel);
         let covered = sums[twist]+total*(1.-flex);
         sums[twist] = covered*(1.-heel);
         sums[twist+1] += covered*heel;
@@ -435,14 +438,20 @@ fn round_palm(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone]) {
 }
 
 // Revolve a folded fabric profile (axial mm, radius mm, weave tint).
-// Each panel has its own closed ends. Overlap the rounded folds at the
+// Overlap the rounded folds of the closed skinned panels at the
 // elbow and wrist instead of stretching a row of stitches across a hinge.
-fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
+fn panel(mesh: &mut das_asset::Packed, bone: Option<usize>, origin: Vec3, axis: Vec3,
          profile: &[(f32,f32,u8)], sides: usize, folds: f32) {
     let u = axis.cross(Vec3::Z).direction_or(Vec3::X);
     let v = axis.cross(u);
     let first = (mesh.points.len()/POINT_BYTES) as u32;
+    let extension = bone.is_none();
+    let joint = bone.unwrap_or(0);
     for (row,&(depth,radius,tint)) in profile.iter().enumerate() {
+        // Ease out the ripples on both sides of the shoulder. The skin
+        // turns about the widest ring, 70 mm behind the fold pivot.
+        let distance = if extension { -depth } else if joint%21 == 20 { (depth+70.).abs() } else { 100. };
+        let folds = folds*(distance/90.).min(1.);
         let (a,b,_) = profile[row.saturating_sub(1)];
         let (c,d,_) = profile[(row+1).min(profile.len()-1)];
         for j in 0..sides {
@@ -454,7 +463,16 @@ fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
             let r = radius * (1.+ripple*0.022);
             let z = depth + ripple*2.5*(radius/45.).min(1.);
             let at = origin + (axis*z+radial*r)*0.001;
-            let normal = (radial*(c-a)-axis*(d-b)).direction_or(axis);
+            // On broad cloth panels the fold runs diagonally across the
+            // grain. Include its circumferential slope in the normal.
+            let slope = folds * 0.022 * (3.*das_math::cos(3.*theta+depth*0.035)
+                                      +3.5*das_math::cos(7.*theta-depth*0.046));
+            let across = radial - axis.cross(radial)*slope;
+            let normal = if distance <= 32. {
+                radial
+            } else {
+                (across*(c-a)-axis*(d-b)).direction_or(axis)
+            };
             let paint = das_asset::Paint {
                 color: [tint,tint,tint,255], stuff: [245,0,0,64],
                 bones: [joint as u8,0,0,0], weights: [255,0,0,0],
@@ -463,7 +481,9 @@ fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
             let uv = if joint%21 == 3 {
                 [0.5+0.15625*t,0.25+0.08*s+z*0.001]
             } else {
-                [0.865+0.087*t,0.57+s*0.049+z*0.00055]
+                // Share UV phase at the shoulder's widest ring.
+                let along = if joint%21 == 20 { z+70. } else { z };
+                [0.865+0.087*t,0.57+s*0.049+along*0.00048]
             };
             das_asset::put_point(&mut mesh.points,at,normal,uv,&paint);
             if row == 0 { continue; }
@@ -475,6 +495,31 @@ fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
             if radius > 0. { mesh.order.extend([next,next+step,i+step]); }
         }
     }
+}
+
+// The extension is a second shape so it gets the very same atlas
+// allocation as the skinned sleeve. Its local +Z runs toward the chest.
+// Start inside the rounded shoulder and ease into the same 75 mm fold.
+fn jacket_panel(sides: usize) -> das_asset::Packed {
+    let mut mesh = das_asset::Packed::default();
+    let profile: Vec<_> = (0..=32).map(|row| {
+        let t = row as f32 / 32.;
+        let tuck = if row == 0 { 3. } else { 0. };
+        let crease = das_math::sin(t*58.) * (t*4.).min(1.);
+        let r = 75. - tuck + 7.*t + 1.3*crease;
+        (-1000.*t, r, (212.+5.*crease) as u8)
+    }).rev().collect();
+    panel(&mut mesh,None,Vec3::ZERO,-Vec3::Z,&profile,sides,1.);
+    tidy(&mut mesh);
+    mesh
+}
+
+fn tidy(mesh: &mut das_asset::Packed) {
+    // The pack delta-codes indices in first-use order.
+    let (indices, kept) = das_asset::tidy(&mesh.order,mesh.points.len()/POINT_BYTES);
+    let vertices = mesh.points.as_chunks::<POINT_BYTES>().0;
+    mesh.points = kept.iter().flat_map(|&i| vertices[i as usize]).collect();
+    mesh.order = indices;
 }
 
 fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize) {
@@ -507,30 +552,33 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
         let wrist = bones[i+4].at;
         let upper = (elbow-bones[i].at).direction_or(Vec3::Y);
         let lower = (wrist-elbow).direction_or(Vec3::Y);
-        panel(mesh,i+20,bones[i].at,upper,&[
-            (-143.,0.,180),(-140.,75.,190),(-70.,76.,205),(0.,72.,212),
-            (28.,68.,220),(43.,60.,185),(48.,0.,160)],n,1.);
-        panel(mesh,i,elbow,upper,&[
+        panel(mesh,Some(i+20),bones[i].at,upper,&[
+            (-143.,0.,192),(-139.,28.,199),(-128.,47.,207),(-110.,63.,211),
+            (-90.,72.,212),(-80.,74.3,212),(-70.,75.,212),(-50.,74.6,212),
+            (-22.,72.,212),(0.,68.,212),(22.,64.,215),(34.,61.,211),
+            (42.,54.,200),(48.,0.,160)],n,1.);
+        panel(mesh,Some(i),elbow,upper,&[
             (-280.,0.,180),(-270.,66.,201),(-198.,65.,219),(-146.,61.,216),
             (-90.,58.,215),(-61.,54.,202),(-50.,57.,225),(-36.,53.,206),
             (-21.,55.,213),(0.,54.,222),(19.,51.,220),(37.,41.,210),
             (49.,26.,206),(55.,0.,195)],n,1.);
-        panel(mesh,i+1,wrist,lower,&[
+        panel(mesh,Some(i+1),wrist,lower,&[
             (-305.,0.,194),(-300.,24.,203),(-287.,40.,212),(-269.,49.,212),
             (-249.,53.,218),(-235.,54.,221),(-222.,51.,203),(-214.,55.,222),
             (-198.,54.,217),(-162.,51.,214),(-123.,47.,220),(-101.,43.,210),
             (-88.,46.,220),(-74.,44.,210),(-67.,39.,198),(-60.,41.,221),
             (-54.,40.,215),(-50.,35.,166),(-46.,36.,204),(-43.,36.,210),
             (-40.,33.,179),(-31.,32.,194),(-10.,32.,195),(-7.,33.,180),
-            (-5.,34.,200),(-2.,34.,201),(0.,32.,163),(2.,30.,156),
-            (10.,26.,158),(18.,19.,156),(24.,0.,134)],n,0.42);
+            (-5.,34.,200),(-3.,34.,203),(-1.,33.4,195),(1.,32.,183),
+            (3.,30.2,175),(7.,28.,169),(12.,25.,158),(18.,19.,156),(24.,0.,134)],n,0.42);
         // Close the welt behind the glove, which starts 9 mm ahead of
         // the wrist. The narrow return tucks under the 21.5 mm heel.
-        panel(mesh,i+3,wrist,lower,&[
+        panel(mesh,Some(i+3),wrist,lower,&[
             (-25.,0.,150),(-21.,16.,162),(-16.,22.,178),(-8.,26.,190),
-            (5.,28.,204),(16.,30.,199),(18.,30.8,184),(21.,31.,200),(23.,31.5,164),(25.,31.7,172),
-            (28.,30.8,208),(30.,28.8,210),(30.,26.4,210),(29.,24.,161),
-            (27.,20.,138),(24.,18.,113),(6.,16.,92),(6.,0.,92)],2*n,0.);
+            (5.,28.,204),(12.,29.,201),(17.,30.,197),(20.,30.3,193),
+            (22.,30.1,181),(23.5,30.3,178),(25.,30.8,190),(26.5,30.8,203),
+            (28.,30.1,209),(29.4,29.,210),(30.,27.5,210),(30.,26.,203),
+            (29.,24.,175),(28.,22.,153),(27.,20.,138),(24.,18.,113),(6.,16.,92),(6.,0.,92)],2*n,0.);
     }
 }
 
@@ -595,9 +643,17 @@ fn main() {
                             color[j] = [base*0.84,base,base*1.12,110.].map(|v|v as u8);
                             slope[j] = [(128.+rib*14.) as u8,(128.+yarn) as u8];
                         } else {
-                            let base = 13.+g*0.84+yarn;
+                            // The extended UVs cross the scan's belt and pocket
+                            // islands. Keep just their low relief under one
+                            // continuous weave, including the shoulder fold.
+                            let warp = detail*das_math::sin(1.57*1024.*(x+y));
+                            let weft = detail*das_math::sin(1.57*1024.*(x-y));
+                            let base = 46.+(g-40.).clamp(-24.,24.)*0.12+yarn+1.8*warp;
                             color[j] = [base*0.82, base, base*1.16, 111.+yarn*0.4].map(|v| v as u8);
-                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.42) as u8);
+                            slope[j] = std::array::from_fn(|k| {
+                                let grain = [warp+weft,warp-weft][k];
+                                (127.+(slope[j][k] as f32-128.)*0.18+grain*4.) as u8
+                            });
                         }
                     }
                     *c = pack_color(&color);
@@ -633,17 +689,23 @@ fn main() {
                     }
                 }
                 tailor(mesh,&bones,*level as usize);
-                // The pack delta-codes indices in first-use order.
-                let (indices, kept) = das_asset::tidy(&mesh.order,mesh.points.len()/POINT_BYTES);
-                let vertices = mesh.points.as_chunks::<POINT_BYTES>().0;
-                mesh.points = kept.iter().flat_map(|&i| vertices[i as usize]).collect();
-                mesh.order = indices;
+                tidy(mesh);
                 if *level <= 2 { round_palm(mesh, &bones); }
                 soften_joints(&mut mesh.points, &bones);
             },
             _ => {}
         }
     }
+    let Part::Contents(kit) = &mut parts[0] else { panic!("Reimport the arms with a header") };
+    let shape = kit.shapes.len();
+    kit.shapes.push(das_asset::Outline {
+        name: "jacket".into(), low: Vec3::new(-0.09,-0.09,-0.004),
+        high: Vec3::new(0.09,0.09,1.004), errors: vec![0.,0.003],
+    });
+    // Stream the extension before even the coarsest arms can be drawn.
+    let first = parts.iter().position(|p| matches!(p, Part::Level {..})).unwrap();
+    parts.insert(first, Part::Level {shape, level: 1, mesh: jacket_panel(16)});
+    parts.push(Part::Level {shape, level: 0, mesh: jacket_panel(32)});
     let packed = das_asset::write(&parts);
     Arriving::default().more(&packed).unwrap();
     std::io::stdout().write_all(&packed).unwrap();
