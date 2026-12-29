@@ -1998,9 +1998,37 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
     }
 }
 
+/// Minimum air gap between the player's horizontal `Walker` capsule and a dropped/placed
+/// gear collider so enabling `layer::SOLID` never shoves the player backward or upward.
+const PLAYER_DROP_CLEARANCE_M: f32 = 0.08;
+
+/// Compute `(back_extent, front_extent)` of `part`'s collider relative to `Spot.at` along
+/// horizontal unit vector `dir` (pointing away from the player).
+/// `back_extent` is how far the collider reaches back toward the player (`>= half_extent`),
+/// and `front_extent` is how far it reaches forward away from the player (`>= half_extent`).
+fn item_extents_along(part: &PartSpec, turn: Quat, dir: Vec3) -> (f32, f32) {
+    let d = dir.along_plane(Vec3::Y).direction_or(-Vec3::Z);
+    let half = if part.form == form::CYLINDER {
+        part.size.x.max(part.size.z) * 0.5
+    } else {
+        (part.size.x * 0.5) * turn.right().dot(d).abs()
+            + (part.size.y * 0.5) * turn.up().dot(d).abs()
+            + (part.size.z * 0.5) * turn.forward().dot(d).abs()
+    };
+    let mid_along = turn.turn(part.middle).dot(d);
+    let back = half + (-mid_along).max(0.0);
+    let front = half + mid_along.max(0.0);
+    (back, front)
+}
+
+fn player_capsule_radius(world: &World, player: Entity) -> f32 {
+    world.get::<Legs>(player).map_or(0.35, |l| l.radius)
+}
+
 fn find_surface_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -> Option<(Vec3, f32)> {
     let space = world.derived_before::<Space>()?;
     let origin = eye.at.narrow();
+    let player_xz = world.get::<Spot>(player).map_or(origin, |s| s.at.narrow());
     let ray = eye.turn.forward();
     let reach = place_reach(kind);
     let probe_len = reach + 0.75;
@@ -2009,11 +2037,48 @@ fn find_surface_placement(world: &World, eye: &Spot, player: Entity, kind: u32) 
     if hit.normal.y < 0.85 {
         return None;
     }
-    let at = origin + ray * (probe_len * hit.part);
+    let mut at = origin + ray * (probe_len * hit.part);
     if !within_arm_reach(origin, at, reach) {
         return None;
     }
     let part = spec(kind);
+    let flat = ray.along_plane(Vec3::Y).direction_or(-Vec3::Z);
+    let yaw = atan2(-flat.x, -flat.z);
+    let turn = Quat::around(Vec3::Y, yaw);
+    let delta_xz = (at - player_xz).along_plane(Vec3::Y);
+    let horiz = delta_xz.length();
+    if horiz < 0.15 {
+        return None;
+    }
+    let dir = delta_xz.direction_or(flat);
+    let (back_extent, front_extent) = item_extents_along(part, turn, dir);
+    let min_dist = player_capsule_radius(world, player) + back_extent + PLAYER_DROP_CLEARANCE_M;
+    if horiz < min_dist {
+        let mut safe_dist = min_dist;
+        for y_off in [0.0_f32, -0.55] {
+            let probe_spot = Spot { at: (origin + Vec3::Y * y_off).wide(), ..*eye };
+            let wall_probe = min_dist + front_extent + 0.04;
+            if let Some(wall) = space.ray(world, &probe_spot, dir * wall_probe, ray_what) {
+                let wall_safe = wall_probe * wall.part - front_extent - 0.04;
+                safe_dist = safe_dist.min(wall_safe);
+            }
+        }
+        if safe_dist < min_dist - 0.01 {
+            return None;
+        }
+        let nx = player_xz.x + dir.x * safe_dist;
+        let nz = player_xz.z + dir.z * safe_dist;
+        let probe_start_y = origin.y - 0.10;
+        let down_spot = Spot { at: Vec3::new(nx, probe_start_y, nz).wide(), ..*eye };
+        let down_hit = space.ray(world, &down_spot, -Vec3::Y * 3.0, ray_what)?;
+        if down_hit.normal.y < 0.85 {
+            return None;
+        }
+        at = Vec3::new(nx, probe_start_y - 3.0 * down_hit.part, nz);
+        if !within_arm_reach(origin, at, reach) {
+            return None;
+        }
+    }
     if is_ground_mount(kind) {
         if !(-0.05..=0.55).contains(&at.y) {
             return None;
@@ -2021,25 +2086,11 @@ fn find_surface_placement(world: &World, eye: &Spot, player: Entity, kind: u32) 
     } else if !(-0.05..=1.85).contains(&at.y) {
         return None;
     }
-    let horiz = (at - origin).along_plane(Vec3::Y).length();
-    let min_horiz = if is_ground_mount(kind) {
-        0.68
-    } else if part.two_handed {
-        0.35
-    } else {
-        0.20
-    };
-    if horiz < min_horiz {
-        return None;
-    }
-    let flat = ray.along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    let yaw = atan2(-flat.x, -flat.z);
-    let turn = Quat::around(Vec3::Y, yaw);
     let check_h = (part.size.y * 0.80).max(0.006);
     let check_spot =
         Spot { at: Vec3::new(at.x, at.y + 0.015 + check_h * 0.5, at.z).wide(), turn, place: eye.place };
     let clearance = Form::of(&Collider {
-        size: Vec3::new((part.size.x * 0.85).max(0.01), check_h, (part.size.z * 0.85).max(0.01)),
+        size: Vec3::new((part.size.x * 0.90).max(0.01), check_h, (part.size.z * 0.90).max(0.01)),
         form: part.form,
         ..Collider::default()
     });
@@ -2653,12 +2704,49 @@ pub fn place_surface(world: &mut World, player: Entity, item: Entity, at: Vec3, 
     }
     let Some(place) = world.get::<Spot>(item).map(|s| s.place) else { return false };
     let part = spec(gear.kind);
-    let rest_at = Vec3::new(at.x, resting_y_on_surface(gear.kind, at.y) + 0.008, at.z);
+    let turn = Quat::around(Vec3::Y, yaw);
+    let mut place_at = at;
+    if let (Some(p_spot), Some(eye)) = (world.get::<Spot>(player).copied(), player_eye(world, player)) {
+        let p_pos = p_spot.at.narrow();
+        let flat = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+        let delta = (place_at - p_pos).along_plane(Vec3::Y);
+        let horiz = delta.length();
+        let dir = delta.direction_or(flat);
+        let (back_extent, front_extent) = item_extents_along(part, turn, dir);
+        let min_dist = player_capsule_radius(world, player) + back_extent + PLAYER_DROP_CLEARANCE_M;
+        if horiz < min_dist {
+            let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
+            let origin = eye.at.narrow();
+            let mut dist = min_dist;
+            if let Some(space) = world.derived_before::<Space>() {
+                for y_off in [0.0_f32, -0.55] {
+                    let probe_spot = Spot { at: (origin + Vec3::Y * y_off).wide(), ..eye };
+                    let probe_len = min_dist + front_extent + 0.04;
+                    if let Some(hit) = space.ray(world, &probe_spot, dir * probe_len, ray_what) {
+                        let safe =
+                            (probe_len * hit.part - front_extent - 0.04).clamp(horiz.max(0.18), min_dist);
+                        dist = dist.min(safe);
+                    }
+                }
+                let nx = p_pos.x + dir.x * dist;
+                let nz = p_pos.z + dir.z * dist;
+                let probe_start_y = origin.y - 0.10;
+                let down_spot = Spot { at: Vec3::new(nx, probe_start_y, nz).wide(), ..eye };
+                let ny = space
+                    .ray(world, &down_spot, -Vec3::Y * 3.0, ray_what)
+                    .map_or(place_at.y, |hit| probe_start_y - 3.0 * hit.part);
+                place_at = Vec3::new(nx, ny, nz);
+            } else {
+                place_at = Vec3::new(p_pos.x + dir.x * dist, place_at.y, p_pos.z + dir.z * dist);
+            }
+        }
+    }
+    let rest_at = Vec3::new(place_at.x, resting_y_on_surface(gear.kind, place_at.y) + 0.008, place_at.z);
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
     gear.parent = Entity::NONE;
     world.insert(item, gear);
-    world.insert(item, Spot { at: rest_at.wide(), turn: Quat::around(Vec3::Y, yaw), place });
+    world.insert(item, Spot { at: rest_at.wide(), turn, place });
     world.insert(item, collider_for(part, true));
     let mut mass = mass_for(part);
     mass.bounce = 0.01;
@@ -2847,34 +2935,60 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     let Some(eye) = player_eye(world, player) else { return false };
     let part = spec(gear.kind);
     let origin = eye.at.narrow();
+    let p_pos = world.get::<Spot>(player).map_or(origin, |s| s.at.narrow());
     let flat = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    let yaw = atan2(-flat.x, -flat.z);
+    let mut yaw = atan2(-flat.x, -flat.z);
+    let mut turn = Quat::around(Vec3::Y, yaw);
 
     // Q ALWAYS sets the carried item down directly in front of the player (never snaps to a home
-    // slot, mount socket, or distant crosshair placement), checking solid walls so it never spawns
-    // inside a wall, then raycasting straight down onto whatever surface is right under your hands.
-    let ahead_m = if is_ground_mount(gear.kind) {
+    // slot, mount socket, or distant crosshair placement), enforcing clean horizontal clearance
+    // from the player's Walker capsule while checking solid walls so it never spawns inside a wall,
+    // then raycasting straight down onto whatever surface is right under your hands.
+    let base_ahead: f32 = if is_ground_mount(gear.kind) {
         0.78
     } else if part.two_handed {
         0.75
     } else {
         0.55
     };
-    let half_extent = (part.size.x.max(part.size.z) * 0.5).clamp(0.04, 0.38);
+    let (back_extent, front_extent) = item_extents_along(part, turn, flat);
+    let min_dist = player_capsule_radius(world, player) + back_extent + PLAYER_DROP_CLEARANCE_M;
+    let ahead_m = base_ahead.max(min_dist);
     let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
-    let mut dist_ahead = ahead_m;
-    if let Some(space) = world.derived_before::<Space>() {
+    let wall_limit = |space: &Space, probe_ahead: f32, f_ext: f32| -> f32 {
+        let mut safe = probe_ahead;
         for y_off in [0.0_f32, -0.55] {
             let probe_spot = Spot { at: (origin + Vec3::Y * y_off).wide(), ..eye };
-            let probe_len = ahead_m + half_extent + 0.04;
+            let probe_len = probe_ahead + f_ext + 0.04;
             if let Some(hit) = space.ray(world, &probe_spot, flat * probe_len, ray_what) {
-                let safe = (probe_len * hit.part - half_extent - 0.04).clamp(0.18, ahead_m);
-                dist_ahead = dist_ahead.min(safe);
+                let clamped = (probe_len * hit.part - f_ext - 0.04).clamp(0.18, probe_ahead);
+                safe = safe.min(clamped);
+            }
+        }
+        safe
+    };
+    let mut dist_ahead = ahead_m;
+    if let Some(space) = world.derived_before::<Space>() {
+        dist_ahead = wall_limit(&space, ahead_m, front_extent);
+        // If an elongated item (e.g. Big Tub 8″ or Larkspur 80) is blocked by a close wall ahead
+        // so nose-out placement would overlap the player's capsule, rotate crosswise to fit cleanly.
+        if dist_ahead < min_dist - 0.01 && part.size.z > part.size.x * 1.25 {
+            let cross_yaw = yaw + FRAC_PI_2;
+            let cross_turn = Quat::around(Vec3::Y, cross_yaw);
+            let (cross_back, cross_front) = item_extents_along(part, cross_turn, flat);
+            let cross_min = player_capsule_radius(world, player) + cross_back + PLAYER_DROP_CLEARANCE_M;
+            let cross_ahead = base_ahead.max(cross_min);
+            let cross_dist = wall_limit(&space, cross_ahead, cross_front);
+            if cross_dist >= cross_min - 0.01 {
+                yaw = cross_yaw;
+                turn = cross_turn;
+                dist_ahead = cross_dist;
             }
         }
     }
-    let horiz_x = origin.x + flat.x * dist_ahead;
-    let horiz_z = origin.z + flat.z * dist_ahead;
+    let _ = yaw;
+    let horiz_x = p_pos.x + flat.x * dist_ahead;
+    let horiz_z = p_pos.z + flat.z * dist_ahead;
     let probe_start_y = origin.y - 0.10;
     let surface_y = world
         .derived_before::<Space>()
@@ -2889,7 +3003,7 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     gear.holder = Entity::NONE;
     gear.parent = Entity::NONE;
     world.insert(item, gear);
-    world.insert(item, Spot { at: release.wide(), turn: Quat::around(Vec3::Y, yaw), place: eye.place });
+    world.insert(item, Spot { at: release.wide(), turn, place: eye.place });
     world.insert(item, collider_for(part, true));
     let mut mass = mass_for(part);
     mass.bounce = 0.01;

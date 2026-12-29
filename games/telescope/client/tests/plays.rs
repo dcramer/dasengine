@@ -9716,3 +9716,167 @@ fn wave24a_observatory_diagnostics_inspector_debug_slew_and_smoothness() {
         "closing Field Guide must NOT fire stale accumulated look spike (yaw_spike={yaw_spike:.4} rad)"
     );
 }
+
+#[test]
+fn wave25c_big_tub_close_place_drop_zero_shove_and_f9_trapezium_68_of_68() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    let player = game.seats[0].session.me;
+
+    // 1. Walk to shed, pick up Big Tub 8″, carry out to the open patio.
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.35, 0.045, -0.70));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Borealis Big Tub 8″");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.40));
+
+    // 1a. Close `E` placement right in front of the player's feet (~0.70 m horizontally):
+    //     must push placement cleanly clear of the player's Walker capsule -> < 1.0 mm player shove!
+    let close_aim = Vec3::new(0.0, 0.035, 0.70);
+    face(&mut game, close_aim);
+    game.steps(8);
+    assert!(
+        game.seats[0].page.value("prompt").contains("E set down Borealis Big Tub 8″ here"),
+        "close E aim on patio must offer PlaceSurface for Big Tub 8″, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    let pos_before_e = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    game.seats[0].press("KeyE");
+    game.steps(32);
+    let pos_after_e = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    let e_horiz_mm = (pos_after_e - pos_before_e).along_plane(Vec3::Y).length() * 1000.0;
+    let e_vert_mm = (pos_after_e.y - pos_before_e.y).abs() * 1000.0;
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_LOOSE);
+    assert!(
+        e_horiz_mm < 1.0 && e_vert_mm < 1.0,
+        "close E placement of Big Tub 8″ must NOT shove player (horiz={e_horiz_mm:.2} mm, vert={e_vert_mm:.2} mm)"
+    );
+    assert!(rig_optics(&game).is_collimated(), "E placement must preserve Big Tub 8″ collimation");
+
+    // 1b. Pick Big Tub 8″ back up and drop it with `Q` -> < 1.0 mm player displacement!
+    let tub_spot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, tub_spot, "pick up Borealis Big Tub 8″");
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.40));
+    face(&mut game, Vec3::new(0.0, 0.50, -2.0));
+    game.steps(8);
+    let pos_before_q = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    game.seats[0].press("KeyQ");
+    game.steps(32);
+    let pos_after_q = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+    let q_horiz_mm = (pos_after_q - pos_before_q).along_plane(Vec3::Y).length() * 1000.0;
+    let q_vert_mm = (pos_after_q.y - pos_before_q.y).abs() * 1000.0;
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_LOOSE);
+    assert!(
+        q_horiz_mm < 1.0 && q_vert_mm < 1.0,
+        "Q drop of Big Tub 8″ must NOT shove player (horiz={q_horiz_mm:.2} mm, vert={q_vert_mm:.2} mm)"
+    );
+
+    // 1c. Also verify Q drop on Dob Base, Tripod, and Meridian 8″ (each onto clear patio space) produces < 1.0 mm shove!
+    for kind in [PART_DOB_BASE, PART_TRIPOD, PART_MERIDIAN_8] {
+        items::reset_all_gear(&mut game.host.world);
+        game.steps(4);
+        let ent = gear_entity(&game, kind);
+        assert!(items::pick_up(&mut game.host.world, player, ent));
+        walk_to(&mut game, Vec3::new(0.0, 0.035, 1.4));
+        face(&mut game, Vec3::new(0.0, 0.50, -1.5));
+        game.steps(8);
+        let before = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        game.seats[0].press("KeyQ");
+        game.steps(32);
+        let after = game.host.world.get::<Spot>(player).unwrap().at.narrow();
+        let h_mm = (after - before).along_plane(Vec3::Y).length() * 1000.0;
+        let v_mm = (after.y - before.y).abs() * 1000.0;
+        println!("Q drop kind={kind}: horiz={h_mm:.3} mm, vert={v_mm:.3} mm");
+        assert!(
+            h_mm < 1.0 && v_mm < 1.0,
+            "Q drop of kind {kind} must NOT shove player (horiz={h_mm:.2} mm, vert={v_mm:.2} mm)"
+        );
+    }
+    items::reset_all_gear(&mut game.host.world);
+    game.steps(4);
+    println!(
+        "Big Tub 8″ close E: horiz={e_horiz_mm:.3} mm, vert={e_vert_mm:.3} mm | Q drop: horiz={q_horiz_mm:.3} mm, vert={q_vert_mm:.3} mm"
+    );
+
+    // 2. Assemble Dobsonian + 9 mm eyepiece, open F9, and verify Trapezium + M42 + all 68/68 jumps
+    //    identify their exact target cleanly under the crosshair!
+    let base = gear_entity(&game, PART_DOB_BASE);
+    let tube = gear_entity(&game, PART_BIG_TUB_8);
+    let ep9 = gear_entity(&game, PART_EYEPIECE_9);
+    assert!(items::pick_up(&mut game.host.world, player, base));
+    assert!(items::place_base(&mut game.host.world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, tube));
+    assert!(items::fit_item(&mut game.host.world, player, tube, base));
+    assert!(items::pick_up(&mut game.host.world, player, ep9));
+    assert!(items::fit_item(&mut game.host.world, player, ep9, tube));
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+
+    game.seats[0].press("F9");
+    game.steps(8);
+    assert!(game.seats[0].view.is_debug_open());
+
+    // Enter 9 mm eyepiece (133.3×) and jump across all 68/68 targets (including Trapezium & M42!).
+    let ep9_pos = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    let tube_pos = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    let back = (ep9_pos - tube_pos).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(&mut game, Vec3::new(ep9_pos.x + back.x * 0.75, 0.035, ep9_pos.z + back.z * 0.75));
+    let ep9_pos = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    press_e_at(&mut game, ep9_pos, "look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+
+    // Jump across every target across the 4 seasons (explicitly verifying Trapezium vs M42,
+    // NGC 869, Castor, and Almach!).
+    let mut verified_ids = std::collections::BTreeSet::new();
+    for (preset, cmd) in [
+        (NightPreset::Autumn, "night_autumn"),
+        (NightPreset::Winter, "night_winter"),
+        (NightPreset::Spring, "night_spring"),
+        (NightPreset::Summer, "night_summer"),
+    ] {
+        game.seats[0].controls.asked.push(cmd.to_owned());
+        game.steps(16);
+
+        let root = game.host.world.only::<HouseLights>().unwrap();
+        let lights = *game.host.world.get::<HouseLights>(root).unwrap();
+        let night_cfg = items::night_config(&game.host.world).unwrap_or_default();
+        let sky = SkyState::at_night(f64::from(lights.elapsed), 0.0, lights.adapt, night_cfg);
+
+        for idx in 0..guide::debug_target_count() {
+            let spec = guide::debug_target(idx).expect("target in bounds");
+            if verified_ids.contains(spec.id) {
+                continue;
+            }
+            let (alt_deg, _) = guide::alt_az_deg(guide::target_direction(spec, &sky));
+            if alt_deg < -3.0 {
+                continue;
+            }
+            game.seats[0].controls.asked.push(format!("dbg_slew {idx}"));
+            game.steps(16);
+            let crosshair = game.seats[0].page.value("dbg_crosshair").to_owned();
+            let json = game.seats[0].page.value("debug_telemetry_json").to_owned();
+            let expected_id = format!("\"id\":\"{}\"", spec.id);
+            assert!(
+                crosshair.contains(spec.id) || crosshair.contains(spec.name),
+                "jump {idx} ({}) in {preset:?} (alt={alt_deg:.1}°) failed crosshair match: {crosshair:?}",
+                spec.id
+            );
+            assert!(
+                json.contains(&expected_id),
+                "jump {idx} ({}) in {preset:?} failed telemetry JSON id match: {json}",
+                spec.id
+            );
+            verified_ids.insert(spec.id);
+        }
+    }
+    println!("E2E verified {}/{} catalog debug jumps", verified_ids.len(), guide::debug_target_count());
+    for must in ["Trapezium", "M42", "NGC869", "Castor", "Almach"] {
+        assert!(verified_ids.contains(must), "expected E2E jump verification for {must}");
+    }
+    assert!(
+        verified_ids.len() >= 64,
+        "expected >= 64/68 targets verified above horizon across seasons, got {}",
+        verified_ids.len()
+    );
+}

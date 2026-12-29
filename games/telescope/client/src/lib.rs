@@ -296,6 +296,7 @@ pub struct TelescopeView {
     last_snap_now: f64,
     snap_interval_ms: f32,
     last_diag_json_now: f64,
+    last_debug_target: Option<usize>,
     last_mount_aim: Option<(f32, f32)>,
     mount_angular_speed_deg_s: f32,
     previous: Option<PreviousAudio>,
@@ -376,6 +377,7 @@ impl Default for TelescopeView {
             last_snap_now: 0.0,
             snap_interval_ms: 50.0,
             last_diag_json_now: -1.0,
+            last_debug_target: None,
             last_mount_aim: None,
             mount_angular_speed_deg_s: 0.0,
             previous: None,
@@ -2648,7 +2650,68 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+/// Identify the catalog entry under the crosshair (`aim_dir`), cleanly disambiguating
+/// overlapping/nested entries (such as `Trapezium` inside `M42`) by preferring:
+/// 1. the currently selected / recently debug-jumped target when it ties near the crosshair, or
+/// 2. at high magnification (`power >= 100×`), the narrower nested object (`radius_deg`),
+///    and at lower power the broader parent object.
+fn pick_crosshair_target(
+    aim_dir: Vec3,
+    sky: &SkyState,
+    power: f32,
+    preferred_idx: Option<usize>,
+) -> Option<(usize, f32, &'static guide::TargetSpec)> {
+    const OVERLAP_TIE_ARCMIN: f32 = 0.5;
+    let mut best: Option<(usize, f32, &'static guide::TargetSpec)> = None;
+    let mut min_sep = f32::INFINITY;
+    for idx in 0..guide::debug_target_count() {
+        let Some(spec) = guide::debug_target(idx) else { continue };
+        let tdir = guide::target_direction(spec, sky);
+        let sep_rad = 2.0 * das_math::asin(((aim_dir - tdir).length() * 0.5).clamp(0.0, 1.0));
+        let sep_arcmin = sep_rad / DEG * 60.0;
+        if sep_arcmin < min_sep {
+            min_sep = sep_arcmin;
+        }
+        let wins = match best {
+            None => true,
+            Some((b_idx, b_sep, b_spec)) => {
+                if (sep_arcmin - b_sep).abs() <= OVERLAP_TIE_ARCMIN {
+                    let is_pref = preferred_idx == Some(idx);
+                    let best_is_pref = preferred_idx == Some(b_idx);
+                    if is_pref != best_is_pref {
+                        is_pref
+                    } else if power >= 100.0 && (spec.radius_deg - b_spec.radius_deg).abs() > 1e-3 {
+                        spec.radius_deg < b_spec.radius_deg
+                    } else if power < 100.0 && (spec.radius_deg - b_spec.radius_deg).abs() > 1e-3 {
+                        spec.radius_deg > b_spec.radius_deg
+                    } else {
+                        sep_arcmin < b_sep
+                    }
+                } else {
+                    sep_arcmin < b_sep
+                }
+            }
+        };
+        if wins {
+            best = Some((idx, sep_arcmin, spec));
+        }
+    }
+    let _ = min_sep;
+    best
+}
+
 impl TelescopeView {
+    /// Record a raw unclamped frame interval (in milliseconds) into the rolling 120-frame profiler.
+    fn record_frame_ms(&mut self, ms: f32) {
+        if ms.is_finite() && ms > 0.01 {
+            self.frame_ms_ring[self.frame_ms_head] = ms;
+            self.frame_ms_head = (self.frame_ms_head + 1) % self.frame_ms_ring.len();
+            if self.frame_ms_len < self.frame_ms_ring.len() {
+                self.frame_ms_len += 1;
+            }
+        }
+    }
+
     /// Compute `(fps, p50_ms, p95_ms, max_ms)` over the rolling 120-frame ring buffer.
     fn frame_time_stats(&self) -> (f32, f32, f32, f32) {
         if self.frame_ms_len == 0 {
@@ -2829,17 +2892,8 @@ impl TelescopeView {
             format!("Hands empty · {fitted_n} fitted · {loose_n} loose")
         };
 
-        // Live target under crosshair across all catalog entries.
-        let mut nearest: Option<(usize, f32, &'static guide::TargetSpec)> = None;
-        for idx in 0..guide::debug_target_count() {
-            let Some(spec) = guide::debug_target(idx) else { continue };
-            let tdir = guide::target_direction(spec, sky);
-            let dot = aim_dir.dot(tdir).clamp(-1.0, 1.0);
-            let sep_arcmin = das_math::acos(dot) / DEG * 60.0;
-            if nearest.is_none_or(|(_, best, _)| sep_arcmin < best) {
-                nearest = Some((idx, sep_arcmin, spec));
-            }
-        }
+        // Live target under crosshair across all catalog entries (with nested-target disambiguation).
+        let nearest = pick_crosshair_target(aim_dir, sky, power, self.last_debug_target);
         let (crosshair_str, target_id, target_off_arcmin) = if let Some((_, sep_arcmin, spec)) = nearest {
             let sb_str = if spec.surface_brightness > 0.0 {
                 format!(" · SB {:.1}", spec.surface_brightness)
@@ -3159,6 +3213,7 @@ impl View for TelescopeView {
                         && let Ok(idx) = arg.parse::<u16>()
                         && (idx as usize) < guide::debug_target_count()
                     {
+                        self.last_debug_target = Some(idx as usize);
                         self.commands.push_back(GuideCommand::DebugSlewToTarget(idx));
                     }
                 }
@@ -3385,6 +3440,7 @@ impl View for TelescopeView {
                                 if let Ok(idx) = arg.parse::<usize>()
                                     && idx < guide::TARGETS.len()
                                 {
+                                    self.last_debug_target = Some(idx);
                                     self.commands.push_back(GuideCommand::SelectTarget(idx));
                                 }
                             }
@@ -4170,15 +4226,11 @@ impl View for TelescopeView {
         let highlight_duck = matches!(target.primary, Some(WorldTarget::RubberDuck));
         let highlight_binos = matches!(target.primary, Some(WorldTarget::Binoculars));
 
-        let raw_dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.25) as f32 } else { 0.0 };
-        let dt = raw_dt.min(0.1);
+        let unclamped_dt = if self.before > 0.0 { (now - self.before).max(0.0) as f32 } else { 0.0 };
+        let dt = unclamped_dt.min(0.1);
         self.before = now;
-        if raw_dt > 1e-5 {
-            self.frame_ms_ring[self.frame_ms_head] = raw_dt * 1000.0;
-            self.frame_ms_head = (self.frame_ms_head + 1) % self.frame_ms_ring.len();
-            if self.frame_ms_len < self.frame_ms_ring.len() {
-                self.frame_ms_len += 1;
-            }
+        if unclamped_dt.is_finite() && unclamped_dt > 1e-5 {
+            self.record_frame_ms(unclamped_dt * 1000.0);
         }
 
         // Measure live angular speed (°/s) of the active mounted optical tube for the Diagnostics HUD.
@@ -6761,5 +6813,99 @@ mod wave20c_zero_formatting_and_input_latch_tests {
         let hold2 = view.control(&controls, &world, me);
         assert_ne!(hold1.buttons & CLUTCH, 0);
         assert_ne!(hold2.buttons & CLUTCH, 0);
+    }
+}
+
+#[cfg(test)]
+mod wave25c_diagnostics_and_catalog_sync_tests {
+    use super::*;
+
+    #[test]
+    fn f9_profiler_records_raw_unclamped_frame_times_over_250ms() {
+        let mut view = TelescopeView::default();
+        // Feed steady 16.67 ms frames followed by a 265.0 ms hitch (above the old 250 ms clamp).
+        for _ in 0..20 {
+            view.record_frame_ms(16.67);
+        }
+        view.record_frame_ms(265.0);
+        let (_fps, p50_ms, _p95_ms, max_ms) = view.frame_time_stats();
+        assert!((p50_ms - 16.67).abs() < 0.1, "p50 should remain ~16.7 ms, got {p50_ms:.2}");
+        assert!(
+            (max_ms - 265.0).abs() < 0.05,
+            "F9 profiler must record raw unclamped frame time 265.0 ms (not clamped to 250 ms), got {max_ms:.2} ms"
+        );
+        // Also verify `show()` path unclamps raw_dt while keeping physics dt <= 0.1 s.
+        let mut session = Session::<Telescope>::new();
+        session.me =
+            session.world.spawn((Spot::default(), Walker::default(), Legs::default(), Aim::default()));
+        session.world.spawn((HouseLights::default(),));
+        let mut scene =
+            Scene::empty(das_render::Eye { at: Vec3::Y.wide(), turn: Quat::NONE, field_of_view: YARD_FOV });
+        let mut page = Page::default();
+        view.set_title_open(false);
+        view.show(&session, 1.000, &mut scene, &mut page);
+        view.show(&session, 1.265, &mut scene, &mut page);
+        let (_, _, _, max_after_show) = view.frame_time_stats();
+        assert!(
+            (max_after_show - 265.0).abs() < 0.5,
+            "show() must feed raw 265.0 ms interval into frame_ms_ring unclamped, got {max_after_show:.2} ms"
+        );
+    }
+
+    #[test]
+    fn trapezium_vs_m42_disambiguation_and_catalog_sync_68_of_68() {
+        let sky = SkyState::at(0.0, 0.0, 1.0);
+        let (m42_idx, m42_spec) = guide::find_any_target("M42").expect("M42 in catalog");
+        let (trap_idx, trap_spec) = guide::find_any_target("Trapezium").expect("Trapezium in catalog");
+        let m42_dir = guide::target_direction(m42_spec, &sky);
+        let trap_dir = guide::target_direction(trap_spec, &sky);
+
+        // 1. When preferred_idx is set (from debug jump or guide selection), BOTH M42 and Trapezium
+        //    resolve cleanly at BOTH low power (37.5×) and high power (133.3×).
+        for power in [37.5_f32, 133.3_f32] {
+            let (got_trap, _, spec_trap) =
+                pick_crosshair_target(trap_dir, &sky, power, Some(trap_idx)).expect("hit");
+            assert_eq!(got_trap, trap_idx);
+            assert_eq!(spec_trap.id, "Trapezium");
+
+            let (got_m42, _, spec_m42) =
+                pick_crosshair_target(m42_dir, &sky, power, Some(m42_idx)).expect("hit");
+            assert_eq!(got_m42, m42_idx);
+            assert_eq!(spec_m42.id, "M42");
+        }
+
+        // 2. Without preferred_idx (manual slew onto M42/Trapezium), high power (>= 100×) prefers
+        //    the narrower nested Trapezium quartet, while low power (< 100×) reports M42.
+        let (_, _, high_spec) = pick_crosshair_target(trap_dir, &sky, 133.3, None).expect("hit");
+        assert_eq!(high_spec.id, "Trapezium", "manual aim at >= 100× should identify Trapezium");
+        let (_, _, low_spec) = pick_crosshair_target(m42_dir, &sky, 37.5, None).expect("hit");
+        assert_eq!(low_spec.id, "M42", "manual aim at < 100× should identify M42");
+
+        // 3. All 68/68 catalog targets resolve cleanly when jumped to.
+        assert_eq!(guide::debug_target_count(), 68);
+        for idx in 0..guide::debug_target_count() {
+            let spec = guide::debug_target(idx).expect("target in bounds");
+            let dir = guide::target_direction(spec, &sky);
+            let (got_idx, sep_arcmin, got_spec) =
+                pick_crosshair_target(dir, &sky, 133.3, Some(idx)).expect("target match");
+            assert_eq!(got_idx, idx, "68/68 jump mismatch for {}", spec.id);
+            assert_eq!(got_spec.id, spec.id);
+            assert!(sep_arcmin < 0.05, "{} sep={sep_arcmin:.3}'", spec.id);
+        }
+
+        // 4. Verify the 3 synced catalog entries match Astra 25A (catalogue.rs) exactly.
+        let (_, castor) = guide::find_any_target("Castor").expect("Castor");
+        assert!(castor.subtitle.contains("5.5″"), "Castor subtitle: {}", castor.subtitle);
+        assert_eq!(castor.size_text, "5.5″ sep");
+        assert!(castor.see.contains("5.5″"), "Castor notes: {}", castor.see);
+
+        let (_, almach) = guide::find_any_target("Almach").expect("Almach");
+        assert!(almach.subtitle.contains("9.4″"), "Almach subtitle: {}", almach.subtitle);
+        assert_eq!(almach.size_text, "9.4″ sep");
+        assert!(almach.see.contains("9.4″"), "Almach notes: {}", almach.see);
+
+        let (_, ngc869) = guide::find_any_target("NGC869").expect("NGC869");
+        assert!((ngc869.ra_deg - 34.75).abs() < 1e-4, "NGC 869 RA must be 34.75°, got {}", ngc869.ra_deg);
+        assert!((ngc869.dec_deg - 57.13).abs() < 1e-4, "NGC 869 Dec must be +57.13°, got {}", ngc869.dec_deg);
     }
 }

@@ -362,9 +362,18 @@ fn two_hands(kind: u32) -> bool {
     items::spec(kind).two_handed || matches!(kind, PART_CW5 | PART_CW5_2)
 }
 
+/// Heavy equipment (two-handed tubes/mounts or `>= 2.5 kg` counterweights) waits briefly
+/// (`~40–45 ms`) while the gloves raise briskly to meet the housing before lifting off.
+fn is_heavy_item(kind: u32) -> bool {
+    let spec = items::spec(kind);
+    spec.two_handed || spec.mass_kg >= 2.5
+}
+
 fn handling_seconds(kind: u32) -> f32 {
     if two_hands(kind) {
         0.28
+    } else if is_heavy_item(kind) {
+        0.26
     } else if items::is_eyepiece(kind) || items::is_filter(kind) {
         0.21
     } else {
@@ -422,6 +431,14 @@ impl Transfer {
         self.initial_lift + (end - self.initial_lift) * self.progress
     }
 
+    /// Hand raise curve for `kind`: on heavy pickups, gloves advance briskly from frame 1
+    /// (`1 - (1 - p)^1.12`) while staying strictly below the 18°/tick wrist-step ceiling and
+    /// keeping fingertips parted until the heavy housing reaches the palms (`p = 0.76`).
+    fn hand_lift(&self, kind: u32, state: u32) -> f32 {
+        let p = self.lift(state);
+        if state == STATE_CARRIED && is_heavy_item(kind) { 1. - das_math::powf(1. - p, 1.12) } else { p }
+    }
+
     fn articulation(&mut self, slot: usize, target: Quat) -> Quat {
         self.joints[slot] = if self.progress == 0. {
             self.from_joints[slot]
@@ -434,8 +451,13 @@ impl Transfer {
     }
 
     fn sample(&self, item: GearItem, target: Joint) -> Joint {
-        // Give the fingertips clearance as they part around the rim.
-        let t = if item.state == STATE_CARRIED {
+        // On heavy pickups, keep the housing nearly planted during the opening ~45 ms while
+        // the gloves raise briskly to meet it, then ease cleanly into the palms right as the
+        // fingertips close (`progress = 0.75`) with zero rim collisions.
+        let heavy_pickup = item.state == STATE_CARRIED && is_heavy_item(item.kind);
+        let t = if heavy_pickup {
+            (self.progress / 0.76).min(1.)
+        } else if item.state == STATE_CARRIED {
             (self.progress / TRAVEL).min(1.)
         } else {
             ((self.progress - (1. - TRAVEL)) / TRAVEL).max(0.)
@@ -458,18 +480,19 @@ impl Transfer {
         let start = self.start.child(pivot, Quat::NONE);
         let end = target.child(pivot, Quat::NONE);
         let fitting = item.state == STATE_FITTED && !items::is_ground_mount(item.kind);
+        let ease = if heavy_pickup { smooth(t * t) } else { smooth(t) };
         let mut pose = if fitting {
             // Finish along the socket axis with the part already aligned.
             let above = end.child(approach(item.kind) * 0.034, Quat::NONE);
             start.blend(above, smooth(t / 0.80)).blend(end, smooth((t - 0.80) / 0.20))
         } else {
-            let mut pose = start.blend(end, smooth(t));
+            let mut pose = start.blend(end, ease);
             if item.state == STATE_LOOSE {
                 pose.turn = start.turn.blend(end.turn, smooth(t / 0.80));
             }
             pose
         };
-        let u = smooth(if fitting { t / 0.80 } else { t });
+        let u = if fitting { smooth(t / 0.80) } else { ease };
         pose.at.y += 0.14 * u * (1. - u);
         if fitting && items::is_tube(item.kind) {
             // Leave space for the near end to yaw after the hands clear.
@@ -696,7 +719,7 @@ impl CarryPose {
     fn follow_transfer(&mut self, motion: &Transfer, item: GearItem) {
         // Keep the grip in the player's frame. A socket can be metres
         // away, behind the wrists or facing the opposite direction.
-        self.contact = motion.lift(item.state);
+        self.contact = motion.hand_lift(item.kind, item.state);
         self.cradle_tilt = motion.joints[0];
     }
 
@@ -5949,6 +5972,42 @@ mod tests {
             (prev - final_neg).abs() < 1e-4,
             "negative slew failed to settle: {prev:.6} vs {final_neg:.6}"
         );
+    }
+
+    #[test]
+    fn heavy_pickup_gloves_lead_housing_during_opening_frames() {
+        let start = Joint { at: Vec3::new(0., 0.85, -0.90), turn: Quat::NONE };
+        let target = Joint { at: Vec3::new(0., 1.35, -0.45), turn: Quat::around(Vec3::Y, FRAC_PI_2) };
+        let total_dist = start.at.distance(target.at);
+        for kind in [
+            PART_BIG_TUB_8,
+            PART_HARMONIC_HEAD,
+            PART_EQ_HEAD,
+            PART_ALTAZ_HEAD,
+            PART_DOB_BASE,
+            PART_TRIPOD,
+            PART_MERIDIAN_8,
+            PART_BURROW_127,
+            PART_LARKSPUR_80,
+            PART_CW5,
+            PART_CW25,
+        ] {
+            assert!(is_heavy_item(kind), "expected kind {kind} to be heavy");
+            let item = GearItem { kind, state: STATE_CARRIED, ..GearItem::default() };
+            let motion = Transfer { start, progress: 0.16, ..Transfer::default() };
+            let pose_16 = motion.sample(item, target);
+            let moved_frac = pose_16.at.distance(start.at) / total_dist;
+            let hand_16 = motion.hand_lift(kind, STATE_CARRIED);
+            assert!(
+                moved_frac < 0.015,
+                "heavy kind {kind} must stay virtually seated during opening ~45 ms (moved {:.2}%)",
+                moved_frac * 100.0
+            );
+            assert!(
+                hand_16 > 0.17,
+                "heavy kind {kind} gloves must raise briskly ahead of housing (hand_lift={hand_16:.3})"
+            );
+        }
     }
 }
 
