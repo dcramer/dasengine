@@ -321,9 +321,10 @@ impl Default for Gear {
 const AFTER_TRANSFER: f32 = 0.60;
 // The remaining time lets fingertips clear the load on either end.
 const TRAVEL: f32 = 0.78;
-// Fractions of the full heavy pickup. Bring the load between the open
-// palms, seat both grips, then finish the lift together.
-const HEAVY_MEET: f32 = 0.48;
+// Extra travel beyond the recorded hold. The shoulder takes part of it,
+// leaving the rest to the rigid arm solver.
+const HEAVY_EXTENSION: f32 = 0.060;
+const MOUNT_REACH: f32 = 0.425;
 const HEAVY_GRIP: f32 = 0.64;
 const EXTRA_WRIST_TIME: f32 = 0.035;
 const TOOL_TIME: f32 = 0.22;
@@ -361,14 +362,33 @@ struct Transfer {
     duration: f32,
     releasing: bool,
     initial_lift: f32,
+    support: Joint,
+}
+
+// Fractions of the pickup at which the hands arrive and the housing
+// must be between them. Allow time for the fingers to clear long loads.
+fn heavy_timing(kind: u32) -> (f32, f32) {
+    match kind {
+        PART_HARMONIC_HEAD | PART_EQ_HEAD => (MOUNT_REACH, 0.555),
+        PART_DOB_BASE | PART_BIG_TUB_8 => (MOUNT_REACH, 0.575),
+        _ => (0.35, 0.48),
+    }
+}
+
+fn transfer_pivot(kind: u32) -> Vec3 {
+    match kind {
+        PART_BAHTINOV => MOUTH,
+        PART_BIG_TUB_8 => Vec3::Y * 0.118,
+        PART_TRIPOD => Vec3::Y * 0.714,
+        PART_DOB_BASE => Vec3::Y * 0.49,
+        _ => Vec3::ZERO,
+    }
 }
 
 fn two_hands(kind: u32) -> bool {
     items::spec(kind).two_handed || matches!(kind, PART_CW5 | PART_CW5_2)
 }
 
-/// Heavy equipment (two-handed tubes/mounts or `>= 2.5 kg` counterweights) waits briefly
-/// (`~40–45 ms`) while the gloves raise briskly to meet the housing before lifting off.
 fn is_heavy_item(kind: u32) -> bool {
     let spec = items::spec(kind);
     spec.two_handed || spec.mass_kg >= 2.5
@@ -419,6 +439,9 @@ impl Transfer {
                 // when a second command arrives before the first finishes.
                 self.initial_lift = self.lift(old.0);
                 self.start = self.world;
+                if item.state == STATE_CARRIED {
+                    self.support = self.start;
+                }
                 self.from_joints = self.joints;
                 self.releasing = old.0 == STATE_CARRIED && old.1 == me;
                 self.progress = 0.;
@@ -450,25 +473,43 @@ impl Transfer {
         }
     }
 
-    // A common translation keeps the scanned grip and both rigid arm
-    // chains intact. Never reach out to a distant or rotated socket.
-    fn pickup_offset(&self, state: u32) -> Vec3 {
-        let drop = |p: f32| 0.070 * smooth((1. - p) / (1. - HEAVY_MEET));
-        let depth = if state == STATE_CARRIED {
-            drop(self.progress) * (1. - self.initial_lift)
+    // Reach toward the physical centre, not the file origin. Limit the
+    // common extension so both wrists can return in the final six ticks.
+    fn pickup_offset(&self, kind: u32, state: u32, carry: Joint) -> (Vec3, f32) {
+        let (support, progress, weight) = if state == STATE_CARRIED {
+            (self.start, self.progress, 1. - self.initial_lift)
         } else {
-            drop(self.initial_lift) * smooth((1. - self.progress) / TRAVEL)
+            (self.support, self.initial_lift, smooth((1. - self.progress) / TRAVEL))
         };
-        -Vec3::Y * depth
+        let pivot = transfer_pivot(kind);
+        let delta = support.child(pivot, Quat::NONE).at - carry.child(pivot, Quat::NONE).at;
+        // At short range keep the original grips planted until the wrists
+        // have completed their turn. Farther out, bring the load to the
+        // limit of the reach as the fingers wrap around it.
+        let distant = smooth((delta.length() - HEAVY_EXTENSION) / 0.18);
+        let mut offset = delta.shortened_to(HEAVY_EXTENSION);
+        if items::is_equatorial_mount(kind) {
+            // Leave the fingertips above the toe of the casting.
+            offset.y += (-0.012 - offset.y).max(0.) * distant;
+        }
+        let meet = heavy_timing(kind).1;
+        let lift = HEAVY_GRIP + distant * (meet - HEAVY_GRIP);
+        (offset * (weight * smooth((1. - progress) / (1. - lift))), distant)
     }
 
     fn articulation(&mut self, slot: usize, target: Quat) -> Quat {
-        self.joints[slot] = if self.progress == 0. {
+        // The rocker foot and mount axes stay planted with their root.
+        let progress = if matches!(self.state, Some((STATE_CARRIED, _, _))) {
+            ((self.progress - MOUNT_REACH) / (1. - MOUNT_REACH)).max(0.)
+        } else {
+            self.progress
+        };
+        self.joints[slot] = if progress == 0. {
             self.from_joints[slot]
-        } else if self.progress >= 1. {
+        } else if progress >= 1. {
             target
         } else {
-            self.from_joints[slot].blend(target, smooth(self.progress))
+            self.from_joints[slot].blend(target, smooth(progress))
         };
         self.joints[slot]
     }
@@ -476,8 +517,13 @@ impl Transfer {
     fn sample(&self, item: GearItem, mut target: Joint) -> Joint {
         let heavy_pickup = item.state == STATE_CARRIED && is_heavy_item(item.kind);
         let t = if heavy_pickup {
-            target.at += self.pickup_offset(item.state);
-            (self.progress / HEAVY_MEET).min(1.)
+            let (offset, distant) = self.pickup_offset(item.kind, item.state, target);
+            target.at += offset;
+            if distant == 0. && self.start.turn.angle_to(target.turn) < 0.001 {
+                return if self.progress <= HEAVY_GRIP { self.start } else { target };
+            }
+            let (reach, meet) = heavy_timing(item.kind);
+            ((self.progress - reach) / (meet - reach)).max(0.)
         } else if item.state == STATE_CARRIED {
             (self.progress / TRAVEL).min(1.)
         } else {
@@ -491,20 +537,11 @@ impl Transfer {
         }
         // Animate at the physical centre. The mask's file origin, for
         // example, is over half a metre away from the ring.
-        let pivot = match item.kind {
-            PART_BAHTINOV => MOUTH,
-            PART_BIG_TUB_8 => Vec3::Y * 0.118,
-            PART_TRIPOD => Vec3::Y * 0.714,
-            PART_DOB_BASE => Vec3::Y * 0.49,
-            _ => Vec3::ZERO,
-        };
+        let pivot = transfer_pivot(item.kind);
         let start = self.start.child(pivot, Quat::NONE);
         let end = target.child(pivot, Quat::NONE);
         let fitting = item.state == STATE_FITTED && !items::is_ground_mount(item.kind);
-        // Ease off the support immediately but leave the first ~45 ms
-        // to the gloves. Turn the long end clear before entering the grip.
-        let pickup = |span: f32| 0.02 * smooth(t) + 0.98 * smooth((t - 0.33) / span);
-        let ease = if heavy_pickup { pickup(0.67) } else { smooth(t) };
+        let ease = smooth(t);
         let mut pose = if fitting {
             // Finish along the socket axis with the part already aligned.
             let above = end.child(approach(item.kind) * 0.034, Quat::NONE);
@@ -512,7 +549,7 @@ impl Transfer {
         } else {
             let mut pose = start.blend(end, ease);
             if heavy_pickup {
-                pose.turn = start.turn.blend(end.turn, pickup(0.50));
+                pose.turn = start.turn.blend(end.turn, smooth(t / 0.72));
             } else if item.state == STATE_LOOSE && !items::is_tube(item.kind) {
                 pose.turn = start.turn.blend(end.turn, smooth(t / 0.80));
             }
@@ -680,6 +717,7 @@ struct CarryPose {
     hands: Joint,
     part: Joint,
     reaching: bool,
+    distant: f32,
     pitch_gap: f32,
     contact: f32,
     cradle_tilt: Quat,
@@ -749,6 +787,7 @@ impl CarryPose {
             hands,
             part,
             reaching: false,
+            distant: 0.,
             pitch_gap: (pitch - tilt).abs(),
             contact: 1.,
             cradle_tilt: Quat::NONE,
@@ -759,14 +798,21 @@ impl CarryPose {
     fn follow_transfer(&mut self, motion: &Transfer, item: GearItem) {
         self.contact = motion.hand_lift(item.kind, item.state, self.pitch_gap);
         if is_heavy_item(item.kind) {
-            let offset = motion.pickup_offset(item.state);
-            self.hands.at += offset;
+            let (offset, distant) = motion.pickup_offset(item.kind, item.state, self.part);
+            // A reversal during the reach retraces it. Once the load is
+            // between the hands, open outwards to clear the near rim.
+            self.distant = if motion.releasing {
+                let wrapped = smooth((motion.initial_lift - 0.49) / 0.04);
+                distant * (1. - wrapped * smooth(motion.progress / 0.08))
+            } else {
+                distant
+            };
+            self.hands.at += offset * 0.65;
             self.part.at += offset;
-            // Retrace the approach if released before the fingers closed.
             self.reaching = if item.state == STATE_CARRIED {
                 motion.initial_lift == 0.
             } else {
-                motion.initial_lift < HEAVY_GRIP + EXTRA_WRIST_TIME
+                motion.initial_lift < 1.
             };
         }
         self.cradle_tilt = motion.joints[0];
@@ -807,6 +853,27 @@ impl CarryPose {
             _ => mix,
         };
         (mix, angle)
+    }
+
+    // Wrist waypoints in the arm rig, relative to the scanned grip.
+    // Lead with the fingertips under the distant load, then sweep around
+    // the cheeks of a mount or over the top of the barrel before closing.
+    fn approach_grip(&self, left: bool, spread: Vec3, travel: Vec3, path: Vec3) -> Vec3 {
+        let early = |end: f32| ((end - self.contact) / (end - 0.63)).clamp(0., 1.);
+        match self.kind {
+            PART_HARMONIC_HEAD | PART_EQ_HEAD => {
+                let (guide, side) = if self.kind == PART_HARMONIC_HEAD {
+                    (Vec3::Y * 0.081 - spread * 0.027, travel * 0.46 + Vec3::new(0., 0.023, 0.020))
+                } else {
+                    (Vec3::Y * 0.030 - spread * 0.032, travel * 0.20 + Vec3::new(0., 0.012, 0.006))
+                };
+                let clear = 0.853;
+                side.blend(guide, early(clear)) * ((1. - self.contact) / (1. - clear)).min(1.)
+            }
+            PART_DOB_BASE => path.blend(Vec3::Y * 0.058 - spread * 0.042, early(0.89)),
+            PART_BIG_TUB_8 if left => path.blend(Vec3::new(0., 0.062, -0.045) - spread * 0.022, early(0.85)),
+            _ => path,
+        }
     }
 
     fn apply(
@@ -866,7 +933,13 @@ impl CarryPose {
                 | PART_BAHTINOV => lateral * 0.10,
                 _ => away * 0.079 + spread * 0.028,
             };
-            let goal = locked + travel * separation;
+            let path = travel * separation;
+            let goal = locked
+                + if self.reaching {
+                    path.blend(self.approach_grip(left, spread, travel, path), self.distant)
+                } else {
+                    path
+                };
             let pole = if items::is_filter(self.kind) {
                 away * 1.5 + Vec3::new(-0.45, -0.64, -0.25)
             } else {
@@ -877,7 +950,13 @@ impl CarryPose {
             // Transport the recorded wrist, cuff and digits as a unit.
             // Mirror the bind frame too, so a mirrored curl remains a
             // proper rotation with the knuckles facing outwards.
-            let orient = object * turn;
+            let mut orient = object * turn;
+            if self.reaching && items::is_equatorial_mount(self.kind) {
+                let reach = (self.contact / 0.62).min(1.)
+                    * ((0.80 - self.contact) / 0.17).clamp(0., 1.)
+                    * (1. - smooth(self.pitch_gap * 2.));
+                orient = Quat::around(Vec3::X, -0.285 * reach * self.distant) * orient;
+            }
             let mirror = |q: Quat| if left { Quat { x: q.x, y: -q.y, z: -q.z, w: q.w } } else { q };
             for (j, &(offset, rotation)) in source.iter().enumerate() {
                 let to = hand - 1 + j;
@@ -902,12 +981,16 @@ impl CarryPose {
                 let relax = match digit {
                     0 if axial => 0.23,
                     0 => 0.12,
+                    _ if self.reaching && items::is_equatorial_mount(self.kind) => {
+                        -0.43 + 0.20 * smooth((0.818 - self.contact) / 0.048)
+                    }
                     _ if cradle => 0.23,
                     _ => -0.25,
                 };
                 for (j, angle) in bends.iter().enumerate().rev() {
                     let curl = angle + if j == 0 { clearance } else { 0. };
                     let ease = match self.kind {
+                        PART_HARMONIC_HEAD | PART_EQ_HEAD if self.reaching => 0.065,
                         PART_ALTAZ_HEAD if self.reaching => 0.17,
                         PART_ALTAZ_HEAD => 0.14,
                         _ => 0.11,
@@ -915,6 +998,17 @@ impl CarryPose {
                     let bend = curl + smooth(open / ease) * relax * 1.4;
                     pose.turn(rig, hand + 1 + digit * 3 + j, Quat::around(axis, bend));
                 }
+            }
+            // Guide the lower rim with the thumbs, then clear the shaft.
+            if self.reaching && self.kind == PART_EQ_HEAD {
+                let tuck = self.distant
+                    * smooth((self.contact - 0.55) / 0.18)
+                    * smooth((0.90 - self.contact) / 0.10);
+                pose.turn(
+                    rig,
+                    hand + 1,
+                    Quat::around(Vec3::Z, -sign * tuck * 0.36) * Quat::around(Vec3::Y, sign * tuck * 0.68),
+                );
             }
         }
         hands
@@ -3609,11 +3703,15 @@ mod tests {
     }
 
     #[test]
-    fn pickup_glides_immediately_and_fitting_finishes_along_the_socket_axis() {
+    fn pickup_leaves_support_after_reach_and_fitting_finishes_along_the_socket_axis() {
         for part in items::PARTS {
             let mut motion = Transfer { progress: 0.10, ..Transfer::default() };
             let mut item = GearItem { kind: part.kind, state: STATE_CARRIED, ..GearItem::default() };
             let target = Joint { at: Vec3::new(0.1, 0.34, -0.14), turn: Quat::around(Vec3::X, 0.63) };
+            if is_heavy_item(item.kind) {
+                assert_eq!(motion.sample(item, target).at, motion.start.at);
+                motion.progress = heavy_timing(item.kind).0 + 0.05;
+            }
             let first = motion.sample(item, target);
             assert!(first.at.y > 0. && first.at.y < target.at.y);
             assert!(first.turn.angle_to(target.turn) < target.turn.angle_to(Quat::NONE));
@@ -6103,6 +6201,151 @@ mod tests {
     }
 
     #[test]
+    fn shed_pickups_reach_before_liftoff_and_keep_the_grip() {
+        let mut gear = field_gear();
+        let rig = Skeleton::of(&gear.arms.moving("arms").unwrap().bones);
+        let skin = arm_mesh();
+        let meshes = contact_meshes();
+        // Standing pickup views in the shed, including the off-axis cabinet
+        // and the tube whose support is specified at the optical centre.
+        for (kind, x, z, yaw, pitch) in [
+            (PART_HARMONIC_HEAD, 6.81, -1.39, -0.2213, -0.5936),
+            (PART_EQ_HEAD, 8.65, -0.62, 0.2158, -0.7528),
+            (PART_BIG_TUB_8, 9.18, -0.68, -1.5548, -0.3715),
+            (PART_DOB_BASE, 8., -0.67, 0.5493, -0.7923),
+        ] {
+            let spec = items::spec(kind);
+            let eye = Joint {
+                at: Vec3::new(x, STAND_EYES + 0.049, z),
+                turn: Quat::around(Vec3::Y, yaw) * Quat::around(Vec3::X, pitch),
+            };
+            let mut scene =
+                Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
+            let mut faces = contact_faces(&meshes, spec.id);
+            let bounds = Bounds::build(&mut faces);
+            let mut start = Joint { at: spec.home_at, turn: spec.home_turn };
+            if kind == PART_BIG_TUB_8 {
+                start = start.child(-transfer_pivot(kind), Quat::NONE);
+            }
+            let item = GearItem { kind, state: STATE_CARRIED, ..GearItem::default() };
+            let mut motion = Transfer { start, ..Transfer::default() };
+            let mut reverser = field_gear();
+            let check = |world: Joint, sleeves: &Sleeves, ms, frame| {
+                let local = world.turn.inverse();
+                let at = local.turn(sleeves.root.at - world.at);
+                let turn = local * sleeves.root.turn;
+                let points: Vec<_> =
+                    skinned(&skin.points, &rig, &sleeves.pose).map(|p| (at + turn.turn(p)) * 1000.).collect();
+                assert_eq!(
+                    first_crossing(&skin, &points, &bounds, &faces),
+                    None,
+                    "{kind} +{ms} ms, frame {frame}"
+                );
+                [4, 25].map(|i| sleeves.root.child(IMPORT.turn(sleeves.pose.at[i]), Quat::NONE).at)
+            };
+            let mut idle = None;
+            for ms in (0..=280).step_by(5) {
+                let t = ms as f32 * 0.001;
+                motion.progress = (t / handling_seconds(kind)).min(1.);
+                let mut cp = CarryPose::new(eye, kind, t);
+                motion.world = motion.sample(item, cp.part);
+                cp.follow_transfer(&motion, item);
+                let sleeves = gear.draw_sleeves(&mut scene, eye, t.into(), 0.005, Some(cp), 0).unwrap();
+                let wrists = check(motion.world, &sleeves, ms, 0);
+                let rest = idle.get_or_insert(wrists);
+                // Reverse before, during and after closure. Check both
+                // release paths from the last rendered frame to idle.
+                if matches!(ms, 80 | 115 | 130 | 145..=180 | 195) {
+                    for state in [STATE_LOOSE, STATE_FITTED] {
+                        let mut reverse = Transfer {
+                            support: start,
+                            state: Some((STATE_CARRIED, Entity::NONE, Entity::NONE)),
+                            ..motion
+                        };
+                        let release = GearItem { state, ..item };
+                        let mut last = wrists;
+                        for frame in 0..=16 {
+                            let dt = 1. / 60.;
+                            reverse.advance(release, Entity::NONE, dt);
+                            let mut cp = CarryPose::new(eye, kind, t);
+                            reverse.world = reverse.sample(release, start);
+                            cp.follow_transfer(&reverse, release);
+                            let arms =
+                                reverser.draw_sleeves(&mut scene, eye, t.into(), dt, Some(cp), 0).unwrap();
+                            let next = check(reverse.world, &arms, ms, frame);
+                            if frame == 0 {
+                                assert_eq!(motion.world.at, reverse.world.at);
+                                assert_eq!(motion.world.turn, reverse.world.turn);
+                            }
+                            for (p, q) in last.into_iter().zip(next) {
+                                let step = p.distance(q);
+                                let limit = if frame == 0 { 0.0001 } else { 0.045 };
+                                assert!(
+                                    step < limit,
+                                    "{kind} +{ms} ms, release {state} frame {frame} step {step}"
+                                );
+                            }
+                            last = next;
+                        }
+                    }
+                }
+                if ms <= 115 {
+                    assert_eq!(motion.world.at, start.at);
+                    assert_eq!(motion.world.turn, start.turn);
+                }
+                for (side, wrist) in wrists.into_iter().enumerate() {
+                    let grip = crate::grips::contact(kind, side == 0).frame().0;
+                    let anchor = motion.world.child(grip, Quat::NONE).at;
+                    if ms == 115 {
+                        let forward = (wrist - rest[side]).dot(eye.turn.forward());
+                        assert!(
+                            forward > 0.030 && wrist.distance(anchor) < rest[side].distance(anchor),
+                            "{kind} side {side} did not reach toward support, forward {forward}"
+                        );
+                    }
+                    if ms >= 180 {
+                        assert!(wrist.distance(anchor) < 0.001, "{kind} side {side} +{ms} ms");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reachable_pickups_stay_on_the_support_until_both_wrists_lock() {
+        let mut gear = field_gear();
+        let eye = Joint { at: Vec3::Y * STAND_EYES, turn: Quat::around(Vec3::X, -0.62) };
+        let mut scene =
+            Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
+        for spec in items::PARTS.into_iter().filter(|p| two_hands(p.kind)) {
+            let kind = spec.kind;
+            let item = GearItem { kind, state: STATE_CARRIED, ..GearItem::default() };
+            let mut start = CarryPose::new(eye, kind, 0.).part;
+            start.at += Vec3::new(0.012, -0.023, -0.042);
+            let mut motion = Transfer { start, ..Transfer::default() };
+            for tick in 0..=100 {
+                motion.progress = tick as f32 / 100.;
+                let mut cp = CarryPose::new(eye, kind, motion.progress * handling_seconds(kind));
+                motion.world = motion.sample(item, cp.part);
+                cp.follow_transfer(&motion, item);
+                if tick <= 64 {
+                    assert_eq!(motion.world.at, start.at, "{kind} moved at tick {tick}");
+                    assert_eq!(motion.world.turn, start.turn);
+                }
+                let sleeves = gear.draw_sleeves(&mut scene, eye, 0., 0.0028, Some(cp), 0).unwrap();
+                if tick >= 64 {
+                    for i in [4, 25] {
+                        let grip = crate::grips::contact(kind, i == 4).frame().0;
+                        let wrist = sleeves.root.child(IMPORT.turn(sleeves.pose.at[i]), Quat::NONE);
+                        let gap = wrist.at.distance(motion.world.child(grip, Quat::NONE).at);
+                        assert!(gap < 0.001, "{kind} wrist {i} gap {gap} at {tick}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn heavy_gloves_support_the_last_part_of_the_lift() {
         let mut gear = field_gear();
         let eye = Joint { at: Vec3::Y * STAND_EYES, turn: Quat::around(Vec3::X, -0.62) };
@@ -6189,6 +6432,12 @@ mod tests {
             assert_eq!(handling_seconds(kind), if two_hands(kind) { 0.28 } else { 0.26 });
             let item = GearItem { kind, state: STATE_CARRIED, ..GearItem::default() };
             let motion = Transfer { start, progress: 0.16, ..Transfer::default() };
+            for tick in 0..=35 {
+                let planted = Transfer { start, progress: tick as f32 / 100., ..Transfer::default() }
+                    .sample(item, target);
+                assert_eq!(planted.at, start.at);
+                assert_eq!(planted.turn, start.turn);
+            }
             let pose_16 = motion.sample(item, target);
             let moved_frac = pose_16.at.distance(start.at) / total_dist;
             let hand_16 = motion.hand_lift(kind, STATE_CARRIED, 0.);
