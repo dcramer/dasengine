@@ -906,8 +906,8 @@ pub(super) fn contact(kind: u32, left: bool) -> Contact {
                 [-0.02799, 0.0457, -0.03948],
                 [0.02463, -0.12624, -0.09648],
                 [-0.07985, -0.13238, -0.10172],
-                [-0.24, -0.18, -0.12],
-                [-0.8, -0.35, -0.15],
+                [-0.20, -0.11, -0.08],
+                [-0.56, -0.22, -0.09],
             ],
         },
         (PART_BURROW_127, false) => Contact {
@@ -1028,7 +1028,7 @@ pub(super) fn contact(kind: u32, left: bool) -> Contact {
                 [-0.09048, -0.16974, -0.12],
                 [-0.11521, -0.29391, -0.15113],
                 [0.02264, -0.35382, -0.16586],
-                [-0.8, -0.35, -0.15],
+                [-0.56, -0.22, -0.09],
             ],
         },
         (PART_CMOS_CAMERA, false) => Contact {
@@ -1153,6 +1153,22 @@ fn woven_returns_enclose_both_wrists_through_any_grip() {
             // procedural poses and the interpolated frames between takes.
             assert_eq!((v[32], v[36]), (twist, 255));
         }
+        // A continuous rim alone can still frame an open tunnel. Its
+        // closing fan must cover the entire 16 mm inner radius.
+        let vertices = mesh.points.as_chunks::<POINT_BYTES>().0;
+        let mut area = 0.;
+        for tri in mesh.order.as_chunks::<3>().0 {
+            let points = tri.map(|i| vertices[i as usize]);
+            if points.iter().all(|v| v[24] == 92 && v[32] == twist && v[31] == 64) {
+                let [a, b, c] = points.map(|v| {
+                    Vec3::from_array(std::array::from_fn(|i| {
+                        f32::from_le_bytes(v[4 * i..4 * i + 4].try_into().unwrap())
+                    }))
+                });
+                area += (b - a).cross(c - a).dot(axis) * 0.5;
+            }
+        }
+        assert!(area > 0.00080, "incomplete wrist lining on bone {twist}, projected area {area}");
         assert!(lip - start >= 0.020);
         for mut ring in [edge, lining] {
             ring.sort_by(f32::total_cmp);

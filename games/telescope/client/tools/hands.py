@@ -435,37 +435,128 @@ fn round_palm(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone]) {
     }
 }
 
-// The scanned hem alternates wide and narrow stitches. Space its inner
-// edge uniformly, preserving the weave phase and the original connections.
-fn even_lip(points: &mut [u8]) {
-    for side in [-1.,1.] {
-        let wrist = Vec3::new(side*0.5553,0.9881,-0.0764);
-        let axis = Vec3::new(side*0.633,-0.680,-0.369).direction_or(Vec3::Y);
-        let u = axis.cross(Vec3::Z).direction_or(Vec3::X);
-        let v = axis.cross(u);
-        let mut lip = Vec::new();
-        for p in points.as_chunks_mut::<POINT_BYTES>().0 {
-            if p[24] != 210 || p[31] != 64 { continue; }
-            let at = Vec3::from_array(std::array::from_fn(|k|
-                f32::from_le_bytes(p[4*k..4*k+4].try_into().unwrap())));
-            if at.x*side < 0. { continue; }
-            let d = at-wrist;
-            if d.dot(axis)>0.0295 { lip.push((das_math::atan2(d.dot(v),d.dot(u)),p)); }
-        }
-        lip.sort_by(|a,b| a.0.total_cmp(&b.0));
-        assert_eq!(lip.len(),96,"Reimport the full 96-stitch cuff");
-        let step = std::f32::consts::TAU / lip.len() as f32;
-        let phase = lip.iter().enumerate().map(|(i,(a,_))| a-step*i as f32).sum::<f32>()/lip.len() as f32;
-        for (i,(_,p)) in lip.into_iter().enumerate() {
-            let (s,c) = das_math::sin_cos(phase+step*i as f32);
-            let at = wrist+axis*0.030+(u*c+v*s)*0.0262;
-            for (dst,x) in p[..12].chunks_exact_mut(4).zip(at.to_array()) {
-                dst.copy_from_slice(&x.to_le_bytes());
-            }
+// Revolve a folded fabric profile (axial mm, radius mm, weave tint).
+// Each panel has its own closed ends. Overlap the rounded folds at the
+// elbow and wrist instead of stretching a row of stitches across a hinge.
+fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
+         profile: &[(f32,f32,u8)], sides: usize, folds: f32) {
+    let u = axis.cross(Vec3::Z).direction_or(Vec3::X);
+    let v = axis.cross(u);
+    let first = (mesh.points.len()/POINT_BYTES) as u32;
+    for (row,&(depth,radius,tint)) in profile.iter().enumerate() {
+        let (a,b,_) = profile[row.saturating_sub(1)];
+        let (c,d,_) = profile[(row+1).min(profile.len()-1)];
+        for j in 0..sides {
+            let theta = std::f32::consts::TAU*j as f32/sides as f32;
+            let (s,t) = das_math::sin_cos(theta);
+            let radial = u*t+v*s;
+            let ripple = folds * (das_math::sin(3.*theta+depth*0.035)
+                                +0.5*das_math::sin(7.*theta-depth*0.046));
+            let r = radius * (1.+ripple*0.022);
+            let z = depth + ripple*2.5*(radius/45.).min(1.);
+            let at = origin + (axis*z+radial*r)*0.001;
+            let normal = (radial*(c-a)-axis*(d-b)).direction_or(axis);
+            let paint = das_asset::Paint {
+                color: [tint,tint,tint,255], stuff: [245,0,0,64],
+                bones: [joint as u8,0,0,0], weights: [255,0,0,0],
+            };
+            let uv = [0.865+0.087*t,0.57+s*0.049+z*0.00055];
+            das_asset::put_point(&mut mesh.points,at,normal,uv,&paint);
+            if row == 0 { continue; }
+            let prev = first+((row-1)*sides) as u32;
+            let i = prev+j as u32;
+            let next = prev+((j+1)%sides) as u32;
+            let step = sides as u32;
+            if profile[row-1].1 > 0. { mesh.order.extend([i,next,i+step]); }
+            if radius > 0. { mesh.order.extend([next,next+step,i+step]); }
         }
     }
 }
 
+fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize) {
+    let mut remap = Vec::new();
+    let old = std::mem::take(&mut mesh.points);
+    for v in old.as_chunks::<POINT_BYTES>().0 {
+        let texture = i16::from_le_bytes([v[22],v[23]]);
+        let cloth = (v[31]!=0 && texture<=6848) || matches!(&v[24..27], [46,41,37]|[62,56,50]);
+        if cloth { remap.push(None); continue; }
+        remap.push(Some((mesh.points.len()/POINT_BYTES) as u32));
+        let mut v = *v;
+        if v[31]==0 && v[24]!=191 {
+            // The watch follows the strap around the forearm, independent
+            // of the flexion of the hand inside the last cuff fold.
+            v[32] = v[32]/21*21+1;
+        }
+        mesh.points.extend(v);
+    }
+    for tri in std::mem::take(&mut mesh.order).as_chunks::<3>().0 {
+        if let [Some(a),Some(b),Some(c)] = tri.map(|i| remap[i as usize]) {
+            mesh.order.extend([a,b,c]);
+        }
+    }
+    let n = (48 >> level).max(12);
+    for i in [0,21] {
+        let elbow = bones[i+1].at;
+        let wrist = bones[i+4].at;
+        let upper = (elbow-bones[i].at).direction_or(Vec3::Y);
+        let lower = (wrist-elbow).direction_or(Vec3::Y);
+        panel(mesh,i+20,bones[i].at,upper,&[
+            (-143.,0.,180),(-140.,75.,190),(-70.,76.,205),(0.,72.,212),
+            (28.,68.,220),(43.,60.,185),(48.,0.,160)],n,1.);
+        panel(mesh,i,elbow,upper,&[
+            (-280.,0.,180),(-270.,66.,201),(-198.,65.,219),(-146.,61.,216),
+            (-90.,58.,215),(-61.,54.,202),(-50.,57.,225),(-36.,53.,206),
+            (-21.,55.,213),(0.,54.,222),(19.,51.,220),(37.,41.,210),
+            (49.,26.,206),(55.,0.,195)],n,1.);
+        panel(mesh,i+1,wrist,lower,&[
+            (-305.,0.,194),(-300.,24.,203),(-287.,40.,212),(-269.,49.,212),
+            (-249.,53.,218),(-235.,54.,221),(-222.,51.,203),(-214.,55.,222),
+            (-198.,54.,217),(-162.,51.,214),(-123.,47.,220),(-101.,43.,210),
+            (-88.,46.,220),(-74.,44.,210),(-67.,39.,198),(-60.,41.,221),
+            (-54.,40.,215),(-50.,35.,166),(-46.,36.,204),(-43.,36.,210),
+            (-40.,33.,179),(-31.,32.,194),(-10.,32.,195),(-7.,33.,180),
+            (-5.,34.,200),(-2.,34.,201),(0.,32.,163),(2.,30.,156),
+            (10.,26.,158),(18.,19.,156),(24.,0.,134)],n,0.42);
+        // Close the welt behind the skin, which starts 9 mm ahead of
+        // the wrist. The narrow return tucks under the 21.5 mm heel.
+        panel(mesh,i+3,wrist,lower,&[
+            (-25.,0.,150),(-21.,16.,162),(-16.,22.,178),(-8.,26.,190),
+            (5.,28.,204),(16.,30.,199),(18.,30.8,184),(21.,31.,200),(23.,31.5,164),(25.,31.7,172),
+            (28.,30.8,208),(30.,28.8,210),(30.,26.4,210),(29.,24.,161),
+            (27.,20.,138),(24.,18.,113),(6.,16.,92),(6.,0.,92)],2*n,0.);
+    }
+}
+
+// Crown each nail across its width and length, fading into the cuticle.
+// Adjust the normals by the slope of the same paraboloid.
+fn nails(mesh: &mut das_asset::Packed) {
+    for digit in [10,13,16,19,31,34,37,40] {
+        let mut nail: Vec<_> = mesh.points.as_chunks_mut::<POINT_BYTES>().0.iter_mut()
+            .filter(|v| v[32]==digit && v[31]==0 && v[24]==191).collect();
+        if nail.is_empty() { continue; }
+        let read = |v: &[u8; POINT_BYTES]| Vec3::from_array(std::array::from_fn(|k|
+            f32::from_le_bytes(v[k*4..k*4+4].try_into().unwrap())));
+        let centre = nail.iter().fold(Vec3::ZERO,|a,v| a+read(v))/nail.len() as f32;
+        let width = nail.iter().map(|v| (read(v)-centre).abs()).fold(Vec3::ZERO,Vec3::max);
+        let outward = Vec3::X*centre.x.signum();
+        for v in &mut nail {
+            let p = read(v);
+            let d = p-centre;
+            let slope = Vec3::new(0.,d.y/(width.y*width.y+1e-8),d.z/(width.z*width.z+1e-8));
+            let arch = (1.-d.dot(slope)).max(0.);
+            let normal = Vec3::from_array(std::array::from_fn(|k|
+                i16::from_le_bytes([v[12+2*k],v[13+2*k]]) as f32/32767.));
+            let n = (normal+slope*(0.0024*arch)).direction_or(outward);
+            let point = p+outward*(0.0006*arch*arch);
+            for (dst,x) in v[..12].chunks_exact_mut(4).zip(point.to_array()) {
+                dst.copy_from_slice(&x.to_le_bytes());
+            }
+            for (dst,x) in v[12..18].chunks_exact_mut(2).zip(n.to_array()) {
+                dst.copy_from_slice(&((32767.*x) as i16).to_le_bytes());
+            }
+        }
+    }
+}
 fn main() {
     let mut bytes = vec![];
     std::io::stdin().read_to_end(&mut bytes).unwrap();
@@ -491,8 +582,8 @@ fn main() {
                         if y >= 0.836 && (x < 0.25 || x > 0.75) {
                             let shade = ((r-175.)*0.055).clamp(-2.5, 4.);
                             let flush = ((y-0.90)*18.).clamp(0., 1.);
-                            color[j] = [165.+shade, 161.+shade-flush, 158.+shade-flush,
-                                        102.-shade*0.2].map(|v| v as u8);
+                            color[j] = [163.+shade, 158.+shade-flush, 150.+shade-flush,
+                                        122.-shade*0.2].map(|v| v as u8);
                             slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
                         } else {
                             // Heather yarn flecks soften into the twill at distance.
@@ -523,6 +614,9 @@ fn main() {
                         // Keep wrist and cuff rigid on ForeTwist1 through the
                         // return, then blend out before the thumb knuckle.
                         let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
+                        // A little transmission at grazing angles. Stronger
+                        // red backlighting overpowers the outdoor fill.
+                        if hand { v[27] = 18; }
                         if hand && t > -0.048 && t < -0.006 {
                             let blend = ((t+0.048)/0.014).clamp(0.,1.);
                             let tuck = (r-0.0215).max(0.)*blend/r;
@@ -533,53 +627,27 @@ fn main() {
                         }
                         continue;
                     }
-                    match &v[24..27] {
-                        [46,41,37] | [62,56,50] => {
-                            // Compress the raised welts toward the wrist axis.
-                            // Keep the inside edge and the rigid watch seat.
-                            let rib = v[24] == 62;
-                            let taper = ((0.031-t)*24.).clamp(0., 1.) * if rib {0.041} else {0.026};
-                            let knit = rib && r > 0.028 && t < 0.036;
-                            let liner = rib && t < -0.014 && r < 0.020;
-                            for k in 0..3 {
-                                // Blend down the scan's deep flutes, retaining the rolled lip.
-                                // The 96-section lip ends 30 mm past the wrist.
-                                // Return the dark lining to 6 mm, inside the
-                                // start of the skin at 9 mm, on the same bone.
-                                let hem = ((0.010-t)/0.022).clamp(0.,1.);
-                                let depth = if liner { 0.010 } else { -0.0122*hem };
-                                let mut point = at[k] - radial[k]*taper + axis[k]*depth;
-                                if knit {
-                                    point += radial[k] * (0.033 + 0.043*t + 0.0015*hem - r) * 0.76 / r;
-                                    let i = 12+2*k;
-                                    let old = i16::from_le_bytes([v[i],v[i+1]]) as f32;
-                                    let soft = (old*0.29 + 23264.*radial[k]/r) as i16;
-                                    v[i..i+2].copy_from_slice(&soft.to_le_bytes());
-                                }
-                                v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
-                            }
-                            // Project the heather from the sleeve island onto the
-                            // knitted welt, keeping the watch and seam piping solid.
-                            let u = 0.86 + (radial[0]+radial[2])*1.75;
-                            let v_tex = 0.60 + t*2.5;
-                            v[20..22].copy_from_slice(&((u*8192.) as i16).to_le_bytes());
-                            v[22..24].copy_from_slice(&((v_tex*8192.) as i16).to_le_bytes());
-                            v[24..27].fill(if liner { 92 } else if rib { 210 } else { 164 });
-                            v[28] = 245;
-                            v[31] = 64;
-                        }
-                        [166,117,94] => v[24..27].copy_from_slice(&[191,181,179]),
-                        _ => {}
+                    if v[24..27] == [166,117,94] {
+                        v[24..27].copy_from_slice(&[191,176,169]);
+                        v[28] = 129;
                     }
                 }
-                if *level == 0 { even_lip(&mut mesh.points); }
+                tailor(mesh,&bones,*level as usize);
+                // The pack delta-codes indices in first-use order.
+                let (indices, kept) = das_asset::tidy(&mesh.order,mesh.points.len()/POINT_BYTES);
+                let vertices = mesh.points.as_chunks::<POINT_BYTES>().0;
+                mesh.points = kept.iter().flat_map(|&i| vertices[i as usize]).collect();
+                mesh.order = indices;
+                nails(mesh);
                 if *level <= 2 { round_palm(mesh, &bones); }
                 soften_joints(&mut mesh.points, &bones);
             },
             _ => {}
         }
     }
-    std::io::stdout().write_all(&das_asset::write(&parts)).unwrap();
+    let packed = das_asset::write(&parts);
+    Arriving::default().more(&packed).unwrap();
+    std::io::stdout().write_all(&packed).unwrap();
 }
 """
 
