@@ -5,6 +5,9 @@ From the engine root, with Pillow (WebP, FreeType), DejaVu Sans and Node:
   NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 games/telescope/client/tools/yard_models.py "$REF" "$OUT"
 To reuse the original architecture pack before this pass:
   taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --finish "$OLD" "$OUT"
+To apply just the exterior pass to the previous finished yard:
+  git show f60630a3:games/telescope/client/assets/yard.pack > "$OUT/old.pack"
+  taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --exterior "$OUT/old.pack" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
 intermediate glTFs together in Blender. Emit triangles directly to preserve metric UV seams and the exact
 local frames of the colliders. No modelling tools or decoder needed in-game.
@@ -251,8 +254,10 @@ def turned(e, mat, at, profile, sides=32):
     def ring(y, r):
         return [add(at, (r*cos(i*tau/sides), y, r*sin(i*tau/sides))) for i in range(sides)]
     rows = [ring(*p) for p in profile]
-    for disc in (rows[0], rows[-1][::-1]):
-        e(mat, disc, [(p[X], p[Z]) for p in disc])
+    # A closed profile sweeps a hollow ring and needs no end discs.
+    if profile[0] != profile[-1]:
+        for disc in (rows[0], rows[-1][::-1]):
+            e(mat, disc, [(p[X], p[Z]) for p in disc])
     for a, b in pairwise(rows):
         for i in range(sides):
             e(mat, [a[i-1], b[i-1], b[i], a[i]],
@@ -1873,10 +1878,13 @@ def planting(e, x, y, z, size, maturity):
             e(upper if layer > 0 else "leaf", pts, [(0, 0)]*4)
 
 
+# Fan backs and sloping seats face the campfire.
+ADIRONDACKS = [(x, z, atan2(-5.24-x, -.91-z)) for x, z in ((-6.48, -2.37), (-6.81, .06))]
+
+
 def garden():
-    # Fan backs and sloping seats face the campfire.
-    for x, z in ((-6.48, -2.37), (-6.81, .06)):
-        with solid((x, 0, z), Y, atan2(-5.24-x, -.91-z)) as e:
+    for x, z, yaw in ADIRONDACKS:
+        with solid((x, 0, z), Y, yaw) as e:
             for s in SIGNS:
                 board(e, "cedar", (s*.293, .277, .233), (.058, .554, .083), .004)
                 board(e, "walnut", (s*.289, .219, -.073), (.053, .132, .925), .005, X, -.346)
@@ -2133,30 +2141,203 @@ def painted(faces, paint):
 
 
 def skyline():
-    # Low saddles over the meridian and the beacon. Even at the far
-    # fence the outer silhouette remains inside the 115 m sky dome.
+    # Periodic value noise. A wide saddle can carry several crags without
+    # repeating the same sawtooth all the way around the sky.
     roll = Random(6516)
     layers = bytearray()
-    for tier, (radius, count, rgb) in enumerate([
-            (86, 1536, (20, 32, 37)), (90, 768, (67, 88, 122)), (94, 1024, (113, 128, 176))]):
+    for tier, (radius, count, rgb, mist) in enumerate([
+            (86, 3072, (29, 46, 51), (50, 69, 85)),
+            (90, 1024, (62, 82, 115), (114, 138, 163)),
+            (94, 1536, (104, 117, 168), (171, 185, 211))]):
+        bands = [[roll.uniform(-1, 1) for _ in range(n)] for n in (14, 37, 85, 177, 409)]
         profile = []
         for i in range(count):
+            def sample(values):
+                u = i*len(values)/count
+                k = int(u)
+                return values[k-1]*(1-u+k) + values[k]*(u-k)
+
             a = tau*i/count
-            notch = max(0, cos(a-2.07))**12
-            swell = sin(5*a+tier*2)+.53*cos(11*a-tier)+.23*sin(27*a+4*tier)
+            broad, spur, crag, ledge, grit = map(sample, bands)
+            folds = .68*spur+.48*crag+.34*ledge+.21*grit
             if tier == 0:
-                # Broken crowns along the nearest saddle.
-                h = 4.68 + .56*swell + roll.uniform(-.42, .33) + (i%3 == 1)*roll.uniform(.22, 1.18)
+                # Small stands with uneven leaders and gaps at the saddles.
+                h = 4.85 + .73*broad + folds + roll.uniform(-.19, .21)
+                if roll.random() < .27+.16*spur:
+                    h += roll.uniform(.25, 1.28)
             elif tier == 1:
-                h = 8.22 + .69*swell + .23*sin(51*a) + roll.uniform(-.15, .15)
+                h = 8.24 + 1.22*broad + folds + .52*sin(7*a) + .16*sin(113*a)
             else:
-                teeth = 1-abs(sin(13*a+.48*sin(5*a)))
-                h = 11.46 + .76*swell + 2.48*teeth + .38*cos(43*a) + roll.uniform(-.29, .29)
-            h = 1.6 + (h-1.6)*(1-.18*sin(a)**10)*(1-.62*notch)
-            profile.append([(radius*cos(a), y, radius*sin(a), 0, 0) for y in (-8, h)])
-        faces = [[*profile[i], *reversed(profile[i-1])] for i in range(count)]
-        layers.extend(painted(faces, lambda p: (*rgb, 255, 255, 0, (0, 2, 4)[tier], 0)))
+                tooth = 1-abs(sin(11*a+.75*sin(5*a)+.34*spur))
+                h = 11.22 + 1.58*broad + 2.78*tooth + 1.58*folds
+                h += .29*sin(67*a+2*spur)+.18*cos(157*a)+roll.uniform(-.13, .13)
+            # Keep the original meridian dip and the mast sightline.
+            h = 1.6 + (h-1.6)*(1-.18*sin(a)**10)*(1-.62*max(0, cos(a-2.07))**12)
+            # Cool air pools against the foot of each ridge. Vary the
+            # height of the haze independently of the angular crest.
+            profile.append([(radius*cos(a), y, radius*sin(a), haze, spur)
+                            for y, haze in ((-8, 1), (.54*h+.56*broad, .78), (h, .04))])
+
+        def tint(p):
+            haze, spur = p[3:]
+            shade = 1+.075*spur
+            color = [round(shade*(c+(m-c)*haze)) for c, m in zip(rgb, mist)]
+            return (*color, 255, 255, 0, (0, 2, 4)[tier], 0)
+
+        faces = [[*profile[i][j:j+2], *reversed(profile[i-1][j:j+2])]
+                 for i in range(count) for j in range(2)]
+        layers.extend(painted(faces, tint))
     return layers
+
+
+def paving(edge, height):
+    """Set out eight staggered courses on the original continuous contact plane.
+
+    Sample individual stones between the joints in the 512-unit scan.
+    Roll the shading normals into the mortar without cutting grooves under
+    tripod feet. The inset varies slightly at every weathered corner.
+    """
+    roll = Random(813)
+    mesh = bytearray()
+    starts = (64, 145, 54, 24)
+    for row in range(8):
+        pitch = edge/3
+        cuts = [-edge] + [-edge+pitch*(i+(.5 if row%2 else 1))
+                          for i in range(6 if row%2 else 5)] + [edge]
+        for left, right in pairwise(cuts):
+            bottom = edge*(row/4-1)
+            top = bottom+edge/4
+            scan = roll.randrange(4)
+            u0 = starts[scan]/512 + roll.randrange(3)/3
+            tone = roll.randrange(216, 256)
+            cool = roll.randrange(-12, 14)
+            rough = roll.randrange(161, 234)
+            corners = []
+            for x, z, sx, sz in [(left, bottom, 1, 1), (left, top, 1, -1),
+                                 (right, top, -1, -1), (right, bottom, -1, 1)]:
+                rim = roll.uniform(.014, .023)
+                ring = []
+                for inset, shade, slope, finish in [(0, .49, 0, 255), (.006, .67, .29, 243),
+                                                     (rim, 1, 0, rough)]:
+                    px, pz = x+sx*inset, z+sz*inset
+                    u = u0+.024+.286*(px-left)/pitch
+                    v = scan/4+.024+.202*(pz-bottom)/(top-bottom)
+                    light = shade*roll.uniform(.95, 1.04)
+                    rgb = [min(255, round(light*c)) for c in (tone-cool, tone, tone+cool)]
+                    ring.append(CORNER.pack(-px, height, -pz, round(sx*slope*32767),
+                                            round((1-2*slope*slope)**.5*32767), round(sz*slope*32767),
+                                            0, round(u*8191.75), round(v*8191.75), *rgb,
+                                            255, finish, 0, 0, 66))
+                corners.append(ring)
+            def quad(a, b, c, d):
+                mesh.extend(a+b+c+a+c+d)
+            for i, ring in enumerate(corners):
+                prev = corners[i-1]
+                for j in (0, 1):
+                    quad(prev[j], ring[j], ring[j+1], prev[j+1])
+            quad(*(r[-1] for r in corners))
+    return mesh
+
+
+def exterior_hardware():
+    fittings = Details()
+    iron = fittings.emit((50, 57, 63, 255, 94, 178, 0, 0))
+    brass = fittings.emit((213, 157, 89, 255, 84, 201, 0, 0))
+    for x in (-2.31, .36):
+        fittings.origin = (x, 2.26, -9.7)
+        # Rolled rims, cage rails and a brass bead on the spun bonnet.
+        for side in SIGNS:
+            turned(iron, "cream", ZERO, [(side*.114-.005, .104), (side*.114, .109),
+                                         (side*.114+.005, .104)], 24)
+            for t in SIGNS:
+                for y in (-.09, .09):
+                    drum(brass, "cream", (.062*side, y, .062*t), .012, .018, sides=10)
+        turned(brass, "cream", ZERO, [(.141, .114), (.145, .115), (.148, .108)], 24)
+        turned(brass, "cream", ZERO, [(.205, .049), (.21, .05), (.217, .038)], 20)
+        # An open iron hoop leaves the switchable glass visible.
+        turned(iron, "cream", ZERO, [(-.048, .090), (-.039, .090), (-.039, .084),
+                                      (-.048, .084), (-.048, .090)], 24)
+    # Square-neck carriage bolts through the two braces of each fan
+    # back, just proud of the existing 36 mm slats.
+    for x, z, yaw in ADIRONDACKS:
+        fittings.origin = (x, 0, z)
+        fittings.yaw = yaw
+        for k in range(-3, 4):
+            for y in (.324, .784):
+                depth = -.208-(y-.254)*.408+.005*k*k+.021
+                drum(iron, "cream", (k*.082, y, depth), .008, .006, Z, 10)
+    return fittings.mesh()
+
+
+def weather(name, face):
+    """Tint only exposed faces. Positions, UVs and hardware pivots stay intact."""
+    slot = face[31]
+    if slot not in (65, 68, 69, 70, 71):
+        return face
+    points = list(CORNER.iter_unpack(face))
+    x, y, z = (sign*sum(p[k] for p in points)/3 for k, sign in enumerate((-1, 1, -1)))
+    # Mix warm heartwood and cooler, silvered boards across each run.
+    if slot == 65 and y < .04 and -6 < z < 2.31 and -2.31 < x < 6:
+        if max(abs(x), abs(z)) < 2.31:
+            along = z if abs(x) > 2.1 else x
+            index = round(along/(4.6/7 if abs(x) > 2.1 else .6))
+            phase = index*4.2 + (1 if x > 2.1 or z > 2.1 else 0)
+            level = .035
+        else:
+            phase = 2.5*round((x-3.37)/.74) if x > 2.31 else 2.5*round((z+2.74)/.735)
+            level = .020
+        light = .89+.085*sin(phase)
+        color = (light+.05, light, light-.045*cos(phase))
+        rough = 204+29*cos(phase)
+        def exposure(p):
+            return .53+.47*max(0, min(1, (p[Y]-level+.012)/.012))
+    elif slot == 68 and face[24] == 162 and -10.005 < z < -9.96:
+        # Narrow contact shadows under the lap of each board.
+        color, rough = (1, 1, 1), 216
+        def exposure(p):
+            return .74 if p[Y] % .175 > .16 else 1
+    elif name.startswith("shed_door"):
+        phase = round((x+.039)*7/.935-.5)*2.4
+        color = (1+.14*cos(phase), 1+.09*sin(phase), 1+.11*sin(phase))
+        rough = 173+19*sin(phase)
+        def exposure(p):
+            return .78+.22*min(1, p[Y]/.48)
+    elif slot in (69, 70, 71):
+        if -6.05 < x < 4.49 and -9.99 < z < -6 and y < 1.5:
+            phase = round((z+8.2)/.15+11.5)*2.4 + round((x+.8)/2.6+1.5)*4.7
+        elif (abs(x) > 12.38 or z > 13.9 or abs(z+11) < .18) and y < 1.9:
+            phase = round((z if abs(x) > 12.38 else x)/.145)*2.4
+        elif -7.6 < x < -5.83 and -3.2 < z < .86 and y < 1.1:
+            cx, cz, yaw = ADIRONDACKS[int(z > -1)]
+            across, _, along = rotate((x-cx, 0, z-cz), Y, -yaw)
+            # Give each slat one finish across both of its triangles.
+            if abs(across) > .26:
+                phase = 1 if across > 0 else 4
+            elif along < -.18:
+                phase = round(across/.082)*2.4
+            else:
+                phase = round((.309-along)/.078)*2.4
+        elif slot == 70 and -9.74 < z < -9.66 and 3 < y < 3.18:
+            phase = 4
+        elif slot == 69 and face[24] == 90 and 5.96 < x < 11.21 and -3.24 < z < 1.84:
+            # Painted battens outside the shed only.
+            phase = round((z if x < 6 else x)/.30)*2.4
+        else:
+            return face
+        color = (1+.08*sin(phase), .92+.135*sin(phase), .87+.16*sin(phase))
+        rough = 194+29*cos(phase)
+        def exposure(p):
+            if y > 3:  # Dark reveal under the gutter.
+                return .58 if p[Y] > 3.1 else .93
+            return .72+.28*min(1, max(0, p[Y]/.33))
+    else:
+        return face
+    out = bytearray(face)
+    for i, p in enumerate(points):
+        at = i*CORNER.size
+        out[at+24:at+27] = bytes(min(255, round(c*f*exposure(p))) for c, f in zip(p[9:12], color))
+        out[at+28] = round(rough)
+    return out
 
 
 def wall_keepsakes():
@@ -2192,14 +2373,14 @@ def wall_keepsakes():
     return out
 
 
-def yard_finish(source, out):
+def yard_finish(source, out, exterior_only=False):
     """Refinish the original architecture without rebaking shared solids."""
     import gzip
     import house_props
     out.mkdir(parents=True, exist_ok=True)
     tool = house_props.contact_tool(out)
     original = gzip.decompress(source.read_bytes())
-    names = ["horizon", "joinery", "grounds"]
+    names = ["horizon", "joinery", "grounds", "shed_door_l", "shed_door_r"]
     subprocess.run([tool, "extract", *names], cwd=out, input=original, check=True)
     for name in names:
         file = out/(name+"-0.raw")
@@ -2208,26 +2389,42 @@ def yard_finish(source, out):
         if name == "horizon":
             result.extend(skyline())
         if name == "joinery":
-            result.extend(wall_keepsakes())
+            if not exterior_only:
+                result.extend(wall_keepsakes())
+            result.extend(exterior_hardware())
+        pad = 0
         size = 3*CORNER.size
         for i in range(0, len(data), size):
             face = data[i:i+size]
             x, y, z = struct.unpack_from("<3f", face)
             if name == "horizon" and hypot(x, z) > 80:
                 continue
-            if name == "joinery" and face[31] == 71 and abs(z+1.74) < .001:
+            if not exterior_only and name == "joinery" and face[31] == 71 and abs(z+1.74) < .001:
                 points = list(CORNER.iter_unpack(face))
                 if all(6.15 < -p[0] < 7.75 and abs(p[2]+1.74) < .001 for p in points):
                     face = b"".join(CORNER.pack(a, b, -1.755, *rest) for a, b, _, *rest in points)
-            if name == "grounds" and face[31] == 64 and face[24] == 198:
+            if not exterior_only and name == "grounds" and face[31] == 64 and face[24] == 198:
                 points = list(CORNER.iter_unpack(face))
                 if all(abs(p[1]) < .0001 for p in points):
                     face = lawn_color(points)
-            result.extend(face)
+            if name == "grounds" and face[31] == 66:
+                points = list(CORNER.iter_unpack(face))
+                if all(p[Y] > .034 for p in points):
+                    if not pad:
+                        result.extend(paving(abs(x), y))
+                    pad += 1
+                    continue
+            result.extend(weather(name, face) if name != "horizon" else face)
+        if name == "grounds":
+            assert pad == 2, "Expected the two original paving triangles. Supply the pre-exterior pack."
         file.write_bytes(result)
-    glass, filaments = light_glass()
-    for name, mesh in [("lamp_strings", glass), ("filaments", filaments),
-                       ("shelf_notes", shelf_notes()), ("fridge_bins", door_bins())]:
+    glass, filaments = light_glass(include_shells=not exterior_only)
+    if exterior_only:
+        fixtures = [("filaments", filaments)]
+    else:
+        fixtures = [("lamp_strings", glass), ("filaments", filaments),
+                    ("shelf_notes", shelf_notes()), ("fridge_bins", door_bins())]
+    for name, mesh in fixtures:
         (out/(name+"-0.raw")).write_bytes(mesh)
         names.append(name)
     raw = subprocess.check_output([tool, "save", *names], cwd=out, input=original)
@@ -2400,6 +2597,12 @@ def edison(detail):
     brass = detail.emit((206, 150, 78, 255, 79, 203, 0, 0))
     turned(brass, "cream", ZERO, [(-.076, .018), (-.075, .022), (-.074, .023),
                                   (-.067, .023), (-.066, .022)], 36)
+    # Two ridges on the black socket and a brass crimp under its lip.
+    iron = detail.emit((53, 57, 60, 255, 106, 148, 0, 0))
+    turned(iron, "cream", ZERO, [(-.066, .023), (-.061, .029), (-.056, .029),
+                                  (-.053, .023), (-.035, .024), (-.031, .027),
+                                  (-.026, .027), (-.023, .022)], 14)
+    turned(brass, "cream", ZERO, [(-.052, .024), (-.05, .025), (-.046, .024)], 14)
     for side in SIGNS:
         detail.spin((142, 93, 50), (side*.006, -.096, 0), [(0, .001), (.021, .001)], sides=8)
     # Sweep a fine U of tungsten from lead to lead, with a soft toe.
@@ -2418,7 +2621,7 @@ def edison(detail):
             wire("cream", [a[i-1], a[i], b[i], b[i-1]], [(0, 0)]*4)
 
 
-def light_glass():
+def light_glass(include_shells=True):
     glass, filaments = bytearray(), Details()
     anchors = [(-12.522, 3.26, -.944), (-5.935, 3.23, -6.465), (4.335, 3.23, -6.465), (5.13, 3.12, 1.72)]
     for (a, b), count in zip(pairwise(anchors), (14, 17, 14)):
@@ -2428,14 +2631,15 @@ def light_glass():
             x, y, z = [u+(v-u)*t for u, v in zip(a, b)]
             filaments.origin = (x, y-sag, z)
             filaments.yaw = atan2(a[Z]-b[Z], b[X]-a[X])
-            glass.extend(bulb_shell(filaments.origin, filaments.yaw))
+            if include_shells:
+                glass.extend(bulb_shell(filaments.origin, filaments.yaw))
             edison(filaments)
     return glass, filaments.mesh()
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--finish":
-        yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve())
+    if sys.argv[1] in ("--finish", "--exterior"):
+        yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve(), sys.argv[1] == "--exterior")
         sys.exit()
 
     public = Path(sys.argv[1]).resolve()/"public"

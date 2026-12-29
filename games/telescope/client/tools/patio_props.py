@@ -97,7 +97,7 @@ def patterns(out):
     chart().save(out/"chart.png")
     dial().save(out/"dial.png")
     rng = Random(827)
-    for tile, rgb in [("oak", (187, 120, 71)), ("walnut", (112, 64, 41)),
+    for tile, rgb in [("oak", (180, 113, 64)), ("walnut", (108, 62, 40)),
                       ("cloth", (45, 59, 79)), ("brush", (228, 228, 227))]:
         maps = [Image.new("RGB", (256, 256)) for _ in range(3)]
         pores = [rng.uniform(-10, 10) for _ in range(256)]
@@ -108,8 +108,23 @@ def patterns(out):
                 elif tile == "brush":
                     relief = pores[y]
                 else:
-                    u = x+2*sin(tau*(y+x)/256)+1.5*sin(tau*(2*y-x)/256)
-                    relief = pores[int(u) % 256]+9*sin(tau*17*u/256)+6*sin(tau*4*u/256)
+                    # Long grain follows the board UV. Bend the closely
+                    # spaced latewood rings around two small pin knots.
+                    u = x + 1.5*sin(tau*(y+x)/256)
+                    knot = 0
+                    for cx, cy in ((53, 82), (178, 179)):
+                        dx, dy = x-cx, (y-cy)*.38
+                        falloff = max(0, 1-(dx*dx+dy*dy)/400)
+                        u += dx*falloff**3
+                        knot += falloff**12
+                    annual = sin(tau*19*u/256)
+                    relief = (pores[int(u)%256]+11*sin(tau*5*u/256)
+                              + 8*annual-19*annual**8-28*knot)
+                    tone = 3*round(relief/3)
+                    maps[0].putpixel((x, y), tuple(max(0, c+tone) for c in rgb))
+                    maps[1].putpixel((x, y), (128+round(14*annual**5), 128, 254))
+                    maps[2].putpixel((x, y), (255, 165-tone//2, 0))
+                    continue
                 tone = round(relief)
                 maps[0].putpixel((x, y), tuple(c+tone for c in rgb))
                 maps[1].putpixel((x, y), (128+tone, 128-tone//2, 254))
@@ -133,6 +148,7 @@ def finishes():
         paint(name, (1, 1, 1), .88)
     paint("steel", (.72, .77, .83), .32, .91)
     paint("brass", (.95, .55, .17), .27, .86)
+    paint("iron", (.064, .074, .078), .39, .76)
     paint("anodized", (.22, .29, .35), .33, .78)
     paint("rubber", (.018, .023, .029), .74)
     paint("claret", (.58, .027, .018), .27, .68)
@@ -153,7 +169,11 @@ def beam(mat, a, b, width, depth):
 
 
 def bolt(at, side, radius=.011):
-    obj = turned("brass", at, [(-.002, radius), (.003, radius), (.006, radius*.66)], 12)
+    # A dished iron washer behind a small six-sided brass head.
+    rim = radius+.002  # The lamp clamp ends exactly at the table footprint.
+    washer = turned("iron", at, [(-.002, rim), (.0005, rim), (.0015, rim-.001)], 16)
+    washer.rotation_euler.y = side*pi/2
+    obj = turned("brass", at, [(.001, radius), (.005, radius), (.006, radius*.81)], 6)
     obj.rotation_euler.y = side*pi/2
 
 
@@ -297,9 +317,10 @@ def eyepiece_case():
 def chart_table():
     for i in range(8):
         y = (i-3.5)*.0555
-        board("cedar", (0, y, .67), (.62, .0515, .02), .003)
+        # Preserve the full flat contact patch and ease only the 3 mm edge.
+        board("cedar", (0, y, .67), (.62, .0515, .02), .003, 3)
         for s in SIGNS:
-            turned("brass", (.285*s, y, .68), [(0, .0036), (.0015, .0032)], 10)
+            turned("iron", (.285*s, y, .68), [(0, .0048), (.001, .0042), (.0015, .0034)], 10)
     for s in SIGNS:
         board("walnut", (s*.25, 0, .645), (.064, .418, .03), .004)
         for t in SIGNS:
@@ -443,7 +464,7 @@ def bake(out):
     subprocess.run(["cargo", "das", "import", path, "pixels=285",
                     "pixels.chart_table=5500", "pixels.weather_post=6500", *files],
                    cwd=HERE.parents[4], check=True)
-    return house.two_levels(tool, path)
+    return house.edit_levels(tool, path)
 
 
 if __name__ == "__main__":

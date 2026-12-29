@@ -33,9 +33,10 @@ v, u = np.mgrid[:N, :N] / N
 grain = np.random.default_rng(199).normal(0, 1, (N, N))
 
 
-def foliage_tile(needle, fringe):
+def foliage_tile(species, fringe):
     """Only fir skirts tile. Each broadleaf texture is a single forked twig."""
-    roll = Random(827 + needle + 10*(not fringe and not needle))
+    needle = species == "fir"
+    roll = Random(827 + 13*("oak", "maple", "fir", "holly", "privet").index(species) + fringe)
     height = np.zeros_like(u)
     light = np.zeros_like(u) + (0.8 if fringe else 0.38)
     cover = np.zeros_like(u)
@@ -50,6 +51,10 @@ def foliage_tile(needle, fringe):
         along = (a*dx + b*dy)/length
         across = abs(b*dx - a*dy)/width
         fold = 1 - across - (2*along-1)**2
+        if species in ("oak", "maple") and width > .02:
+            # Scalloped oak margins and the more angular maple lobes.
+            lobes = 4 if species == "oak" else 3
+            fold += .22*across*np.cos(tau*lobes*along)
         hit = fold > 0
         if not needle:
             hit &= (xx >= 0) & (xx < N) & (yy >= 0) & (yy < N)
@@ -85,12 +90,15 @@ def foliage_tile(needle, fringe):
         stroke(.5, -.04, pi/2, .99, .014, .5)
         for side in [-1, 1]:
             for j in range(6):
-                y = .05 + j*.132 + roll.uniform(-.025, .025)
+                y = .05 + j*.132 + roll.uniform(-.033, .033)
+                if fringe and j < 5 and roll.random() < .12:
+                    continue
                 a = pi/2 + side*roll.uniform(.68, 1.29)
                 length = (.39 - .21*y)*roll.uniform(.87, 1.04)
                 stroke(.5, y, a, length, .009, .61)
-                for k in range(7):
-                    t = length*(k+.35)/7
+                count = roll.randint(5, 8) if fringe else 8
+                for k in range(count):
+                    t = length*(k+.35)/count
                     tilt = a + (-1)**k * roll.uniform(.51, 1.29)
                     stroke(.5+t*cos(a), y+t*sin(a), tilt, roll.uniform(.077, .144),
                            roll.uniform(.024, .046), roll.uniform(.66, 1.28)+.18*y)
@@ -175,19 +183,24 @@ def skins():
     ridges = furrow + .13*np.sin(tau*(38*warp+v)) + .085*grain
     bark = material("bark", (112, 86, 65), .26+.84*ridges, 1.7*ridges, .88)
     # Sample narrow strips from cool new growth through straw-coloured ends.
-    dry = u**3
-    blade = material("blade", (119+82*dry, 162+19*dry, 106-23*dry),
-                     .58+.53*v+.045*np.cos(19*u)+.02*grain,
+    dry = u**4
+    blade = material("blade", (112+92*dry, 159+27*dry+9*v, 94-24*dry+39*v),
+                     .43+.81*v+.075*np.cos(19*u)+.02*grain,
                      .3*np.sin(tau*u*6)+.02*grain, .69)
     result = {"grass": [blade], "turf": [turf_tile()]}
     for key, rgb, needle in (("oak", (78, 111, 59), False), ("maple", (106, 121, 57), False),
                              ("fir", (55, 94, 75), True), ("holly", (81, 125, 68), False),
                              ("privet", (108, 135, 65), False)):
         layers = [bark]
-        inner = ("_heart", 1.) if needle else ("_shade", .74)
-        for suffix, tone in [inner, ("_spray", 1.04)]:
-            light, relief, cover = foliage_tile(needle, suffix == "_spray")
-            layers.append(material(key + suffix, rgb, light*tone + .03*grain, relief, .73, cover))
+        for fringe in (False, True):
+            suffix = "_spray" if fringe else ("_heart" if needle else "_shade")
+            light, relief, cover = foliage_tile(key, fringe)
+            # UV height follows each twig, from its shaded stem to waxy,
+            # blue-green new leaves. Keep the wrapping fir heart seamless.
+            tip = v**1.6 if fringe else 0
+            color = (rgb[0]+9*tip, rgb[1]+19*tip, rgb[2]+44*tip)
+            tone = .89+.33*v if fringe else (.88 if needle else .68)
+            layers.append(material(key + suffix, color, light*tone+.03*grain, relief, .76-.18*tip, cover))
         result[key] = layers
     return result
 
@@ -273,6 +286,9 @@ class Plant:
         # Each branch splits again. Lower leaves start partway up the wood,
         # and the longer, lighter sprays arch out from the final joint.
         phase = vary(0, tau)
+        # Uneven sunward growth opens gaps between lobes. Keep each
+        # twig attached and stay inside the old spread of the branch.
+        vigor = .84+.16*sin(phase+center.z*2)
         for j in range(3):
             a = phase + j*tau/3 + vary(-.39, .39)
             ray = radial(a)
@@ -288,13 +304,19 @@ class Plant:
                 z = vary(-.84, .32) if k%2 == 0 else vary(.26, .98)
                 shoot = (radial(angle)*.78 + ray*.33)*width + up*(depth*z)
                 shoot *= vary(.75, 1.12)
+                if outer:
+                    shoot *= vigor if j != 2 else 1
+                    shoot.z += depth*(.17 if j == 2 else -.16)*cos(angle*2+phase)
                 if not bush:
                     shoot *= min(1, 1.58/shoot.length)
                 across = radial(angle+pi/2)
                 bank = vary(-1.21, 1.21)
                 edge = across*cos(bank) + across.cross(shoot.normalized())*sin(bank)
-                arch = up*(depth*vary(.10, .24)) if k in (2, 3) else None
-                self.spray(base, shoot, edge*(width*vary(.41, .65)), 2 if outer else 1, arch)
+                arch = (up+side*.42*sin(a))*(depth*vary(.10, .24)) if k in (2, 3) else None
+                spread = width*vary(.41, .65)
+                if outer:
+                    spread *= .85+.15*cos(phase+angle)
+                self.spray(base, shoot, edge*spread, 2 if outer else 1, arch)
 
 
 def hardwood(wide):
@@ -373,6 +395,9 @@ def evergreen(slim):
             length = min(length, (2.14 if slim else 2.84) - root.xy.length*.35)
             tip = i % 3 == 1
             drop = length*(vary(.18, .42) if tip else vary(-.06, .19))
+            # Weighed-down skirts, then short, upturned new growth near
+            # the leader. Stagger adjacent boughs instead of a level hem.
+            drop += length*(.12*sin(2*a+k)-.25*t**3)
             mid = root + ray*length*(.61 if tip else .38) + up*vary(.06, .39)
             end = root + ray*length*(1 if tip else .65) - up*(drop - (.25 if slim else .09)*length*sin(a+k))
             shoulder.append(mid)
@@ -380,7 +405,9 @@ def evergreen(slim):
             side = radial(a+pi/2)
             if tip:
                 for sign in [-1, 1]:
-                    shoot = (end-mid)*1.43 + length*(side*sign*.16 - up*vary(.04, .24))
+                    reach = 1.51+.28*sin(a+sign*k)
+                    shoot = (end-mid)*reach + length*(side*sign*.21 - up*vary(.04, .24))
+                    shoot.z += length*(.15*sign+.14*t)
                     plant.spray(mid.lerp(root, .24), shoot, (side+up*sign*.65)*length*.23)
             else:
                 edge = (side+up*vary(-.9, .9))*length*.19
@@ -432,6 +459,13 @@ def grass(lush):
         tip = root + up*length + bend
         s = vary(.06, .97)
         if lush:
+            # A few upright seed stems above the bent, wider blades.
+            if i % 5 == 1:
+                tip = root + up*length*1.22 + bend*.46
+                across *= .64
+            else:
+                mid += bend*.16 + up*length*.11
+                tip += wind*(.27*length)
             half = .025
         else:
             # The cutout narrows above the thatch. Its widest point
