@@ -594,8 +594,7 @@ impl TelescopeView {
         self.red_dot_brightness
     }
 
-    // Keep the interaction ray and carry destination in the server's
-    // walking frame. Feeding the preceding lean back into either drifts.
+    // The yard camera and interaction ray share the walking frame.
     fn standing_eye(&self, session: &Session<Telescope>, body: &Spot, now: f64) -> Option<Spot> {
         let (world, me) = (&session.world, session.me);
         let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
@@ -3174,7 +3173,7 @@ impl View for TelescopeView {
         let mut aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
         if aim.view == 0 {
-            let spot = self.gear.working_eye(self.standing_eye(session, &body, now)?);
+            let spot = self.standing_eye(session, &body, now)?;
             return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
         if aim.view == VIEW_BINOS {
@@ -3439,13 +3438,13 @@ impl View for TelescopeView {
         self.gear.set_watch_raised(self.watch_open && aim.view == 0 && !self.title_open && !self.guide_open);
         self.gear.set_compass_auto_raise(aim.view == VIEW_EQ_AIM && !self.title_open && !self.guide_open);
         self.gear.set_focus_mm(aim.focus_mm);
-        self.gear.standing = session
+        let standing = session
             .shown(me, now)
             .filter(|_| aim.view == 0)
             .and_then(|body| self.standing_eye(session, &body, now));
         let target = if !self.guide_open
             && !self.title_open
-            && let Some(eye) = self.gear.standing
+            && let Some(eye) = standing
         {
             inspect_target_from_eye(world, me, eye)
         } else {

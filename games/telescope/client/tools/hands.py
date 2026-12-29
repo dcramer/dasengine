@@ -220,7 +220,7 @@ use std::io::{Read, Write};
 // before the prop-specific world turns, preserving the contact anchors.
 fn ease_digits(take: &mut Take) {
     let changes: &[(usize, [f32; 3])] = if take.name.ends_with(".dob") {
-        // Let the nails trail the contact patches. Lower the fingertips
+        // Lower the gloved fingertips
         // onto the knurl with the middle and ring pads side by side.
         &[
             (8, [-0.03743, -0.07660, -0.06132]), (9, [-0.05440, 0.03617, 0.07666]), (10, [0.14030, 0.10153, -0.23681]),
@@ -307,19 +307,18 @@ fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
         }
         // Fade finger influence in over the heel of the palm, beyond
         // the folded lip. A hard weight cut pinches the thumb on flexion.
-        // Follow the diagonal wrist crease as the flashlight turns
-        // across the right sleeve. The left rolls underneath the tube.
-        let flex = if at[0] > 0. {
-            (depth-0.032+0.08*(at[2]+0.070)+0.05*(at[0]-0.580))/0.016
-        } else {
-            (depth-0.032)/0.011
-        };
-        let flex = flex.clamp(0.,1.);
-        let flex = flex*flex*(3.-2.*flex);
+        // Keep the entire heel under the welt rigid, then bring in the
+        // palm before the thumb. This avoids dragging the wrist with
+        // the thumb when it swings around the compass or the camera.
         let twist = if at[0] < 0. {3} else {24};
+        let r = Vec3::from_array(at).distance(bones[twist].at);
+        let flex = ((r-0.033)/0.020).min((depth-0.0301)/0.020).clamp(0.,1.);
         let total: f32 = sums.iter().sum();
         for w in &mut sums { *w *= flex; }
-        sums[twist] += total*(1.-flex);
+        let heel = ((depth-0.0301)/0.007).clamp(0.,1.);
+        let covered = sums[twist]+total*(1.-flex);
+        sums[twist] = covered*(1.-heel);
+        sums[twist+1] += covered*heel;
         let mut links: Vec<_> = sums.into_iter().enumerate().filter(|(_,w)| *w>0.).collect();
         links.sort_by(|a,b| b.1.total_cmp(&a.1));
         links.truncate(4);
@@ -337,7 +336,7 @@ fn soften_joints(points: &mut [u8], bones: &[das_asset::Bone]) {
 
 // Relax the scan's long triangles where the palm fans out from the cuff
 // and over the outside knuckles. Weld split UVs for the neighbourhood
-// only, keeping the actual triangles and all nail edges unchanged.
+// only, keeping the actual triangles and fingertip pads unchanged.
 fn round_palm(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone]) {
     let points = mesh.points.as_chunks_mut::<POINT_BYTES>().0;
     let mut ids = std::collections::BTreeMap::new();
@@ -460,7 +459,12 @@ fn panel(mesh: &mut das_asset::Packed, joint: usize, origin: Vec3, axis: Vec3,
                 color: [tint,tint,tint,255], stuff: [245,0,0,64],
                 bones: [joint as u8,0,0,0], weights: [255,0,0,0],
             };
-            let uv = [0.865+0.087*t,0.57+s*0.049+z*0.00055];
+            // Give the glove welt its own rib knit, running along the wrist.
+            let uv = if joint%21 == 3 {
+                [0.5+0.15625*t,0.25+0.08*s+z*0.001]
+            } else {
+                [0.865+0.087*t,0.57+s*0.049+z*0.00055]
+            };
             das_asset::put_point(&mut mesh.points,at,normal,uv,&paint);
             if row == 0 { continue; }
             let prev = first+((row-1)*sides) as u32;
@@ -478,11 +482,14 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
     let old = std::mem::take(&mut mesh.points);
     for v in old.as_chunks::<POINT_BYTES>().0 {
         let texture = i16::from_le_bytes([v[22],v[23]]);
-        let cloth = (v[31]!=0 && texture<=6848) || matches!(&v[24..27], [46,41,37]|[62,56,50]);
-        if cloth { remap.push(None); continue; }
+        // Strip the old sleeves and the separate cosmetic nail plates.
+        // The scanned finger mesh underneath is already closed.
+        let discard = (v[31]!=0 && texture<=6848)
+            || matches!(&v[24..27], [46,41,37]|[62,56,50]|[166,117,94]);
+        if discard { remap.push(None); continue; }
         remap.push(Some((mesh.points.len()/POINT_BYTES) as u32));
         let mut v = *v;
-        if v[31]==0 && v[24]!=191 {
+        if v[31]==0 {
             // The watch follows the strap around the forearm, independent
             // of the flexion of the hand inside the last cuff fold.
             v[32] = v[32]/21*21+1;
@@ -517,7 +524,7 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
             (-40.,33.,179),(-31.,32.,194),(-10.,32.,195),(-7.,33.,180),
             (-5.,34.,200),(-2.,34.,201),(0.,32.,163),(2.,30.,156),
             (10.,26.,158),(18.,19.,156),(24.,0.,134)],n,0.42);
-        // Close the welt behind the skin, which starts 9 mm ahead of
+        // Close the welt behind the glove, which starts 9 mm ahead of
         // the wrist. The narrow return tucks under the 21.5 mm heel.
         panel(mesh,i+3,wrist,lower,&[
             (-25.,0.,150),(-21.,16.,162),(-16.,22.,178),(-8.,26.,190),
@@ -527,51 +534,36 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
     }
 }
 
-// Crown each nail across its width and length, fading into the cuticle.
-// Adjust the normals by the slope of the same paraboloid.
-fn nails(mesh: &mut das_asset::Packed) {
-    for digit in [7,10,13,16,19,28,31,34,37,40] {
-        let mut nail: Vec<_> = mesh.points.as_chunks_mut::<POINT_BYTES>().0.iter_mut()
-            .filter(|v| v[32]==digit && v[31]==0 && v[24]==191).collect();
-        if nail.is_empty() { continue; }
-        let read = |v: &[u8; POINT_BYTES]| Vec3::from_array(std::array::from_fn(|k|
-            f32::from_le_bytes(v[k*4..k*4+4].try_into().unwrap())));
-        let centre = nail.iter().fold(Vec3::ZERO,|a,v| a+read(v))/nail.len() as f32;
-        let width = nail.iter().map(|v| (read(v)-centre).abs()).fold(Vec3::ZERO,Vec3::max);
-        // Use the plate's own normal, including the rotated thumbnail.
-        let normal = |v: &[u8; POINT_BYTES]| Vec3::from_array(std::array::from_fn(|k|
-            i16::from_le_bytes([v[12+2*k],v[13+2*k]]) as f32/32767.));
-        let outward = nail.iter().fold(Vec3::ZERO, |a,v| a+normal(v)).direction_or(Vec3::X*centre.x.signum());
-        for v in &mut nail {
-            let p = read(v);
-            let d = p-centre;
-            let tangent = d.along_plane(outward);
-            let slope = Vec3::from_array(std::array::from_fn(|k| {
-                let r = width.to_array()[k].max(0.003);
-                tangent.to_array()[k] / (r*r)
-            })).along_plane(outward);
-            let radius = tangent.dot(slope);
-            let arch = (1.-radius).max(0.);
-            // Roll the highlight over the rim and fade the lacquer into
-            // the bed. Leave the contact side of the fingertip untouched.
-            let edge = ((radius-0.42)*1.65).clamp(0.,1.);
-            let crown = (outward+slope*(0.002*arch+0.0014*edge)).direction_or(outward);
-            let n = normal(v).blend(crown,0.38+edge*0.36).direction_or(outward);
-            // Keep the scan's crown height and silhouette at the pads.
-            let profile = (1.-d.y*d.y/(width.y*width.y+1e-8)-d.z*d.z/(width.z*width.z+1e-8)).max(0.);
-            let point = if digit%21==7 {p} else {p+Vec3::X*(centre.x.signum()*0.0006*profile*profile)};
-            let tint = [184.-18.*edge,170.-13.*edge,158.-12.*edge];
-            v[24..27].copy_from_slice(&tint.map(|c| c as u8));
-            v[28] = (136.+22.*edge) as u8;
-            for (dst,x) in v[..12].chunks_exact_mut(4).zip(point.to_array()) {
-                dst.copy_from_slice(&x.to_le_bytes());
-            }
-            for (dst,x) in v[12..18].chunks_exact_mut(2).zip(n.to_array()) {
-                dst.copy_from_slice(&((32767.*x) as i16).to_le_bytes());
-            }
-        }
-    }
+// Mirrored hand islands, in pixels at the finest mip. The thumb wraps
+// across the atlas seam. Follow the knuckles with a curved inset stitch
+// and leave soft fabric between the heel pad and the finger grips.
+fn glove(u: f32, v: f32, yarn: f32, detail: f32) -> ([u8;4],[u8;2]) {
+    let x = u.max(1.-u)*1024.;
+    let y = v*1024.;
+    let back = x < 917.;
+    let thumb = x > 958. && y < 917.;
+    let seam = if back {
+        let d = x-866.;
+        (y-938.+0.006*d*d).abs().min((x-839.+0.39*(y-914.)).abs())
+    } else {
+        (x-971.+0.55*(y-906.)).abs()
+    };
+    let pad = !back && (thumb || y > 962. || ((y-934.).abs()<14. && x<982.));
+    let rib = (y-904.).clamp(-1.,1.);
+    let wale = das_math::sin(2.6*x+0.65*das_math::cos(2.3*y));
+    let dot = (das_math::cos(1.57*x+0.78*y)+das_math::cos(1.57*y)-0.55).max(0.);
+    let stitch = ((1.4-seam)*1.2).clamp(0.,1.);
+    let relief = if pad { 6.*dot-1.5 } else { 3.2*wale };
+    let grain = yarn + detail*relief;
+    let base = if pad { 29. } else { 47.+3.*rib };
+    let hem = detail*(3.*(1.-(seam-2.).abs()).max(0.)-17.*stitch);
+    let c = base+grain+hem;
+    let rough = if pad { 79. } else { 102. };
+    let color = [c*0.85,c,c*1.13,rough+yarn*0.3].map(|v| v as u8);
+    let slope = [128.+grain*2.,128.+detail*(hem+3.*das_math::sin(2.3*y))-yarn].map(|v| v as u8);
+    (color, slope)
 }
+
 fn main() {
     let mut bytes = vec![];
     std::io::stdin().read_to_end(&mut bytes).unwrap();
@@ -591,19 +583,18 @@ fn main() {
                     for j in 0..16 {
                         let x = (4*(i%(width/4))+j%4) as f32 / width as f32;
                         let y = (4*(i/(width/4))+j/4) as f32 / width as f32;
-                        let [r, g, _, _] = color[j].map(f32::from);
-                        // The hand islands occupy the two lower corners. Retain
-                        // broad folds, attenuate the scan's baked lighting.
-                        if y >= 0.836 && (x < 0.25 || x > 0.75) {
-                            let shade = ((r-175.)*0.10).clamp(-5., 5.);
-                            let flush = ((y-0.90)*18.).clamp(0., 1.);
-                            color[j] = [153.+shade, 148.+shade-flush, 135.+shade-flush,
-                                        122.-shade*0.2].map(|v| v as u8);
-                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.035) as u8);
+                        let g = f32::from(color[j][1]);
+                        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        let detail = 1. / (1 << *level) as f32;
+                        let yarn = ((seed >> 24) as f32-128.)*0.033*detail;
+                        if y >= 0.836 {
+                            (color[j], slope[j]) = glove(x, y, yarn, detail);
+                        } else if x < 0.70 {
+                            let rib = detail*das_math::sin(x*1024.*1.57);
+                            let base = 47.+yarn+5.*rib;
+                            color[j] = [base*0.84,base,base*1.12,110.].map(|v|v as u8);
+                            slope[j] = [(128.+rib*14.) as u8,(128.+yarn) as u8];
                         } else {
-                            // Heather yarn flecks soften into the twill at distance.
-                            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-                            let yarn = ((seed >> 24) as f32-128.)*0.05 / (1 << *level) as f32;
                             let base = 13.+g*0.84+yarn;
                             color[j] = [base*0.82, base, base*1.16, 111.+yarn*0.4].map(|v| v as u8);
                             slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.42) as u8);
@@ -629,9 +620,8 @@ fn main() {
                         // Keep wrist and cuff rigid on ForeTwist1 through the
                         // return, then blend out before the thumb knuckle.
                         let hand = i16::from_le_bytes([v[22],v[23]]) > 6848;
-                        // A little transmission at grazing angles. Stronger
-                        // red backlighting overpowers the outdoor fill.
-                        if hand { v[27] = 11; }
+                        // Opaque fleece. Roughness comes from the atlas.
+                        if hand { v[27] = 255; v[28] = 255; }
                         if hand && t > -0.048 && t < -0.006 {
                             let blend = ((t+0.048)/0.014).clamp(0.,1.);
                             let tuck = (r-0.0215).max(0.)*blend/r;
@@ -640,11 +630,6 @@ fn main() {
                                 v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
                             }
                         }
-                        continue;
-                    }
-                    if v[24..27] == [166,117,94] {
-                        v[24..27].copy_from_slice(&[191,176,169]);
-                        v[28] = 129;
                     }
                 }
                 tailor(mesh,&bones,*level as usize);
@@ -653,7 +638,6 @@ fn main() {
                 let vertices = mesh.points.as_chunks::<POINT_BYTES>().0;
                 mesh.points = kept.iter().flat_map(|&i| vertices[i as usize]).collect();
                 mesh.order = indices;
-                nails(mesh);
                 if *level <= 2 { round_palm(mesh, &bones); }
                 soften_joints(&mut mesh.points, &bones);
             },
