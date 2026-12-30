@@ -198,7 +198,9 @@ def skins():
             # UV height follows each twig, from its shaded stem to waxy,
             # blue-green new leaves. Keep the wrapping fir heart seamless.
             tip = v**1.6 if fringe else 0
-            color = (rgb[0]+9*tip, rgb[1]+19*tip, rgb[2]+44*tip)
+            # Cooler undersides and lighter, uneven flushes of new leaves.
+            flush = tip*(1+.36*np.sin(tau*(u+.36*v)))
+            color = (rgb[0]+14*flush, rgb[1]+25*flush, rgb[2]+7+33*flush)
             tone = .89+.33*v if fringe else (.88 if needle else .68)
             layers.append(material(key + suffix, color, light*tone+.03*grain, relief, .76-.18*tip, cover))
         result[key] = layers
@@ -223,7 +225,7 @@ class Plant:
         self.uvs.extend(uv)
         self.indices.append(layer)
 
-    def finish(self, name, height):
+    def finish(self, name, height, radius=None):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.points, [], self.faces)
         for mat in self.materials:
@@ -244,6 +246,9 @@ class Plant:
         scale = height/max(p.co.z for p in mesh.vertices)
         for p in mesh.vertices:
             p.co.z *= scale
+            # Bound even the card corners by the placement radii in foliage.rs.
+            if radius and p.co.xy.length > radius:
+                p.co.xy *= radius/p.co.xy.length
         for poly in mesh.polygons:
             poly.use_smooth = True
         mesh.update()
@@ -336,19 +341,27 @@ def hardwood(wide):
         a = i*2.4+vary(-.24, .24)
         ray, side = radial(a), radial(a+pi/2)
         root = trunk[3+i//2]
-        fork = root + ray*(1.68 if wide else 1.15) + up*vary(1, 1.48)
-        end = ray*(3.14 if wide else 2.44) + up*(4.3+i*.41 if wide else 5.1+i*.59)
+        # A low spreading maple scaffold and an oak with a high fork
+        # and a shortened limb. Yaw exposes different gaps between them.
+        reach, rise = ([(3.48, 3.54), (2.46, 4.85), (3.24, 4.24),
+                        (2.98, 5.88), (2.18, 5.19)] if wide else
+                       [(2.67, 4.61), (1.56, 5.45), (2.28, 6.94),
+                        (2.71, 5.78), (1.74, 7.86)])[i]
+        fork = root + ray*reach*.49 + up*vary(1, 1.48)
+        end = ray*reach + up*rise
         plant.limb([root, root+ray*.63+up*.48, fork, end], [.231, .19, .14, .05], 7)
-        plant.crown(end, 1.40, 1.21 if wide else 1.53)
+        plant.crown(end, 1.19+.09*reach, 1.06 if wide else 1.57)
         for sign in [-1, 1]:
-            bud = end*.72 + fork*.28 + side*sign*vary(1.06, 1.65) + up*vary(-.8, .91)
+            bud = end*.72 + fork*.28 + side*sign*vary(.74, 1.67) + up*vary(-.93, .78)
             plant.limb([fork, fork.lerp(bud, .6)+ray*.23, bud], [.107, .07, .022], 5)
             plant.crown(bud, vary(1.12, 1.49), vary(1.06, 1.42))
     for j in range(3):
-        end = trunk[-1]+radial(j*2.09)*1.03+up*vary(-.22, .44)
+        offset = ((1.61, .97, 1.22) if wide else (.92, 1.32, .64))[j]
+        lift = ((-.63, .35, -.42) if wide else (.84, -.79, -.24))[j]
+        end = trunk[-1]+radial(j*2.09)*offset+up*(lift+vary(-.22, .44))
         plant.limb([trunk[-1], end], [.084, .03], 5)
-        plant.crown(end, 1.61, 1.47)
-    return plant.finish("maple_wide" if wide else "oak_tall", 8.1 if wide else 9.7)
+        plant.crown(end, 1.57 if wide else 1.31, 1.05 if wide else 1.56)
+    return plant.finish("maple_wide" if wide else "oak_tall", 7.72 if wide else 9.7, 5.56 if wide else 5.14)
 
 
 def evergreen(slim):
@@ -360,7 +373,8 @@ def evergreen(slim):
         # A bent leader on the fir, a wind-broken top on the spruce.
         bend = max(0, z/height-.78)/.22
         sweep = (.48 if slim else -.33)*(z/height)**2 + (.55 if slim else -.41)*bend**2
-        return up*z + Vector((.13*sin(.76*z)+sweep, .12*sin(1.13*z), 0))
+        curl = (.42 if slim else -.6)*bend*(1.4-bend)
+        return up*z + Vector((.13*sin(.76*z)+sweep, .12*sin(1.13*z)+curl, 0))
 
     plant.limb([leader(i*height/8-.09) for i in range(9)],
                [.25*(1-i/8)+.018 for i in range(9)], 7)
@@ -392,6 +406,11 @@ def evergreen(slim):
             # Project occasional long shoulders past the next whorl.
             if i % 3 == 1 and (i+2*k) % 5 < 2:
                 length *= 1.39
+            # A run of lost branches along one side, with a longer
+            # opposite shoulder. Keep the whole whorl joined at its root.
+            lee = cos(a-(1.2 if slim else 3.9)+.42*sin(k))
+            notch = max(0, 1-abs(t-(.66 if slim else .43))/.32)
+            length *= 1-notch*(.58*max(0, lee)**2+.17*lee)
             length = min(length, (2.14 if slim else 2.84) - root.xy.length*.35)
             tip = i % 3 == 1
             drop = length*(vary(.18, .42) if tip else vary(-.06, .19))
@@ -420,12 +439,7 @@ def evergreen(slim):
             plant.face(1, [hem[i-1], hem[i], shoulder[i], shoulder[i-1]],
                        [(l, .49), (h, .49), (h, .81), (l, .81)])
             plant.face(1, [shoulder[i-1], shoulder[i], apex], [(l, .81), (h, .81), ((l+h)/2, 1.38)])
-    # Bound the full sprays as well as the branch ends for tree placement.
-    limit = 2.35 if slim else 3.0
-    for p in plant.points:
-        if p.xy.length > limit:
-            p.xy *= limit/p.xy.length
-    return plant.finish("pine_slim" if slim else "pine_spruce", height)
+    return plant.finish("pine_slim" if slim else "pine_spruce", height, 2.35 if slim else 3.0)
 
 
 def shrub(low):
@@ -434,9 +448,12 @@ def shrub(low):
         ray = radial(j*2.4)
         foot = ray*.084-up*.04
         head = ray*vary(.23, .46)+up*vary(.19, .44) if j < 6 else up*.62+ray*.17
+        # Spreading privet with a sloping top beside upright holly.
+        head.x += head.z*(.31 if low else -.18)
+        head.z *= (1+.55*ray.y) if low else (1+.28*ray.x-.21*ray.y)
         plant.limb([foot, head*.58-up*.07, head], [.034, .022, .01], 5)
         plant.crown(head, vary(.29, .38), vary(.23, .36), bush=True)
-    return plant.finish("bush_b" if low else "bush_a", .81 if low else 1.22)
+    return plant.finish("bush_b" if low else "bush_a", .77 if low else 1.22, 1.06)
 
 
 def grass(lush):

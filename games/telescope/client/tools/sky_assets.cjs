@@ -1,5 +1,7 @@
 // Offline only. Run with the reference checkout as argument (see data/CREDITS.md).
 // Append --pack-only to leave the ephemeris and star catalogues alone.
+// For the Mars and Saturn pass use --pack-only --keep-jupiter with the
+// existing sky.pack to preserve all the original Jovian BC7 blocks.
 const A = require('astronomy-engine');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -217,19 +219,24 @@ function noise(lon, lat, cells, height) {
 // sunlit dust on the scale of features visible through the eyepiece.
 function mars([r,g,b], lon, lat) {
     const region = (x,y,w,h) => bell(wrap(lon-x)/w)*bell((lat-y)/h);
-    const dust = region(68,-42,21,13)+region(-110,8,36,26)+region(24,19,32,24);
+    const hellas = region(68,-42,19,12);
+    const dust = region(-110,8,36,26)+region(24,19,32,24);
     // Syrtis tapers towards Nili Fossae. Sinus Sabaeus leads west
     // to the fork at Meridiani. Follow the survey through the fork.
     const tip = wrap(lon-68+0.24*lat);
     const syrtis = smooth(-22,-9,lat)*smooth(25,18,lat)
-        * bell(tip/Math.max(2.5,13-0.57*lat));
-    const sinus = region(20,-8,22,4)+region(2,-3,7,5)+region(-5,-6,6,3);
-    const lava = region(-34,46,25,24)+region(-25,-24,33,14)+region(-87,-26,13,8);
+        * bell(tip/Math.max(3,14-0.54*lat));
+    const sinus = region(23,-8,25,4.8)+region(2,-3,8,5)+region(-5,-6,6,3);
+    const acidalia = region(-34,45,24,22)+0.44*region(-24,24,14,13);
+    const lava = region(-25,-24,33,14)+region(-87,-26,13,8);
     const sand = region(64,20,20,8)*(1-syrtis);
-    const basalt = smooth(192,57,r+g*0.24+51*sand-46*lava-75*syrtis-61*sinus);
-    const canyon = region(-66,-9,27,3)*smooth(183,95,r);
-    const shade = 0.49*(r-170)+0.25*(g-77)+24*dust-44*canyon;
-    const rock = mix([208,121,79],[95,81,75],basalt);
+    // Follow the dark troughs through the Tharsis dust. A broad shoulder
+    // survives minification while the scan still defines the canyon floor.
+    const canyon = region(-66,-10-0.075*(lon+66),28,4)*smooth(193,110,r);
+    const relief = 65*acidalia+46*lava+88*syrtis+72*sinus+38*canyon;
+    const basalt = smooth(195,68,r+g*0.24+51*sand-relief);
+    const shade = 0.49*(r-170)+0.25*(g-77)+24*dust-49*canyon;
+    const rock = mix([209,123,80],[74,63,60],basalt);
     const soil = rock.map((v,i)=>v+shade*(1-0.49*basalt)*[0.72,0.88,0.64][i]);
     // At the October sub-Earth latitude the northern horizon is at
     // 68° N. Only bake the minimum slant haze at each parallel, so
@@ -237,8 +244,9 @@ function mars([r,g,b], lon, lat) {
     const slant = smooth(48,91,Math.abs(lat+21.55));
     const edge = 1.6*noise(lon,lat,8,9)+0.6*noise(lon,lat,26,4);
     const polar = Math.abs(lat)+edge;
-    const hood = 0.29*smooth(58,76,polar)+0.31*slant;
-    const mist = mix(soil,[226,211,193],hood);
+    const hood = 0.31*smooth(58,76,polar)+0.23*slant;
+    const basin = mix(soil,[247,197,145],0.68*hellas);
+    const mist = mix(basin,[226,211,193],hood);
     const ice = Math.max(smooth(128,210,b),smooth(76,77.2,polar));
     const frost = 1-0.04*bell((polar-78)/3)*(1+noise(lon,lat,14,3));
     return mix(mist,scale([246,244,239],frost),ice);
@@ -345,10 +353,17 @@ function jupiter([r,g,b], x, lat) {
 
 function saturn([r,g,b], lon, lat) {
     const y = Math.abs(lat);
-    const band = 8*bell(lat/9)-17*bell((lat-16)/5)-12*bell((lat+21)/4)
-        +6*bell((lat-23)/2)-11*bell((lat-34)/4)+5*bell((lat-39)/2.5)
-        -7*bell((lat-47)/3);
-    const gold = scale([r+band+6,g+band-3,b+band-19],0.94-0.12*smooth(25,72,y));
+    // Broad ochre belts and paler zones span several degrees. Stagger
+    // their edges slightly with longitude, retaining the survey's wisps.
+    const jet = lat+0.62*noise(lon,lat,9,7)+0.25*noise(lon,lat,27,3);
+    const neb = bell((jet-17.5)/6.1);
+    const belts = 54*neb+18*bell((jet+21)/4)+37*bell((jet-35)/4.8)
+        +21*bell((jet-48)/3.4)+10*bell((jet-59)/3);
+    const zones = 7*bell(lat/9)+23*bell((jet-26)/4.2)+16*bell((jet-41)/3)
+        +9*bell((jet-52)/3);
+    const band = zones-belts;
+    const gold = scale([r+band+6+7*neb,g+band-3,b+band-19+0.26*belts],
+        0.94-0.12*smooth(25,72,y));
     // Approximate the October ring shadow at the central meridian.
     // Project along the 20.88° solar elevation onto the equatorial plane.
     const radius = Math.cos(lat*rad)-0.902*Math.sin(lat*rad)/Math.tan(20.88*rad);
@@ -437,21 +452,25 @@ function rings(pole) {
         // crepe ring over black and leave a hairline at the Encke gap.
         let rgb;
         if (r<1.525) {
-            const veil = (0.27+0.62*opacity)*smooth(1.22,1.45,r);
-            rgb = scale([96,91,91],veil);
+            const plateau = bell((r-1.428)/0.018)+0.8*bell((r-1.49)/0.016);
+            const veil = (0.36+0.61*opacity+0.14*plateau)*smooth(1.19,1.38,r);
+            rgb = scale([104,100,99],veil);
         }
-        // The mesh already opens Cassini. Extend the icy shoulders into
-        // the unused UVs so a coarse mip never mixes them with black.
+        // The mesh opens Cassini. Roll off the last few samples of the
+        // bright B rim and the dusty inner A shoulder so filtering across
+        // the unused UVs doesn't wash out the narrow division.
         else if (r<1.9875) {
             const shoulder = smooth(1.53,1.84,r);
             const ice = 0.75+0.19*shoulder+0.07*opacity+0.0015*grain;
-            const rim = smooth(1.89,1.937,r);
-            rgb = scale([178,169,151],ice+(1.08-ice)*rim);
+            const rim = smooth(1.85,1.924,r);
+            const edge = 1-0.48*smooth(1.916,1.95,r);
+            rgb = scale([178,169,151],edge*(ice+(1.14-ice)*rim));
         } else {
             const shoulder = smooth(2.19,2.04,r);
-            const ice = 0.94+0.19*shoulder+0.0013*grain;
+            const ice = 0.94+0.29*shoulder+0.0013*grain;
             const encke = 0.09*bell((r-2.19)/0.035)+0.34*bell((r-2.216)/0.004);
-            rgb = scale([136,132,125],ice*(1-encke)*smooth(2.34,2.319,r));
+            const edge = 0.53+0.47*smooth(2.024,2.076,r);
+            rgb = scale([136,132,125],edge*ice*(1-encke)*smooth(2.34,2.319,r));
         }
         pixels.set(rgb.map(byte),3*i);
     }
@@ -480,6 +499,8 @@ planet(4,0.0649);
 planet(5,0.098);
 const pack = path.join(client,'assets/sky.pack');
 const panorama = packOnly && fs.existsSync(pack) ? {name:'milkyway',pack:fs.readFileSync(pack)} : null;
+const keepJupiter = process.argv.includes('--keep-jupiter');
+if (keepJupiter && !panorama) throw Error('Use --pack-only with the existing sky.pack to keep Jupiter.');
 execFileSync('cargo',['das','import',pack,'pixels=235','pixels.milkyway=1024',...models],{stdio:'inherit'});
 // Fit the two meridian blocks to one BC7 mode 6 palette. Only their
 // meeting columns share samples. Copying the entire western block or
@@ -532,6 +553,8 @@ function meridian(bytes,w,key) {
         blocks.forEach((b,i)=>encode(y*w+4*columns[i],b));
     }
 }
-require('./moon.cjs').finishSkins(pack,['mars','jupiter','saturn'],meridian,panorama);
+const {finishSkins} = require('./moon.cjs');
+finishSkins(pack,keepJupiter ? ['mars','saturn'] : ['mars','jupiter','saturn'],meridian,panorama);
+if (keepJupiter) finishSkins(pack,[],meridian,{name:'jupiter',pack:panorama.pack});
 fs.rmSync(dir,{recursive:true});
 if (!packOnly) execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);

@@ -8,6 +8,9 @@ To reuse the original architecture pack before this pass:
 To apply just the exterior pass to the previous finished yard:
   git show f60630a3:games/telescope/client/assets/yard.pack > "$OUT/old.pack"
   taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --exterior "$OUT/old.pack" "$OUT"
+To renew the paths and trim overlapping detail faces on the finished yard:
+  git show 479b28be:games/telescope/client/assets/yard.pack > "$OUT/old.pack"
+  taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --paths "$OUT/old.pack" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
 intermediate glTFs together in Blender. Emit triangles directly to preserve metric UV seams and the exact
 local frames of the colliders. No modelling tools or decoder needed in-game.
@@ -2134,7 +2137,7 @@ def painted(faces, paint):
     triangles = [q for face in faces for b, c in pairwise(face[1:]) for q in (face[0], b, c)]
     out = bytearray()
     for point, (nx, ny, nz) in zip(triangles, smooth_normals([p[:3] for p in triangles])):
-        x, y, z, u, v = point
+        x, y, z, u, v = point[:5]
         out.extend(CORNER.pack(-x, y, -z, round(-32767*nx), round(32767*ny), round(-32767*nz), 0,
                                round(8191.75*u), round(8191.75*v), *paint(point)))
     return out
@@ -2373,18 +2376,126 @@ def wall_keepsakes():
     return out
 
 
-def yard_finish(source, out, exterior_only=False):
+def worn_slab(rim, roll):
+    """Keep the eight contact points. Chip inward between them, down into the grass."""
+    cx = sum(x for x, z in rim)/8
+    cz = sum(z for x, z in rim)/8
+    rim = sorted(rim, key=lambda p: atan2(p[1]-cz, p[0]-cx), reverse=True)
+    offset = roll.random(), roll.random()
+    tint = roll.randrange(204, 246)
+    warmth = roll.randrange(-16, 17)
+    rough = roll.randrange(176, 224)
+    faces, tufts = [], bytearray()
+
+    def stone(x, y, z, light):
+        u, v = offset
+        return x, y, z, u+(x-cx+y)/1.2, v+(z-cz+y)/1.2, light
+
+    crest = stone(cx, .020, cz, 1)
+    rings = []
+    for i, (x, z) in enumerate(rim):
+        nx, nz = rim[(i+1) % len(rim)]
+        dx, dz = nx-x, nz-z
+        length = hypot(dx, dz)
+        count = max(2, round(length/.091))
+        for j in range(count):
+            t = (j+roll.uniform(-.31, .31))/count if j else 0
+            a, b = x+t*dx, z+t*dz
+            # Shallow flaking along most edges, occasional deeper spalls.
+            chip = (.004+.063*roll.random()**3)*min(1, length/.26) if j else roll.uniform(.014, .055)
+            wear = roll.uniform(.018, .061)
+            light = roll.uniform(.83, 1)-chip*2
+            def inset(amount, y, shade):
+                return stone(a+(cx-a)*amount, y, b+(cz-b)*amount, shade)
+            rings.append([inset(chip if j else 0, -.012, .38), inset(chip, .004, .51),
+                          inset(chip+wear, .020, light), inset(chip+wear+.09, .020, .99)])
+            if not j or chip < .022 or roll.random() < .16:
+                continue
+            # Short blades root in the recess and lean across the bevel.
+            # Stay between the original rim and the new edge, below the tread.
+            blades = roll.randint(4, 7)
+            for k in range(blades):
+                s = (k+.5-blades*.5+roll.uniform(-.08, .08))*.010/length
+                def blade(along, inward, y, tone):
+                    px = a+dx*along+(cx-a)*inward
+                    pz = b+dz*along+(cz-b)*inward
+                    rgb = [round(tone*c) for c in (108, 145, 71)]
+                    return CORNER.pack(-px, y, -pz, 0, 32767, 0, 0, 0, 0, *rgb, 255, 218, 0, 0, 0)
+                left = blade(s-.0038/length, .008, -.002, .39)
+                right = blade(s+.0038/length, .008, -.002, .44)
+                tip = blade(s+roll.uniform(-.007, .007)/length, roll.uniform(.011, chip),
+                            roll.uniform(.011, .020), roll.uniform(.78, 1.18))
+                tufts.extend(left+right+tip+right+left+tip)
+    for i, ring in enumerate(rings):
+        prev = rings[i-1]
+        for j in range(3):
+            faces.append([prev[j], ring[j], ring[j+1], prev[j+1]])
+        faces.append([prev[-1], ring[-1], crest])
+
+    def paint(p):
+        rgb = [min(255, round(p[5]*v)) for v in (tint+warmth, tint, tint-warmth)]
+        return (*rgb, 255, rough, 0, 0, 65)
+    return painted(faces, paint)+tufts
+
+
+def paths(data):
+    # Recover the actual packed footprint, including the rotation of each slab.
+    rims = defaultdict(set)
+    result = bytearray()
+    size = 3*CORNER.size
+    for i in range(0, len(data), size):
+        face = data[i:i+size]
+        if face[31] == 64:
+            points = list(CORNER.iter_unpack(face))
+            # Refine both triangles of each lawn square near the paths.
+            x, z = [(min(p[k] for p in points)+max(p[k] for p in points))/-2 for k in (X, Z)]
+            if all(abs(p[Y]) < .0001 for p in points) and (
+                    1 < x < 7 and -2.6 < z < 1 or -2.6 < x < 1.3 and -7 < z < -1):
+                face = lawn_color(points, worn=True)
+        elif face[31] == 65:
+            points = list(CORNER.iter_unpack(face))
+            x, y, z = (-points[0][X], points[0][Y], -points[0][Z])
+            if y < .021 and (2.9 < x < 6 and -1.4 < z < 0 or -6 < z < -2.35 and -1.3 < x < .6):
+                index = round((x-3.37)/.74) if x > 2.9 else 4+round((-z-2.74)/.735)
+                rims[index].update((-p[X], -p[Z]) for p in points if abs(p[Y]-.004) < .0001)
+                continue
+            # Staining gathers unevenly at the sills of the bordering stones.
+            if max(abs(x), abs(z)) < 2.31 and y < .04:
+                face = bytearray(face)
+                for n, p in enumerate(points):
+                    a, _, b = p[:3]
+                    wet = (.5+.27*sin(9*a+7*b)+.22*sin(17*b-5*a))
+                    stain = wet*max(0, min(1, (max(abs(a), abs(b))-2.15)/.14))
+                    at = n*CORNER.size+24
+                    face[at:at+3] = bytes(round(c*(1-k*stain)) for c, k in zip(p[9:12], (.34, .21, .38)))
+        result.extend(face)
+    assert sorted(rims) == list(range(9)) and all(len(r) == 8 for r in rims.values()), \
+        "Supply the original yard with nine eight-cornered stepping stones."
+    roll = Random(782)
+    for i in sorted(rims):
+        result.extend(worn_slab(rims[i], roll))
+    return result
+
+
+def yard_finish(source, out, mode="--finish"):
     """Refinish the original architecture without rebaking shared solids."""
     import gzip
     import house_props
     out.mkdir(parents=True, exist_ok=True)
     tool = house_props.contact_tool(out)
     original = gzip.decompress(source.read_bytes())
+    paths_only = mode == "--paths"
+    exterior_only = mode == "--exterior"
     names = ["horizon", "joinery", "grounds", "shed_door_l", "shed_door_r"]
+    if paths_only:
+        names = ["grounds"]
     subprocess.run([tool, "extract", *names], cwd=out, input=original, check=True)
     for name in names:
         file = out/(name+"-0.raw")
         data = file.read_bytes()
+        if paths_only:
+            file.write_bytes(paths(data))
+            continue
         result = bytearray()
         if name == "horizon":
             result.extend(skyline())
@@ -2417,21 +2528,31 @@ def yard_finish(source, out, exterior_only=False):
             result.extend(weather(name, face) if name != "horizon" else face)
         if name == "grounds":
             assert pad == 2, "Expected the two original paving triangles. Supply the pre-exterior pack."
+            result = paths(result)
         file.write_bytes(result)
-    glass, filaments = light_glass(include_shells=not exterior_only)
-    if exterior_only:
+    if paths_only:
+        fixtures = []
+    elif exterior_only:
+        _, filaments = light_glass(include_shells=False)
         fixtures = [("filaments", filaments)]
     else:
+        glass, filaments = light_glass()
         fixtures = [("lamp_strings", glass), ("filaments", filaments),
                     ("shelf_notes", shelf_notes()), ("fridge_bins", door_bins())]
     for name, mesh in fixtures:
         (out/(name+"-0.raw")).write_bytes(mesh)
         names.append(name)
     raw = subprocess.check_output([tool, "save", *names], cwd=out, input=original)
-    (CLIENT/"assets/yard.pack").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+    # Clip coincident detail faces already present in the finished yard.
+    # Keep the outer surfaces continuous and the collision layout intact.
+    staged = out/"fitted.pack"
+    staged.write_bytes(gzip.compress(raw, compresslevel=1, mtime=0))
+    clean = house_props.edit_levels(tool, staged, "toy_keys", "toy_vinyl", "stool",
+                                    "joinery", "shelf_notes", "fridge_bins")
+    (CLIENT/"assets/yard.pack").write_bytes(clean)
 
 
-def lawn_color(points):
+def lawn_color(points, worn=False):
     # Subdivide only the scan's large horizontal tiles, interpolating UVs
     # exactly. Three overlapping swaths soften the repeat across the lawn.
     out = bytearray()
@@ -2442,8 +2563,19 @@ def lawn_color(points):
                 draw(*tri, depth-1)
         else:
             for x, y, z, *row in (a, b, c):
-                mix = .5+.21*sin(.72*x+.27*z)+.17*cos(.82*z-.35*x)+.12*sin(1.94*x+1.65*z)
-                row[6:9] = [163+61*mix, 216+34*mix, 222-49*mix]
+                if worn:
+                    # Scuffed yellow thatch between steps, darker patches
+                    # at their shoulders. Fade before the neighbouring tiles.
+                    shed = max(abs(x+4.16)-1.63, abs(z-.71)-.4)
+                    house = max(abs(z-4.1)-1.75, abs(x-.218*(z-2.74))-.38)
+                    fringe = min(shed, house)+.065*sin(16*x+7*z)+.043*cos(9*x-14*z)
+                    bare = .67+.16*sin(8*x-9*z)+.12*cos(12*z+6*x)
+                    wear = bare*max(0, min(1, 1-fringe/.28))
+                    shade = 1-.21*max(0, 1-abs(fringe)/.18)
+                    row[6:9] = [shade*(c+(k-c)*wear) for c, k in zip(row[6:9], (219, 199, 138))]
+                else:
+                    mix = .5+.21*sin(.72*x+.27*z)+.17*cos(.82*z-.35*x)+.12*sin(1.94*x+1.65*z)
+                    row[6:9] = [163+61*mix, 216+34*mix, 222-49*mix]
                 out.extend(CORNER.pack(x, y, z, *map(round, row)))
     draw(*points, 3)
     return out
@@ -2638,8 +2770,8 @@ def light_glass(include_shells=True):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("--finish", "--exterior"):
-        yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve(), sys.argv[1] == "--exterior")
+    if sys.argv[1] in ("--finish", "--exterior", "--paths"):
+        yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve(), sys.argv[1])
         sys.exit()
 
     public = Path(sys.argv[1]).resolve()/"public"
