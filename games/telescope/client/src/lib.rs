@@ -7182,6 +7182,48 @@ impl View for TelescopeView {
     }
 }
 
+// HudMemo enables the readouts, but the page owns the inactivity timer
+// and can wake between render ticks. Only animate opacity. In particular,
+// never defer visibility:hidden until the outgoing fade has finished.
+#[cfg(any(target_arch = "wasm32", test))]
+fn configure_readouts(mut set_transition: impl FnMut(&str, &str)) {
+    for id in ["note", "corner", "astro_cam", "obs-mini"] {
+        set_transition(id, "opacity 180ms ease");
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+pub fn setup_readouts() {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    #[wasm_bindgen]
+    extern "C" {
+        type Document;
+        type Element;
+        type CSSStyleDeclaration;
+        #[wasm_bindgen(thread_local_v2, js_name = document)]
+        static DOCUMENT: Option<Document>;
+        #[wasm_bindgen(method, js_name = getElementById)]
+        fn by_id(this: &Document, id: &str) -> Option<Element>;
+        #[wasm_bindgen(method, getter)]
+        fn style(this: &Element) -> CSSStyleDeclaration;
+        #[wasm_bindgen(method, setter, js_name = transition)]
+        fn set_transition(this: &CSSStyleDeclaration, value: &str);
+    }
+
+    // The render and helper workers load this same module without a DOM.
+    DOCUMENT.with(|document| {
+        if let Some(page) = document {
+            configure_readouts(|id, transition| {
+                if let Some(element) = page.by_id(id) {
+                    element.style().set_transition(transition);
+                }
+            });
+        }
+    });
+}
+
 #[cfg(target_arch = "wasm32")]
 das_client::play!(TelescopeView);
 
@@ -7370,6 +7412,35 @@ mod wave16_art_direction_tests {
                 && cam_mini.contains("stacking"),
             "unexpected cam_mini: {cam_mini}"
         );
+    }
+
+    #[test]
+    fn quiet_readouts_never_share_a_transition_frame() {
+        // During a crossfade both opacities can be nonzero. Test the
+        // visibility gate in both directions, including an early wake.
+        let html = include_str!("../page/page.html");
+        let mut transitions = std::collections::BTreeMap::new();
+        configure_readouts(|id, transition| {
+            assert!(html.contains(&format!(r#"id="{id}""#)));
+            transitions.insert(id.to_owned(), transition.to_owned());
+        });
+        for (quiet, duration) in [(true, 850), (false, 180), (true, 90), (false, 180)] {
+            for ms in 0..=duration {
+                let visible = |id: &str| {
+                    let incoming = (id == "obs-mini") == quiet;
+                    // CSS keeps outgoing visibility until the end of the fade
+                    // unless the inline transition excludes that property.
+                    let transition = transitions.get(id).map_or("all", String::as_str);
+                    let delayed = transition
+                        .split(',')
+                        .any(|t| matches!(t.split_whitespace().next(), Some("visibility" | "all")));
+                    incoming || (delayed && ms < if quiet { 850 } else { 180 })
+                };
+                for id in ["note", "corner", "astro_cam"] {
+                    assert_ne!(visible(id), visible("obs-mini"), "{id} at {ms} ms, quiet={quiet}");
+                }
+            }
+        }
     }
 
     #[test]
