@@ -12,5 +12,10 @@ das_desktop.workspace = true
 telescope_client = { path = "../client" }
 telescope_server = { path = "../server", default-features = false, features = ["keep"] }
 
+[dev-dependencies]
+das_client.workspace = true
+das_math.workspace = true
+das_sound.workspace = true
+
 [lints]
 workspace = true
