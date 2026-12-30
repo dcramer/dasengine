@@ -1,0 +1,39 @@
+[package]
+name = "das_desktop"
+description = "Plays a game in a window of its own, with its server inside, on Windows, Linux and a Mac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["pad"]
+# Gamepads. On Linux this needs the headers of libudev to build, as in the package libudev-dev.
+pad = ["dep:gilrs"]
+
+[dependencies]
+das_asset.workspace = true
+das_client.workspace = true
+das_game.workspace = true
+das_math.workspace = true
+das_model.workspace = true
+das_net.workspace = true
+das_render.workspace = true
+das_server = { path = "../server", default-features = false, features = ["keep"] }
+das_sound.workspace = true
+# Models on disk are squeezed. MIT or Apache-2.0.
+flate2.workspace = true
+# Gamepads of every system. MIT or Apache-2.0.
+gilrs = { workspace = true, optional = true }
+# What a picture without a window is made of. The renderer has it already. MIT or Apache-2.0.
+wgpu.workspace = true
+# Windows, keys and the mouse of every system. Each has its own way, and all of them change. Apache-2.0.
+winit.workspace = true
+
+[dev-dependencies]
+das_entity.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true
