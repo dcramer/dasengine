@@ -1162,16 +1162,24 @@
   #debug-hud {
     position:fixed; left:14px; top:14px;
     width:min(364px, calc(100vw - 28px)); max-height:calc(100vh - 148px);
-    overflow-y:auto; box-sizing:border-box;
+    contain:layout paint; overflow-y:auto; box-sizing:border-box;
     padding:10px 12px; border-radius:10px;
     pointer-events:auto; z-index:35;
     background:var(--glass);
     border:1px solid color-mix(in srgb, var(--hud) 34%, transparent);
-    box-shadow:var(--sheen), 0 16px 44px rgba(0, 0, 0, 0.72);
+    /* Keep the paint bounds inside the panel when Chrome allocates its raster tiles. */
+    box-shadow:var(--sheen);
     color:var(--hud);
     font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums;
     display:flex; flex-direction:column; gap:8px
+  }
+  /* Paint the thumbs with the panel. Chrome allocated a separate shared image for
+     the native scrollbar on every opening, even with a cached target list. */
+  #debug-hud::-webkit-scrollbar, #debug-hud .dbg-targets::-webkit-scrollbar { width:12px }
+  #debug-hud::-webkit-scrollbar-thumb, #debug-hud .dbg-targets::-webkit-scrollbar-thumb {
+    background:var(--hud2); background-clip:padding-box;
+    border:3px solid transparent; border-radius:6px
   }
   #debug-hud .dbg-head {
     display:flex; align-items:center; justify-content:space-between; gap:8px;
@@ -1230,7 +1238,9 @@
     font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   }
   #debug-hud .dbg-targets {
-    max-height:156px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; padding-right:2px
+    /* Reserve the viewport before the rows arrive on the next frame and during filtering. */
+    height:156px; contain:strict; overflow-y:auto;
+    display:flex; flex-direction:column; gap:2px; padding-right:2px
   }
   #debug-hud .dbg-trow {
     display:grid; grid-template-columns:minmax(0, 1fr) auto auto auto; gap:6px; align-items:center;
@@ -2380,13 +2390,13 @@
       barsEl.appendChild(frag);
     }
 
-    window.setInterval(function() {
-      var hudEl = document.getElementById('debug-hud');
-      if (hudEl && !hudEl.hasAttribute('hidden')) {
-        renderHistogram();
-        applyTargetFilter();
-      }
-    }, 200);
+    // Apply each worker batch before its first paint. A separate timer can force another
+    // raster pass for the histogram and briefly show unfiltered rows after a list refresh.
+    var histSource = document.getElementById('debug-hist-src');
+    var targets = document.querySelector('#debug-hud .dbg-targets');
+    new MutationObserver(renderHistogram).observe(histSource, { childList:true });
+    // The page reuses rows when the sky changes, replacing the text inside them.
+    new MutationObserver(applyTargetFilter).observe(targets, { childList:true, subtree:true });
 
     function deepFreeze(obj) {
       if (!obj || typeof obj !== 'object') return obj;
