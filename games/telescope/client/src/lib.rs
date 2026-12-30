@@ -7642,6 +7642,7 @@ mod neon26d_hud_memoization_tests {
         let mut scene =
             Scene::empty(das_render::Eye { at: Vec3::Y.wide(), turn: Quat::NONE, field_of_view: YARD_FOV });
         let mut page = Page::default();
+        view.audio.start(&mut page).unwrap();
 
         // Warm frame 0 in VIEW_WALK: populates initial prompt/corner_hints/debug JSON.
         view.show(&session, 1.000, &mut scene, &mut page);
