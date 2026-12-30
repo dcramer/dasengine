@@ -1,11 +1,13 @@
 # /// script
 # dependencies = ["pillow==11.3.0"]
 # ///
-"""taskset -c 0-3 uv run games/telescope/client/tools/yard_extras_models.py
+"""taskset -c 8-11 uv run games/telescope/client/tools/yard_extras_models.py
 
 Blender 5.2.6. --check compares a temporary rebuild, --render adds three
 Cycles views per model in /tmp/yard_extras_preview. Uses the Poly Haven
-cloth scan (CC0) already in house_props.pack.
+cloth scan (CC0) already in house_props.pack. Set GNOME_GLB to the Fal
+stoneware source if it isn't in /tmp/telescope_fal_lab/meshes/gnome_fal.glb
+(SHA256 e332589f0c8159fcf92ee0305337301023b1f13d253f557d6b8b15eecf3a9d07).
 
 Design dimensions below in mm, Blender +Z up. After gear::IMPORT in game,
 +Y up, binoculars and duck face -Z, gnome +Z. Place on Y=0. Curtain anchor
@@ -13,6 +15,7 @@ is top centre (X ±0.50, Y -1.50..0 metres), scale local X from 0.22 to 1.0.
 Grommet centres hang 42 mm below the top edge.
 """
 import gzip
+import os
 from math import copysign, cos, pi, sin, tau
 from pathlib import Path
 from random import Random
@@ -30,8 +33,10 @@ TILES = {"oatmeal": "cloth", "brass": "brush", "armor": "pebble"}
 
 if "bpy" in sys.modules:
     sys.path.insert(0, str(HERE.parent))
+    import bmesh
     import bpy
-    from mathutils import Vector
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
     from house_furniture import SURFACES, board, bridge, mesh, studio, textures
 else:
     from PIL import Image
@@ -117,18 +122,6 @@ def finishes():
     paint("smile", (.32, .043, .007), .37)
     paint("espresso", (.023, .009, .005), .115)
     paint("glint", (.98, .93, .81), .14)
-    paint("granite", (.17, .18, .155), .69)
-    paint("moss", (.135, .215, .088), .62)
-    paint("boots", (.018, .023, .026), .33)
-    paint("hide", (.127, .043, .016), .49)
-    paint("slate", (.06, .155, .26))
-    paint("cuff", (.108, .253, .358))
-    paint("skin", (.87, .44, .25))
-    paint("rose", (.92, .259, .153), .36)
-    paint("fleece", (.91, .86, .74), .51)
-    paint("cream", (.99, .952, .87), .46)
-    paint("crimson", (.436, .032, .037), .42)
-    paint("welt", (.58, .056, .047), .37)
     paint("floor", (.38, .34, .3), .81)
 
 
@@ -261,90 +254,73 @@ def rubber_duck():
 
 
 def garden_gnome():
-    loft("granite", [(0, 69, 60, 0, 0), (3, 75, 65, 0, 0), (11, 74, 64, 0, 0),
-                     (15, 69, 61, 0, 0), (18, 64, 57, 0, 0), (20, 51, 48, 0, 0)],
-         24, bands={3: "moss", 4: "moss"})
-    oval("moss", (0, 0, 18), (64, 56, 6), 20, 5)
-    for s in SIDES:
-        loft("boots", [(16, 20, 31, 0, -12), (22, 23, 35, 0, -12),
-                       (27, 23, 35, 0, -12), (30, 22, 34, 0, -12),
-                       (38, 22, 33, 0, -12), (46, 20, 28, 0, -9),
-                       (49, 18, 21, 0, -2), (63, 19, 20, 0, 0), (66, 21, 22, 0, 0),
-                       (72, 20, 21, 0, 0)], 14, at=(25*s, 0, 0), power=.82,
-             bands={2: "hide"}).rotation_euler.z = s*.18
-        oval("hide", (s*23, 0, 76), (20, 19, 23), 12, 6)
-    loft("slate", [(73, 43, 35, 0, 0), (76, 50, 42, 0, 0), (82, 52, 44, 0, 0),
-                   (87, 51, 43, 0, 0), (102, 45, 39, 0, 0), (122, 47, 42, 0, 0),
-                   (144, 46, 41, 0, 0), (161, 43, 35, 0, 0), (171, 32, 27, 0, 0)],
-         20, bands={1: "cuff"})
-    loft("hide", [(94, 48, 41, 0, 0), (96, 50, 44, 0, 0),
-                  (110, 49, 44, 0, 0), (112, 47, 42, 0, 0)], 20)
-    for s in SIDES:
-        block("brass", (0, -46, 103+s*8), (27, 5, 4))
-        block("brass", (12*s, -46, 103), (4, 5, 16))
-    block("brass", (7, -48, 103), (15, 4, 3))
-    block("hide", (0, -44, 103), (21, 4, 14))
-    # Left hand behind the hip. The other curls around a collapsed telescope.
-    for s in SIDES:
-        hand = (s*55, -34 if s > 0 else 8, 118 if s > 0 else 94)
-        axis = Vector(hand)-Vector((40*s, 0, 153))
-        length = axis.length
-        lathe("slate", (40*s, 0, 153), axis,
-              [(-11, 6), (-6, 15), (6, 19), (length*.6, 18), (length-14, 15),
-               (length-11, 17), (length-4, 17), (length-2, 14)], 14,
-              bands={4: "cuff", 5: "cuff", 6: "slate"})
-        oval("skin", hand, (14, 15, 16))
-        oval("skin", (hand[0]-s*9, hand[1]-11, hand[2]+5), (7, 8, 9), 10, 6)
-    axis = Vector((.12, -1, .32)).normalized()
-    origin = Vector((52, -24, 130))
-    lathe("brass", origin, axis, [(-43, 7), (-41, 8), (-37, 8), (-36, 6),
-                                   (-21, 6), (-20, 9), (-17, 9), (-16, 8), (-5, 8),
-                                   (-4, 11), (20, 11), (22, 12), (30, 12), (31, 15),
-                                   (42, 15), (44, 13), (44, 11), (40, 10)], 16, caps=False,
-          bands={0: "boots", 1: "boots", 9: "hide", 16: "boots"})
-    lathe("optic", origin, axis, [(39, 11), (41, 7), (41.5, 3)], 16)
-    lathe("graphite", origin, axis, [(-44, 6), (-42, 7.5)], 12)
+    source = Path(os.environ.get("GNOME_GLB", "/tmp/telescope_fal_lab/meshes/gnome_fal.glb"))
+    if not source.is_file():
+        raise FileNotFoundError(f"Missing {source}. Set GNOME_GLB to the original Fal gnome GLB.")
+    bpy.ops.import_scene.gltf(filepath=str(source.resolve()))
+    obj, = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    bpy.context.view_layer.objects.active = obj
+    data = obj.data
 
-    oval("skin", (0, 0, 192), (47, 42, 46), 18, 9)
-    oval("fleece", (0, 14, 178), (49, 33, 40), 14, 7)
-    # Curved, tapered locks in two layers, with the belt visible below.
-    for i in range(-3, 4):
-        x = i*12
-        y = -45+i*i*2.2
-        z = 115+abs(i)*9
-        loft("fleece", [(z, 1, 2, 5, -6), (z+6, 7, 8, 1, -2),
-                        (z+17, 12, 13, -3, 1), (159+abs(i)*3, 14, 13, 0, 0),
-                        (175, 12, 9, 1, 3), (182, 5, 5, 0, 6)], 10, at=(x, y, 0))
-    for s in SIDES:
-        oval("skin", (46*s, -2, 193), (9, 11, 14), 10, 6)
-        oval("rose", (s*27, -32, 185), (13, 10, 11), 12, 6)
-        oval("espresso", (s*17, -39, 199), (4.2, 4.2, 5), 10, 6)
-        oval("glint", (s*17-1, -42.6, 200.7), (1.3, 1, 1.3), 8, 4)
-        brow = oval("cream", (s*19, -37, 208), (11, 4, 3.8), 10, 6)
-        brow.rotation_euler.y = s*.2
-        brow.rotation_euler.z = s*.35
-        lock = loft("cream", [(0, 6, 5, 0, 0), (7, 11, 10, 0, 1), (17, 10, 11, -3, -2),
-                              (26, 8, 8, -9, -6), (33, 4, 4, -15, -8), (37, 1, 1, -19, -4)],
-                    12, at=(0, -53, 177), axis=(1, 0, 0))
-        if s < 0:
-            for v in lock.data.vertices:
-                v.co.z *= -1
-            lock.data.flip_normals()
-    mouth = oval("espresso", (0, -54, 165), (10, 5, 4), 12, 6)
-    for v in mouth.data.vertices:
-        v.co.z += .004*(v.co.x/.01)**2
-    oval("rose", (0, -49, 187), (15, 15, 13), 16, 9)
-    # A turned-up rolled brim and a soft lean at the tip.
-    hat = loft("crimson", [(211, 46, 41, 0, 0), (214, 53, 47, 0, 0),
-                           (220, 55, 49, 0, 0), (227, 53, 47, 0, 0),
-                           (230, 49, 44, 0, 0), (233, 50, 45, 0, 0),
-                           (241, 47, 42, 0, 0), (260, 39, 35, -1, 1),
-                           (285, 30, 27, -5, 4), (308, 22, 19, -12, 8),
-                           (324, 15, 13, -22, 10), (334, 10, 9, -32, 10),
-                           (339, 5, 5, -41, 8), (340, 2, 2, -45, 7)],
-               20, bands={1: "welt", 2: "welt", 3: "welt"})
-    for v in hat.data.vertices:
-        v.co.z -= max(0, .26-v.co.z)*(.055*sin(55*v.co.x)+1.8*v.co.y)
+    # Join duplicated positions first. UVs stay on the face corners, so
+    # collapse can't pull the two sides of a texture seam apart.
+    bm = bmesh.new()
+    bm.from_mesh(data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    if any(not e.is_manifold for e in bm.edges):
+        raise ValueError("Open gnome after welding. Check the source GLB and merge distance.")
+    bm.to_mesh(data)
+    bm.free()
+    data.update()
+    mod = obj.modifiers.new("Stoneware", 'DECIMATE')
+    mod.ratio = 4500 / len(data.polygons)
+    mod.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    data = obj.data
+    # Blender -Y is game +Z. Keep the original asymmetric footprint
+    # (65 mm behind the pivot, 73 mm in front) including the spyglass.
+    data.transform(Matrix.Rotation(-pi/2, 4, 'Z') @ obj.matrix_world)
+    obj.matrix_world = Matrix.Identity(4)
+    low, high = [list(map(f, zip(*(v.co for v in data.vertices)))) for f in (min, max)]
+    for v in data.vertices:
+        v.co = [(x-a)*size/(b-a)+start for x, a, b, size, start in
+                zip(v.co, low, high, (.150, .138, .340), (-.075, -.073, 0))]
+        if v.co.z < .0005:
+            v.co.z = 0
+        # Round out the rear lip so the coarse level retains the footprint.
+        if v.co.z < .025 and v.co.y > .050:
+            v.co.y += (.065-v.co.y)*(v.co.y-.050)/.015
+    data.update()
+
+    bm = bmesh.new()
+    bm.from_mesh(data)
+    # Leave space between the cuff and coat after the importer's second collapse.
+    cuff = [v for v in bm.verts if (v.co-Vector((.044, -.028, .145))).length < .018]
+    bmesh.ops.smooth_vert(bm, verts=cuff, factor=.42, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    # Relax only the crossing folds. Cutting them would open the ceramic shell.
+    folds = crossings(bm)
+    if folds:
+        bmesh.ops.smooth_vert(bm, verts=folds, factor=.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if crossings(bm) or any(not e.is_manifold for e in bm.edges):
+        raise ValueError("Open or intersecting gnome. Check the weld and cuff clearance.")
+    bm.to_mesh(data)
+    bm.free()
+    data.update()
+    # Keep the streamed skin name. The brass and glaze share one ORM atlas.
+    obj.active_material.name = "studio_brass"
+    obj.active_material["close"] = "worn"  # Chipped paint detail at close range.
+
+
+def crossings(bm):
+    bm.faces.ensure_lookup_table()
+    tree = BVHTree.FromBMesh(bm)
+    affected = set()
+    for i, j in tree.overlap(tree):
+        a, b = bm.faces[i], bm.faces[j]
+        if i < j and not set(a.verts).intersection(b.verts):
+            affected.update(a.verts)
+            affected.update(b.verts)
+    return [v for v in bm.verts if v in affected]
 
 
 def curtain_panel():
@@ -482,7 +458,9 @@ def build(out, render):
         raise RuntimeError("Use Blender 5.2.6 to reproduce yard_extras.pack")
     for name in VIEWS:
         prepare(name)
-        bpy.ops.export_scene.gltf(filepath=str(out/(name+".gltf")), export_format="GLTF_SEPARATE",
+        fal = name == "garden_gnome"
+        bpy.ops.export_scene.gltf(filepath=str(out/(name+(".glb" if fal else ".gltf"))),
+                                  export_format="GLB" if fal else "GLTF_SEPARATE", export_extras=fal,
                                   export_apply=True, export_yup=True, export_animations=False)
         if render:
             preview(name, out)
@@ -506,6 +484,10 @@ def bake(out):
     tool = house.contact_tool(out)
     files = []
     for name in VIEWS:
+        if name == "garden_gnome":
+            # The GLB already has its final transform and embedded PBR maps.
+            files.append(out/"garden_gnome.glb")
+            continue
         house.place(None, out, name, name+".gltf")
         for key, tile in TILES.items():
             if "studio_"+key in batches[name]:
@@ -515,8 +497,8 @@ def bake(out):
         files.append(out/(name+".gltf"))
     path = out/"yard_extras.pack"
     subprocess.run(["cargo", "das", "import", path, "pixels=4300", "pixels.curtain_panel=950",
-                    *files], cwd=HERE.parents[4], check=True)
-    return house.two_levels(tool, path)
+                    "pixels.garden_gnome=1000", *files], cwd=HERE.parents[4], check=True)
+    return house.edit_levels(tool, path)
 
 
 if __name__ == "__main__":

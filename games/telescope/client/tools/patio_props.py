@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["pillow==11.3.0"]
 # ///
-"""From the root, taskset -c 0-3 uv run games/telescope/client/tools/patio_props.py
+"""From the root, taskset -c 8-11 uv run games/telescope/client/tools/patio_props.py
 Add --check for a temporary rebuild and byte comparison, --render for Cycles
 stills in /tmp/patio_props_preview. Blender 5.2.6, metres, Z up, front -Y.
 """
@@ -97,16 +97,22 @@ def patterns(out):
     chart().save(out/"chart.png")
     dial().save(out/"dial.png")
     rng = Random(827)
-    for tile, rgb in [("oak", (180, 113, 64)), ("walnut", (108, 62, 40)),
-                      ("cloth", (45, 59, 79)), ("brush", (228, 228, 227))]:
+    for tile, rgb in [("oak", (162, 115, 79)), ("walnut", (102, 68, 49)),
+                      ("cloth", (46, 63, 76)), ("brush", (228, 228, 227))]:
         maps = [Image.new("RGB", (256, 256)) for _ in range(3)]
         pores = [rng.uniform(-10, 10) for _ in range(256)]
         for y in range(256):
             for x in range(256):
                 if tile == "cloth":
-                    relief = 10*cos(pi*x/2)*sin(pi*y/2)
+                    tone = round(10*cos(pi*x/2)*sin(pi*y/2))
+                    normal = (128+tone, 128-tone//2, 254)
+                    orm = (255, 207-tone, 0)
                 elif tile == "brush":
-                    relief = pores[y]
+                    # Shallow horizontal machining marks. The slope runs
+                    # across the scratches and the troughs scatter more light.
+                    tone = round(pores[y])
+                    normal = (128, 128+round((pores[y-1]-pores[(y+1)%256])*.45), 255)
+                    orm = (255, 210-tone, 255)
                 else:
                     # Long grain follows the board UV. Bend the closely
                     # spaced latewood rings around two small pin knots.
@@ -121,14 +127,11 @@ def patterns(out):
                     relief = (pores[int(u)%256]+11*sin(tau*5*u/256)
                               + 8*annual-19*annual**8-28*knot)
                     tone = 3*round(relief/3)
-                    maps[0].putpixel((x, y), tuple(max(0, c+tone) for c in rgb))
-                    maps[1].putpixel((x, y), (128+round(14*annual**5), 128, 254))
-                    maps[2].putpixel((x, y), (255, 165-tone//2, 0))
-                    continue
-                tone = round(relief)
-                maps[0].putpixel((x, y), tuple(c+tone for c in rgb))
-                maps[1].putpixel((x, y), (128+tone, 128-tone//2, 254))
-                maps[2].putpixel((x, y), (255, 207-tone, 0))
+                    normal = (128+round(14*annual**5), 128, 254)
+                    orm = (255, 190-tone//2, 0)
+                maps[0].putpixel((x, y), tuple(max(0, c+tone) for c in rgb))
+                maps[1].putpixel((x, y), normal)
+                maps[2].putpixel((x, y), orm)
         for image, suffix in zip(maps, ("", "-n", "-r")):
             image.save(out/(tile+suffix+".png"))
 
@@ -146,20 +149,20 @@ def finishes():
 
     for name in ("cedar", "walnut", "navy", "chart", "dial"):
         paint(name, (1, 1, 1), .88)
-    paint("steel", (.72, .77, .83), .32, .91)
-    paint("brass", (.95, .55, .17), .27, .86)
+    paint("steel", (.70, .73, .75), .5, .91)
+    paint("brass", (.84, .51, .21), .46, .86)
     paint("iron", (.064, .074, .078), .39, .76)
-    paint("anodized", (.22, .29, .35), .33, .78)
+    paint("anodized", (.20, .26, .30), .41, .78)
     paint("rubber", (.018, .023, .029), .74)
-    paint("claret", (.58, .027, .018), .27, .68)
+    paint("claret", (.45, .048, .027), .37, .6)
     paint("lens", (.96, .016, .003), .16)
     paint("clothbound", (.023, .112, .124))
     paint("vellum", (.79, .7, .51))
     paint("coffee", (.027, .008, .003), .12)
     paint("soil", (.073, .036, .021), .95)
-    paint("pine", (.037, .126, .059))
-    paint("sage", (.115, .235, .098))
-    paint("lime", (.202, .338, .105))
+    paint("pine", (.037, .126, .059), .68)
+    paint("sage", (.115, .235, .098), .66)
+    paint("lime", (.202, .338, .105), .64)
 
 
 def beam(mat, a, b, width, depth):
@@ -457,6 +460,7 @@ def bake(out):
         for key in ("studio_steel", "studio_brass"):
             if key in batches[name]:
                 house.materials[key]["normalTexture"] = "brush-n.png"
+                house.materials[key]["pbrMetallicRoughness"]["metallicRoughnessTexture"] = "brush-r.png"
         clean = house.trim(tool, name, batches[name])
         house.export(out, name, clean)
         files.append(out/(name+".gltf"))
