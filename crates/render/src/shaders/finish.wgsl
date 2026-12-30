@@ -259,25 +259,27 @@ fn heat(light: f32) -> vec3f {
 
 @fragment
 fn develop(p: Full) -> @location(0) vec4f {
+    // All before this is the right way round, so that pictures from before still fit.
+    let uv = vec2f(select(p.uv.x, 1.0 - p.uv.x, look.way.x > 0.5), p.uv.y);
     let step = 1.0 / vec2f(textureDimensions(picture));
-    var color = textureSampleLevel(picture, smooth_, p.uv, 0.0).rgb;
+    var color = textureSampleLevel(picture, smooth_, uv, 0.0).rgb;
     // Sharper, but never past what is around it.
-    let a = textureSampleLevel(picture, smooth_, p.uv + vec2f(step.x, 0.0), 0.0).rgb;
-    let b = textureSampleLevel(picture, smooth_, p.uv - vec2f(step.x, 0.0), 0.0).rgb;
-    let c = textureSampleLevel(picture, smooth_, p.uv + vec2f(0.0, step.y), 0.0).rgb;
-    let d = textureSampleLevel(picture, smooth_, p.uv - vec2f(0.0, step.y), 0.0).rgb;
+    let a = textureSampleLevel(picture, smooth_, uv + vec2f(step.x, 0.0), 0.0).rgb;
+    let b = textureSampleLevel(picture, smooth_, uv - vec2f(step.x, 0.0), 0.0).rgb;
+    let c = textureSampleLevel(picture, smooth_, uv + vec2f(0.0, step.y), 0.0).rgb;
+    let d = textureSampleLevel(picture, smooth_, uv - vec2f(0.0, step.y), 0.0).rgb;
     let low = min(color, min(min(a, b), min(c, d)));
     let high = max(color, max(max(a, b), max(c, d)));
     color = clamp(color + (color * 4.0 - a - b - c - d) * look.extra.w, low, high);
-    color = mix(color, textureSampleLevel(glow, smooth_, p.uv, 0.0).rgb, look.extra.x);
-    let off = p.uv - 0.5;
+    color = mix(color, textureSampleLevel(glow, smooth_, uv, 0.0).rgb, look.extra.x);
+    let off = uv - 0.5;
     let corner = dot(off, off) * 2.0;
     color *= eye_now[0] * (1.0 - look.extra.y * corner * corner * 1.6 - look.extra.y * corner * 0.3);
     if (look.light.w > 0.0) {
         // How bright it is around here, among what is about as bright. That moves part of the way to the middle, and what
         // is lighter or darker than its surroundings stays so.
         let level = level_of(bright(color));
-        let around = textureSampleLevel(levels, smooth_, vec3f(p.uv, level), 0.0).xy;
+        let around = textureSampleLevel(levels, smooth_, vec3f(uv, level), 0.0).xy;
         let mean = select(level, around.x / around.y, around.y > 1e-4);
         let steps = (level_of(AIM) - mean) * (LEVEL_HIGH - LEVEL_LOW) * look.light.w;
         color *= exp2(clamp(steps, -2.5, 2.0));

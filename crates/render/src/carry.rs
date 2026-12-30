@@ -10,7 +10,8 @@ pub struct Carry {
 }
 
 impl Carry {
-    pub fn new(device: &wgpu::Device, formats: &[TextureFormat]) -> Self {
+    pub fn new(gpu: &crate::Gpu, formats: &[TextureFormat]) -> Self {
+        let device = &gpu.device;
         let slots = [(0, Slot::Picture), (1, Slot::Smooth)];
         let layout = kit::layout(device, "carry", wgpu::ShaderStages::FRAGMENT, &slots);
         let code = kit::shader(device, "carry.wgsl", &[include_str!("shaders/carry.wgsl")]);
@@ -26,7 +27,7 @@ impl Carry {
                 bias: Default::default(),
                 both_sides: true,
             };
-            (*format, paint.make(device))
+            (*format, paint.make(gpu))
         });
         let kinds = kinds.collect();
         Self { layout, kinds }

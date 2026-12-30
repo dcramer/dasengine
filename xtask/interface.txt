@@ -1580,12 +1580,16 @@ das_render::Detail | enum Detail { Quick, Full }
 das_render::Dry | struct Dry { pub middle: Vec3, pub turn: Quat, pub half: Vec3 }
 das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: DVec3 }
 das_render::Finer | enum Finer { Here, Lies(usize), Comes, No }
+das_render::Frame | struct Frame { pub view: wgpu::TextureView }
+das_render::Frame::show | fn show(self, gpu: &Gpu)
 das_render::GROUND | const GROUND: u8
 das_render::GROUND_REPEATS | const GROUND_REPEATS: f64
 das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3 }
 das_render::Globe::lets_by | fn lets_by(&self, sun: Vec3) -> f32
 das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
+das_render::Gpu::keep_pipelines | fn keep_pipelines(&mut self, folder: &std::path::Path) -> bool
 das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
+das_render::Gpu::save_pipelines | fn save_pipelines(&self) -> Result<(), String>
 das_render::Gpu::without_screen | async fn without_screen() -> Result<Self, String>
 das_render::Item | struct Item { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub rounding: f32, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub highlight: Vec3, pub lines: f32, pub material: u32, pub clear: f32 }
 das_render::Jet | struct Jet { pub id: u64, pub kind: Arc<SpeckKind>, pub at: Vec3, pub way: Vec3, pub moves: Vec3, pub pull: Vec3, pub power: f32 }
@@ -1686,8 +1690,15 @@ das_render::Renderer::with_detail | fn with_detail(gpu: Gpu, format: wgpu::Textu
 das_render::Rough | struct Rough { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub color: Vec3 }
 das_render::RoughPart | struct RoughPart { pub middle: Vec3, pub size: Vec3, pub color: Vec3, pub stops: f32, pub leaves: bool }
 das_render::STANDARD_SPECKS | const STANDARD_SPECKS: &str
-das_render::Scene | struct Scene { pub eye: Eye, pub sky: Sky, pub atmosphere: Option<Atmosphere>, pub sea: Option<Sea>, pub air: Air, pub look: Look, pub items: Vec<Item>, pub bodies: Vec<Body>, pub copies: Vec<Copies>, pub bones: Vec<Bone>, pub lights: Vec<Light>, pub puffs: Vec<Puff>, pub jets: Vec<Jet>, pub marks: Vec<Mark>, pub streams: Vec<Stream>, pub dry_holes: Vec<(Vec3, f32)>, pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>, pub orders: Vec<(MeshId, Vec<u8>)>, pub rough: Vec<Rough>, pub wind: Vec3, pub grass: f32, pub rain: Rain, pub seconds: f64 }
+das_render::Scene | struct Scene { pub eye: Eye, pub sky: Sky, pub atmosphere: Option<Atmosphere>, pub sea: Option<Sea>, pub air: Air, pub look: Look, pub items: Vec<Item>, pub bodies: Vec<Body>, pub copies: Vec<Copies>, pub bones: Vec<Bone>, pub lights: Vec<Light>, pub puffs: Vec<Puff>, pub jets: Vec<Jet>, pub marks: Vec<Mark>, pub streams: Vec<Stream>, pub dry_holes: Vec<(Vec3, f32)>, pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>, pub orders: Vec<(MeshId, Vec<u8>)>, pub rough: Vec<Rough>, pub wind: Vec3, pub grass: f32, pub rain: Rain, pub flip_x: bool, pub seconds: f64 }
 das_render::Scene::empty | fn empty(eye: Eye) -> Self
+das_render::Screen | struct Screen { }
+das_render::Screen::format | fn format(&self) -> TextureFormat
+das_render::Screen::next_frame | fn next_frame(&mut self, gpu: &Gpu) -> Option<Frame>
+das_render::Screen::open | async fn open(window: impl Into<SurfaceTarget<'static>>, width: u32, height: u32) -> Result<(Gpu, Self), String>
+das_render::Screen::resize | fn resize(&mut self, width: u32, height: u32)
+das_render::Screen::size | fn size(&self) -> (u32, u32)
+das_render::Screen::wait_for_screen | fn wait_for_screen(&mut self, waits: bool)
 das_render::Sea | struct Sea { pub at: DVec3, pub turn: Quat, pub up: Vec3, pub height: f32, pub radius: f32, pub color: Vec3, pub clear: f32, pub waves: f32, pub foam: f32, pub dry: Option<Dry> }
 das_render::Shape | struct Shape { }
 das_render::Shape::flat | fn flat(width: u32, height: u32, format: TextureFormat) -> Self

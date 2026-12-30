@@ -20,6 +20,8 @@ mod pack;
 mod picture;
 mod rays;
 mod renderer;
+#[cfg(not(target_arch = "wasm32"))]
+mod screen;
 mod sea;
 mod skins;
 mod specks;
@@ -37,6 +39,8 @@ pub use pack::{Card, Finer, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
 pub use renderer::{Detail, Renderer, Unshaped};
+#[cfg(not(target_arch = "wasm32"))]
+pub use screen::{Frame, Screen};
 pub use skins::{Number as SkinNumber, SkinCount};
 pub use specks::{Jet, MOST_SPECKS, SpeckKind, SpeckShape};
 
@@ -630,6 +634,9 @@ pub struct Scene {
     /// there are none.
     pub grass: f32,
     pub rain: Rain,
+    /// Shows left and right the other way round, as a mirror does, or a telescope with one. Only the finished picture is
+    /// flipped, so everything in the scene stays where it is, and nothing starts anew when this changes.
+    pub flip_x: bool,
     /// A clock that only goes forward.
     pub seconds: f64,
 }
@@ -659,6 +666,7 @@ impl Scene {
             wind: Vec3::ZERO,
             grass: 0.0,
             rain: Rain::default(),
+            flip_x: false,
             seconds: 0.0,
         }
     }

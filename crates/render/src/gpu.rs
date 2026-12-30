@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     mem::take,
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -10,7 +11,18 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     /// Draws with the processor and not with a graphics card, as in tests.
     pub slow: bool,
+    /// Pipelines that were made before, also in earlier runs of the program.
+    pipelines: Option<(wgpu::PipelineCache, PathBuf)>,
 }
+
+/// What a computer needs that has no graphics card for us.
+const DRIVER: &str = if cfg!(target_os = "macos") {
+    "This needs a Mac with Metal and a current macOS"
+} else if cfg!(target_os = "windows") {
+    "Update the driver of your graphics card, so that it can do DirectX 12 or Vulkan"
+} else {
+    "Install a driver for Vulkan, also one that draws with the processor"
+};
 
 impl Gpu {
     /// A graphics card with no screen, for tests and tools.
@@ -35,11 +47,13 @@ impl Gpu {
                  \"graphics acceleration\" in its settings, and update the driver of your graphics card."
                     .to_owned()
             } else {
-                format!("no graphics card can be used. Install a driver for Vulkan, also one that draws with the processor ({error})")
+                format!("no graphics card can be used. {DRIVER} ({error})")
             }
         })?;
-        // Measures how long the card is busy, and reads packed textures. Not every card can.
-        let useful = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC;
+        // Measures how long the card is busy, reads packed textures, and keeps pipelines. Not every card can.
+        let useful = wgpu::Features::TIMESTAMP_QUERY
+            | wgpu::Features::TEXTURE_COMPRESSION_BC
+            | wgpu::Features::PIPELINE_CACHE;
         let required_features = adapter.features() & useful;
         // The skins of imported models lie in one stack. Almost every card has room for more than the 256 that all must have.
         let layers = adapter.limits().max_texture_array_layers.clamp(256, crate::skins::LAYERS);
@@ -50,8 +64,74 @@ impl Gpu {
             .await
             .map_err(|error| format!("the graphics card refused to start ({error})"))?;
         let slow = adapter.get_info().device_type == wgpu::DeviceType::Cpu;
-        Ok((Self { device, queue, slow }, adapter))
+        Ok((Self { device, queue, slow, pipelines: None }, adapter))
     }
+
+    pub(crate) fn pipelines(&self) -> Option<&wgpu::PipelineCache> {
+        self.pipelines.as_ref().map(|(known, _)| known)
+    }
+
+    /// Takes pipelines that an earlier run left in this folder, so that they need not be made again, and remembers those
+    /// that are made from now on for [`save_pipelines`](Self::save_pipelines). Call it before there is a
+    /// [`Renderer`](crate::Renderer). Give each version of a game a folder of its own, because nothing old is ever taken
+    /// out. Returns false where the system does this by itself, as with Metal and DirectX.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_pipelines(&mut self, folder: &std::path::Path) -> bool {
+        let name = wgpu::util::pipeline_cache_key(&self.device.adapter_info());
+        let can = self.device.features().contains(wgpu::Features::PIPELINE_CACHE);
+        let Some(name) = name.filter(|_| can) else { return false };
+        let file = folder.join(name + ".pipelines");
+        let before = std::fs::read(&file).ok().and_then(|bytes| unsealed(&bytes).map(<[u8]>::to_vec));
+        let wanted = wgpu::PipelineCacheDescriptor {
+            label: Some("pipelines"),
+            data: before.as_deref(),
+            fallback: true,
+        };
+        // Safety: the seal says that these are the bytes which `get_data` gave us, and all of them. The driver looks
+        // whether they are from itself, and begins with nothing if not.
+        let known = unsafe { self.device.create_pipeline_cache(&wanted) };
+        self.pipelines = Some((known, file));
+        true
+    }
+
+    /// Writes them down for the next run. Best once everything is drawn in full, and at the end. Does nothing without
+    /// [`keep_pipelines`](Self::keep_pipelines).
+    ///
+    /// # Errors
+    /// If the file cannot be written. The game can go on, and only its next start takes longer.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn save_pipelines(&self) -> Result<(), String> {
+        let Some((known, file)) = &self.pipelines else { return Ok(()) };
+        let Some(data) = known.get_data() else { return Ok(()) };
+        let write = || {
+            file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+            // First beside it, so that nobody ever finds half a file.
+            let new = file.with_extension("new");
+            std::fs::write(&new, sealed(&data))?;
+            std::fs::rename(&new, file)
+        };
+        write().map_err(|error| {
+            format!("cannot write {} ({error}). Is the folder writable, and is there room?", file.display())
+        })
+    }
+}
+
+/// Data for a file, with a sum before it that shows whether all of it came back.
+#[cfg(not(target_arch = "wasm32"))]
+fn sealed(data: &[u8]) -> Vec<u8> {
+    [&sum(data).to_le_bytes(), data].concat()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn unsealed(bytes: &[u8]) -> Option<&[u8]> {
+    let (seal, data) = bytes.split_first_chunk::<8>()?;
+    (*seal == sum(data).to_le_bytes() || cfg!(fault = "damaged_pipelines_are_used")).then_some(data)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn sum(data: &[u8]) -> u64 {
+    data.iter()
+        .fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
 // Leave room for every lens pass, including the reductions for a large blur.
@@ -187,5 +267,34 @@ impl Stopwatch {
     /// The milliseconds of each step in recent pictures. "everything" is the whole picture.
     pub fn times(&self) -> BTreeMap<&'static str, Vec<f64>> {
         self.times.lock().map(|mut times| take(&mut *times)).unwrap_or_default()
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pipelines_outlive_the_program_and_damaged_ones_are_left() {
+        let folder = std::env::temp_dir().join(format!("das_render-pipelines-{}", std::process::id()));
+        let start = || {
+            let mut gpu = crate::wait(Gpu::without_screen()).expect("a software renderer is enough");
+            gpu.keep_pipelines(&folder).then_some(gpu)
+        };
+        // Metal and DirectX do this by themselves.
+        let Some(gpu) = start() else { return };
+        let code = crate::kit::shader(&gpu.device, "test", &["@compute @workgroup_size(1) fn one() {}"]);
+        crate::kit::compute(&gpu, &code, "one", &[]);
+        gpu.save_pipelines().unwrap();
+        let file = gpu.pipelines.as_ref().unwrap().1.clone();
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(unsealed(&bytes).is_some_and(|data| !data.is_empty()));
+        assert!(start().is_some(), "the next run takes them");
+        for damaged in [&bytes[..bytes.len() - 1], &bytes[..5], &[]] {
+            assert!(unsealed(damaged).is_none());
+            std::fs::write(&file, damaged).unwrap();
+            assert!(start().is_some(), "it starts without them");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

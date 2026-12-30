@@ -11,6 +11,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 Games can soon run in a window of their own, with their server inside. These are the parts for that. The browser goes on as before.
 
+- `das_render::Scene` has a new `flip_x`, which shows left and right the other way round, as in a mirror. Add `flip_x: false` if you list every field. A page that flipped its canvas with CSS has to stop that, or the picture is flipped twice.
+- `das_render::Screen` and `das_render::Frame` are new: what a window shows, whatever library made it. `das_render::Gpu::keep_pipelines` and `save_pipelines` keep finished pipelines from one run to the next, on Vulkan. Outside the browser `das_render` now draws with Metal on a Mac, and with DirectX 12 or Vulkan on Windows. It was only compiled for those two, and has not run there yet. Nothing to do.
 - `das_client::Page::interactive` makes a page that a person sits at, and `is_interactive` asks for it. A game with a title screen opens it in `View::start` if that is true, and no longer asks whether it was built for a browser.
 - `das_client::Models` shows its `unfinished` and `even`, and has `fine`. `das_client::Page` has `news`, `take_sounds`, `take_clips` and `take_words`, with `das_client::News` and `das_client::Take`. The modules `age`, `allowance`, `batches`, `memory`, `pad` and `voices` of `das_client` are public. All of that is for whoever shows a game without a browser. Nothing to do.
 - `das_server` has the features `keep` and `serve`. `serve` is on by default and has all that needs a network. A program with its server inside turns default features off. `das_server::Host::open` goes on with a world on disk, with the feature `keep`. Nothing to do.

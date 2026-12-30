@@ -16,11 +16,14 @@ wgpu.workspace = true
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wgpu = { workspace = true, features = ["webgpu"] }
 
-# Outside the browser we only draw to pictures, for tests and tools.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = { workspace = true, features = ["std", "vulkan"] }
+# Outside the browser: windows, and pictures for tests and tools. Each system gets what its own drivers speak.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { workspace = true, features = ["std", "metal"] }
 
-[dev-dependencies]
+[target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { workspace = true, features = ["std", "dx12", "vulkan"] }
+
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "windows")))'.dependencies]
 wgpu = { workspace = true, features = ["std", "vulkan"] }
 
 [lints]

@@ -130,19 +130,19 @@ impl Layouts {
 }
 
 impl Pipelines {
-    fn new(device: &Device, on: &Layouts) -> Self {
+    fn new(gpu: &Gpu, on: &Layouts) -> Self {
         let text = include_str!("shaders/hidden.wgsl");
         #[cfg(fault = "a_gap_hides_what_is_behind_it")]
         let text =
             &planted!(text, "shaders/hidden.wgsl", "min(min(a, b), min(c, d))", "max(max(a, b), max(c, d))");
         #[cfg(fault = "nothing_is_hidden")]
         let text = &planted!(text, "shaders/hidden.wgsl", "return far >", "return far * 0.0 >");
-        let code = kit::shader(device, "hidden.wgsl", &[include_str!("shaders/common.wgsl"), text]);
+        let code = kit::shader(&gpu.device, "hidden.wgsl", &[include_str!("shaders/common.wgsl"), text]);
         Self {
-            first_level: compute(device, &code, "first_level", &[&on.first_level]),
-            next_level: compute(device, &code, "next_level", &[&on.next_level]),
-            bodies: compute(device, &code, "choose_bodies", &[&on.bodies]),
-            copies: compute(device, &code, "choose_copies", &[&on.copies]),
+            first_level: compute(gpu, &code, "first_level", &[&on.first_level]),
+            next_level: compute(gpu, &code, "next_level", &[&on.next_level]),
+            bodies: compute(gpu, &code, "choose_bodies", &[&on.bodies]),
+            copies: compute(gpu, &code, "choose_copies", &[&on.copies]),
         }
     }
 }
@@ -167,9 +167,10 @@ impl Levels {
 }
 
 impl Hidden {
-    pub fn new(device: &Device, depth: &TextureView, size: (u32, u32)) -> Self {
+    pub fn new(gpu: &Gpu, depth: &TextureView, size: (u32, u32)) -> Self {
+        let device = &gpu.device;
         let layouts = Layouts::new(device);
-        let pipelines = Pipelines::new(device, &layouts);
+        let pipelines = Pipelines::new(gpu, &layouts);
         let levels = Levels::new(device, &layouts, depth, size);
         let (read, points) = (BufferUsages::STORAGE, BufferUsages::STORAGE | BufferUsages::VERTEX);
         let orders = BufferUsages::STORAGE | BufferUsages::INDIRECT | BufferUsages::COPY_SRC;
@@ -189,8 +190,8 @@ impl Hidden {
     }
 
     /// Makes the pipelines and uses none, see [`Renderer::ask_for_pipelines`](crate::Renderer::ask_for_pipelines).
-    pub fn ask_for_pipelines(device: &Device) {
-        let _ = Pipelines::new(device, &Layouts::new(device));
+    pub fn ask_for_pipelines(gpu: &Gpu) {
+        let _ = Pipelines::new(gpu, &Layouts::new(&gpu.device));
     }
 
     /// There is another picture of the depth.

@@ -133,3 +133,32 @@ fn small_things_stand_on_the_ground() {
     assert!(without.0 + 6 > without.1, "an empty floor has shadows on it: {without:?}");
     assert!(with.0 + 35 < without.0, "a small thing has no shadow: {with:?} against {without:?}");
 }
+
+#[test]
+fn a_mirror_shows_the_same_picture_the_other_way_round() {
+    // Something else on every side, one thing that shines, and a look that differs from the middle to the corners.
+    let ball = |at, color| Item { at, color, rounding: 0.5, ..Item::default() };
+    let items = vec![
+        ball(Vec3::new(-1.6, 0.4, -4.0), Vec3::new(0.9, 0.05, 0.05)),
+        ball(Vec3::new(1.1, -0.5, -3.0), Vec3::new(0.05, 0.05, 0.9)),
+        Item { glow: 4.0, ..block(Vec3::new(2.4, 1.0, -5.0), Vec3::new(0.4, 0.4, 0.4), 0.9) },
+        block(Vec3::new(0.0, -1.5, -5.0), Vec3::new(20.0, 0.1, 20.0), 0.4),
+    ];
+    let mut usual = scene(items);
+    usual.look = Look { corners: 0.5, glow: 0.1, even: 0.4, sharpness: 0.2, ..usual.look };
+    let flipped = Scene { flip_x: true, ..usual.clone() };
+    let mut renderer = renderer();
+    let before = renderer.draw_picture(&usual, 12).unwrap();
+    let after = renderer.draw_picture(&flipped, 12).unwrap();
+    // It changes at once, without a trace of how it was.
+    let turned = renderer.draw_film(&usual, 12, |i, scene| scene.flip_x = i == 12).unwrap();
+    assert!(before.pixels != after.pixels, "nothing was flipped");
+    for (name, picture) in [("from the start", &after), ("in the last picture", &turned)] {
+        let off = (0..TALL).flat_map(|y| (0..WIDE).map(move |x| (x, y))).map(|(x, y)| {
+            let (own, other) = (before.pixel(x, y), picture.pixel(WIDE - 1 - x, y));
+            own.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0)
+        });
+        let worst = off.max().unwrap();
+        assert!(worst <= 1, "flipped {name}, a pixel differs by {worst} of 255");
+    }
+}

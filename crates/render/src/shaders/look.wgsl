@@ -6,6 +6,7 @@ struct Look {
     dark: vec4f,      // a tint of dark parts. w: contrast
     light: vec4f,     // a tint of bright parts. w: how much bright and dark parts are evened out
     lens: vec4f,      // metres to what is sharp, how large a point far behind it gets, shutter time, blur radius
+    way: vec4f,       // 1 if left and right change places
 }
 
 // How bright something is, in steps of twice as much, as a place in the block of `levels`.

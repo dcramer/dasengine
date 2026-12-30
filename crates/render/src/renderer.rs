@@ -54,7 +54,7 @@ const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
 const ITEM_FLOATS: usize = 32;
 const VIEW_FLOATS: usize = 284;
-const LOOK_FLOATS: usize = 28;
+const LOOK_FLOATS: usize = 32;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
 /// Lists of lamps for the cells of the view, and for the blocks of the world around it. See common.wgsl.
 const CELL_WORDS: u64 = (16 * 9 * 24 + 24 * 12 * 24) * 8;
@@ -644,7 +644,8 @@ impl Layouts {
 }
 
 impl Pipelines {
-    fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat, detail: Detail) -> Self {
+    fn new(gpu: &Gpu, on: &Layouts, format: wgpu::TextureFormat, detail: Detail) -> Self {
+        let device = &gpu.device;
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
         #[cfg(fault = "tints_colour_bare_metal")]
@@ -933,7 +934,7 @@ impl Pipelines {
         let same = Some((wgpu::CompareFunction::Equal, false));
         let solid = |vertex, points: &[_], code, fragment, groups: &[_], targets: &[_], depth| {
             Paint { code, vertex, fragment, groups, points, targets, depth, both_sides: false, ..nothing }
-                .make(device)
+                .make(gpu)
         };
         let first = |vertex, fragment, points: &[_]| {
             let targets = [(LIGHT, NO_BLEND), (PAIR, NO_BLEND)];
@@ -964,26 +965,26 @@ impl Pipelines {
                 both_sides: fragment == Some("holes_in_shadow"),
                 ..nothing
             }
-            .make(device)
+            .make(gpu)
         };
         let full = |fragment, own: &BindGroupLayout, target, blend| {
             let groups = [&on.scene, own];
             let targets = [(target, blend)];
             let fragment = Some(fragment);
             Paint { code: &finish, vertex: "full", fragment, groups: &groups, targets: &targets, ..nothing }
-                .make(device)
+                .make(gpu)
         };
         let of_mirrors = |fragment, own: &BindGroupLayout, blend| {
             let (groups, targets) = ([&on.scene, own], [(LIGHT, blend)]);
             let fragment = Some(fragment);
             Paint { code: &mirrors, vertex: "full", fragment, groups: &groups, targets: &targets, ..nothing }
-                .make(device)
+                .make(gpu)
         };
         let through_lens = |fragment, own: &BindGroupLayout, target| {
             let (groups, targets) = ([&on.scene, own], [(target, NO_BLEND)]);
             let fragment = Some(fragment);
             Paint { code: &lens, vertex: "full", fragment, groups: &groups, targets: &targets, ..nothing }
-                .make(device)
+                .make(gpu)
         };
         let part = |src_factor, dst_factor| wgpu::BlendComponent {
             src_factor,
@@ -1010,7 +1011,7 @@ impl Pipelines {
             let seen = Some((wgpu::CompareFunction::Greater, false));
             solid(vertex, points, &paints, Some("paint_clear"), &groups, &[(LIGHT, on_top)], seen)
         };
-        let compute = |code, entry, groups: &[&BindGroupLayout]| kit::compute(device, code, entry, groups);
+        let compute = |code, entry, groups: &[&BindGroupLayout]| kit::compute(gpu, code, entry, groups);
         Self {
             first: [
                 first("box_point", "first", &boxes),
@@ -1033,7 +1034,7 @@ impl Pipelines {
                 depth: Some((wgpu::CompareFunction::Always, true)),
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             paint: [paint("box_point", &boxes), paint("model_point", &models), paint("copy_point", &copies)],
             clear: [clear("box_point", &boxes), clear("model_point", &models)],
             silhouettes: silhouettes(same),
@@ -1047,7 +1048,7 @@ impl Pipelines {
                 depth: same,
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             smoke_before_lamp: Paint {
                 code: &smoke_shadow,
                 vertex: "smoke_before_lamp",
@@ -1057,7 +1058,7 @@ impl Pipelines {
                 both_sides: true,
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             smoke_shadow: Paint {
                 code: &smoke_shadow,
                 vertex: "smoke_point",
@@ -1067,7 +1068,7 @@ impl Pipelines {
                 both_sides: true,
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             puffs: Paint {
                 code: &paints,
                 vertex: "puff_point",
@@ -1077,7 +1078,7 @@ impl Pipelines {
                 depth: Some((wgpu::CompareFunction::GreaterEqual, false)),
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             specks: Paint {
                 code: &specks,
                 vertex: "speck_point",
@@ -1088,7 +1089,7 @@ impl Pipelines {
                 both_sides: true,
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             make_specks: compute(&move_specks, "make_specks", &[&on.scene, &on.move_specks]),
             move_specks: compute(&move_specks, "move_specks", &[&on.scene, &on.move_specks]),
             marks: Paint {
@@ -1101,7 +1102,7 @@ impl Pipelines {
                 depth: Some((wgpu::CompareFunction::Always, false)),
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             rain: ["drop_point", "splash_point"].map(|vertex| {
                 Paint {
                     code: &rains,
@@ -1112,7 +1113,7 @@ impl Pipelines {
                     depth: Some((wgpu::CompareFunction::GreaterEqual, false)),
                     ..nothing
                 }
-                .make(device)
+                .make(gpu)
             }),
             sea_moved: Paint {
                 code: &seas,
@@ -1123,7 +1124,7 @@ impl Pipelines {
                 targets: &[(PAIR, NO_BLEND)],
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             sea: Paint {
                 code: &seas,
                 vertex: "cover",
@@ -1133,7 +1134,7 @@ impl Pipelines {
                 targets: &[(LIGHT, NO_BLEND)],
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             stream: Paint {
                 code: &streams,
                 vertex: "stream_point",
@@ -1142,7 +1143,7 @@ impl Pipelines {
                 targets: &[(LIGHT, on_top)],
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             find_lamps: compute(&cells, "find_lamps", &[&on.scene, &on.cells]),
             find_lamps_around: compute(&cells, "find_lamps_around", &[&on.scene, &on.cells]),
             light_faces: compute(&bounce, "light_faces", &[&on.scene, &on.bounce]),
@@ -1168,7 +1169,7 @@ impl Pipelines {
                 targets: &[(LIGHT, NO_BLEND), (PAIR, NO_BLEND)],
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             add_clouds: Paint {
                 code: &clouds,
                 vertex: "full",
@@ -1177,7 +1178,7 @@ impl Pipelines {
                 targets: &[(LIGHT, in_front)],
                 ..nothing
             }
-            .make(device),
+            .make(gpu),
             find_shade: full("find_shade", &on.find_shade, PAIR, NO_BLEND),
             smooth_shade: full("smooth_shade", &on.smooth_shade, PAIR, NO_BLEND),
             trace_mirrors: {
@@ -1192,7 +1193,7 @@ impl Pipelines {
                     targets: &targets,
                     ..nothing
                 }
-                .make(device)
+                .make(gpu)
             },
             smooth_mirrors: of_mirrors("smooth_mirrors", &on.smooth_mirrors, NO_BLEND),
             add_mirrors: of_mirrors("add_mirrors", &on.add_mirrors, added),
@@ -1225,7 +1226,8 @@ struct Maker {
 const KEPT_AS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Maker {
-    fn new(device: &wgpu::Device) -> Self {
+    fn new(gpu: &Gpu) -> Self {
+        let device = &gpu.device;
         let code = kit::shader(device, "materials.wgsl", &[include_str!("shaders/materials.wgsl")]);
         let store = Slot::StoreStack(KEPT_AS);
         let stage = ShaderStages::COMPUTE;
@@ -1234,9 +1236,9 @@ impl Maker {
             layout(device, "bend", stage, &[(1, store), (2, Slot::Uniform), (4, Slot::Write)]),
             layout(device, "halve", stage, &[(0, store), (2, Slot::Uniform), (3, Slot::PictureStack)]),
         ];
-        let make = kit::compute(device, &code, "make", &[&layouts[0]]);
-        let bend = kit::compute(device, &code, "bend", &[&layouts[1]]);
-        let halve = kit::compute(device, &code, "halve", &[&layouts[2]]);
+        let make = kit::compute(gpu, &code, "make", &[&layouts[0]]);
+        let bend = kit::compute(gpu, &code, "bend", &[&layouts[1]]);
+        let halve = kit::compute(gpu, &code, "halve", &[&layouts[2]]);
         Self { layouts, make, bend, halve }
     }
 }
@@ -1282,7 +1284,7 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
             ..Default::default()
         })
     };
-    let Maker { layouts: [for_make, for_bend, for_halve], make, bend, halve } = Maker::new(device);
+    let Maker { layouts: [for_make, for_bend, for_halve], make, bend, halve } = Maker::new(gpu);
     let heights = kit::buffer(device, "heights", u64::from(pixels * pixels) * 16, BufferUsages::STORAGE);
     let mut work = device.create_command_encoder(&Default::default());
     {
@@ -1797,9 +1799,9 @@ impl Renderer {
     /// Asks for every pipeline that a renderer needs and uses none of them. A browser can make them side by side, if
     /// somebody asks for all of them before the first is used.
     pub fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail) {
-        let _ = Maker::new(&gpu.device);
-        Hidden::ask_for_pipelines(&gpu.device);
-        let _ = Pipelines::new(&gpu.device, &Layouts::new(&gpu.device), format, detail);
+        let _ = Maker::new(gpu);
+        Hidden::ask_for_pipelines(gpu);
+        let _ = Pipelines::new(gpu, &Layouts::new(&gpu.device), format, detail);
     }
 
     pub fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self {
@@ -1815,7 +1817,7 @@ impl Renderer {
         let full = self
             .full
             .take()
-            .unwrap_or_else(|| Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full));
+            .unwrap_or_else(|| Pipelines::new(&self.gpu, &self.layouts, self.format, Detail::Full));
         self.quick = Some(std::mem::replace(&mut self.pipelines, full));
     }
 
@@ -1850,10 +1852,10 @@ impl Renderer {
         let (sharp, round) = (sharp_box(), rounded_box());
         let targets = Targets::new(device, &layouts, &fixed, (wide, tall), (false, false));
         Self {
-            pipelines: Pipelines::new(device, &layouts, format, detail),
+            pipelines: Pipelines::new(&gpu, &layouts, format, detail),
             quick: None,
             full: None,
-            hidden: Hidden::new(device, &targets.depth, (wide, tall)),
+            hidden: Hidden::new(&gpu, &targets.depth, (wide, tall)),
             skips_hidden: true,
             targets,
             scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
@@ -2229,8 +2231,7 @@ impl Renderer {
                 all.extend([(LIGHT, &old.light[i], &new.light[i]), (PAIR, &old.far[i], &new.far[i])]);
             }
         }
-        let carry =
-            self.carry.get_or_insert_with(|| crate::carry::Carry::new(&self.gpu.device, &[LIGHT, PAIR]));
+        let carry = self.carry.get_or_insert_with(|| crate::carry::Carry::new(&self.gpu, &[LIGHT, PAIR]));
         carry.take(&self.gpu, &self.fixed.smooth, &all);
     }
 
@@ -2866,6 +2867,7 @@ impl Renderer {
 
     fn pack_look(&self, scene: &Scene) -> [f32; LOOK_FLOATS] {
         let look = self.look_of(scene);
+        let flips = scene.flip_x && !cfg!(fault = "a_mirror_shows_the_usual_picture");
         let passed = (scene.seconds - self.seconds_before).clamp(0.0, 1.0) as f32;
         let passed = if self.since_cut <= 1 { 100.0 } else { passed };
         // What a camera does for the colour of the light.
@@ -2901,6 +2903,10 @@ impl Renderer {
             look.soft / 1000.0,
             look.trace,
             look.blur.clamp(0.0, 0.05),
+            if flips { 1.0 } else { 0.0 },
+            0.0,
+            0.0,
+            0.0,
         ]
     }
 

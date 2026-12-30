@@ -152,18 +152,19 @@ impl Shape {
 
 pub fn shader(device: &Device, label: &str, parts: &[&str]) -> wgpu::ShaderModule {
     let code = parts.join("\n");
-    // A browser says what is wrong by itself. Here we have to ask.
-    #[cfg(not(target_arch = "wasm32"))]
+    // A browser says what is wrong by itself. Here we have to ask, and to wait for the answer. A finished game does not:
+    // its shaders were tried before, and a mistake would still end it, only with fewer words.
+    #[cfg(all(not(target_arch = "wasm32"), any(debug_assertions, test)))]
     if let Err(problem) = wgpu::naga::front::wgsl::parse_str(&code) {
         panic!("{label} is not valid: {}", problem.emit_to_string_with_path(&code, label));
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), any(debug_assertions, test)))]
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(code.into()),
     });
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), any(debug_assertions, test)))]
     if crate::wait(scope.pop()).is_some() {
         let messages = crate::wait(module.get_compilation_info()).messages;
         let text: Vec<_> = messages.into_iter().map(|message| message.message).collect();
@@ -182,18 +183,18 @@ fn pipeline_layout(device: &Device, groups: &[&BindGroupLayout]) -> wgpu::Pipeli
 }
 
 pub fn compute(
-    device: &Device,
+    gpu: &crate::Gpu,
     code: &wgpu::ShaderModule,
     entry: &str,
     groups: &[&BindGroupLayout],
 ) -> wgpu::ComputePipeline {
-    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+    gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(entry),
-        layout: Some(&pipeline_layout(device, groups)),
+        layout: Some(&pipeline_layout(&gpu.device, groups)),
         module: code,
         entry_point: Some(entry),
         compilation_options: Default::default(),
-        cache: None,
+        cache: gpu.pipelines(),
     })
 }
 
@@ -212,7 +213,7 @@ pub struct Paint<'a> {
 }
 
 impl Paint<'_> {
-    pub fn make(&self, device: &Device) -> wgpu::RenderPipeline {
+    pub fn make(&self, gpu: &crate::Gpu) -> wgpu::RenderPipeline {
         let targets: Vec<_> = self
             .targets
             .iter()
@@ -224,9 +225,9 @@ impl Paint<'_> {
                 })
             })
             .collect();
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(self.fragment.unwrap_or(self.vertex)),
-            layout: Some(&pipeline_layout(device, self.groups)),
+            layout: Some(&pipeline_layout(&gpu.device, self.groups)),
             vertex: wgpu::VertexState {
                 module: self.code,
                 entry_point: Some(self.vertex),
@@ -252,7 +253,7 @@ impl Paint<'_> {
                 targets: &targets,
             }),
             multiview_mask: None,
-            cache: None,
+            cache: gpu.pipelines(),
         })
     }
 }
