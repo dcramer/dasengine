@@ -5,6 +5,11 @@
   /* Says that the view through a 90° star diagonal is mirrored. The renderer flips the picture itself (Scene::flip_x) */
   #mirror-flip { position:fixed; width:0; height:0; pointer-events:none; overflow:hidden }
 
+  /* A drawable child sizes itself to its contents, which here are all positioned. */
+  #hud-source, #hud-surface { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:10 }
+  #hud-source { opacity:0 }
+  #hud-source > #hud { width:100vw; height:100vh }
+
   /* Unified HUD & Field Guide color tokens (lit warm cream default; dark-adapted red below) */
   #hud {
     --cream:#fff4df;
@@ -2257,6 +2262,152 @@
 </div>
 <script>
   (function() {
+    // Keep the live controls (including input, scrolling and hit testing) in Blink.
+    // On Windows, both resizing compositor tiles and flushing GPU raster work
+    // for a changed prompt can block the game for hundreds of ms. Paint the
+    // DOM in software and present through a fixed-size, reusable upload instead.
+    async function presentHud() {
+      // Only pay for the extra surface on Windows. The desktop shell has no
+      // game canvas and already presents its controls in a separate window.
+      if (navigator.userAgentData?.platform !== 'Windows' || !document.querySelector('canvas')) return;
+      const source = document.createElement('canvas');
+      const surface = document.createElement('canvas');
+      source.content = 'drawable';
+      if (source.content !== 'drawable' || !('onpaint' in source) || !source.updateElementGeometry ||
+          !source.requestPaint || !navigator.gpu) return;
+      const paint = source.getContext('2d', { willReadFrequently:true });
+      const screen = surface.getContext('webgpu');
+      if (!paint?.drawElementImage || !screen) return;
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) return;
+      const device = await adapter.requestDevice();
+      const hud = document.getElementById('hud');
+      let upload, image, bindings, stride;
+      let active = true;
+      function restoreDom(error) {
+        if (!active) return;
+        active = false;
+        window.removeEventListener('resize', resize);
+        source.onpaint = null;
+        if (hud.parentElement === source) {
+          hud.removeAttribute('drawable');
+          source.replaceWith(hud);
+        }
+        surface.remove();
+        device.destroy();
+        console.warn('HUD surface unavailable. Using the page controls directly.', error);
+      }
+      device.lost.then(restoreDom);
+      device.addEventListener('uncapturederror', event => restoreDom(event.error));
+      source.addEventListener('contextlost', restoreDom, { once:true });
+
+      // ImageData has straight alpha. Chrome composites a premultiplied surface.
+      const shader = device.createShaderModule({ code:`
+        @vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+          return vec4f(array(vec2f(-1,-1), vec2f(3,-1), vec2f(-1,3))[i], 0, 1);
+        }
+        @group(0) @binding(0) var hud: texture_2d<f32>;
+        @fragment fn fragment(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+          let pixel = textureLoad(hud, vec2i(pos.xy), 0);
+          return vec4f(pixel.rgb * pixel.a, pixel.a);
+        }` });
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      const pipeline = device.createRenderPipeline({
+        layout:'auto', vertex:{ module:shader }, fragment:{ module:shader, targets:[{ format }] }
+      });
+
+      let warm = 0;
+      function resize() {
+        try { configureSurface(); } catch (error) { restoreDom(error); }
+      }
+
+      function configureSurface() {
+        const width = Math.max(1, Math.round(innerWidth * devicePixelRatio));
+        const height = Math.max(1, Math.round(innerHeight * devicePixelRatio));
+        if (upload && width === source.width && height === source.height) return;
+        if (width > device.limits.maxTextureDimension2D || height > device.limits.maxTextureDimension2D) {
+          restoreDom('The viewport exceeds the texture limit');
+          return;
+        }
+        surface.width = source.width = width;
+        surface.height = source.height = height;
+        screen.configure({ device, format, alphaMode:'premultiplied' });
+        // Rows in a WebGPU buffer-to-texture copy start on 256-byte boundaries.
+        stride = Math.ceil(width / 64) * 256;
+        upload?.destroy();
+        upload = device.createBuffer({
+          size:stride * height, mappedAtCreation:true,
+          usage:GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC
+        });
+        image?.destroy();
+        image = device.createTexture({
+          size:[width, height], format:'rgba8unorm',
+          usage:GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+        });
+        bindings = device.createBindGroup({
+          layout:pipeline.getBindGroupLayout(0), entries:[{ binding:0, resource:image.createView() }]
+        });
+        // Cycle the presentation buffers at startup and after a real resize.
+        warm = 4;
+        source.requestPaint();
+      }
+
+      // When the browser still owns the upload, coalesce changes into the next
+      // paint. Never wait on the main thread or allocate a spill buffer.
+      let dirty = false;
+      function present() {
+        dirty = true;
+        if (upload.mapState !== 'mapped') return;
+        dirty = false;
+        const { width, height } = source;
+        paint.clearRect(0, 0, width, height);
+        paint.drawElementImage(hud, 0, 0);
+        source.updateElementGeometry(hud);
+        const pixels = paint.getImageData(0, 0, width, height).data;
+        const bytes = new Uint8Array(upload.getMappedRange());
+        const row = width * 4;
+        if (row === stride) {
+          bytes.set(pixels);
+        } else {
+          for (let y = 0; y < height; y++) {
+            bytes.set(pixels.subarray(y * row, (y + 1) * row), y * stride);
+          }
+        }
+        upload.unmap();
+        const commands = device.createCommandEncoder();
+        commands.copyBufferToTexture({ buffer:upload, bytesPerRow:stride }, { texture:image }, [width, height]);
+        const pass = commands.beginRenderPass({ colorAttachments:[{
+          view:screen.getCurrentTexture().createView(), loadOp:'clear', storeOp:'store'
+        }] });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindings);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([commands.finish()]);
+        const submitted = upload;
+        submitted.mapAsync(GPUMapMode.WRITE).then(() => {
+          if (!active || upload !== submitted) return;
+          if (warm > 0) { warm--; dirty = true; }
+          if (dirty) source.requestPaint();
+        }).catch(error => {
+          // A resize can retire a buffer while its map is pending.
+          if (upload === submitted) restoreDom(error);
+        });
+      }
+
+      source.id = 'hud-source';
+      surface.id = 'hud-surface';
+      hud.before(surface, source);
+      hud.setAttribute('drawable', '');
+      source.append(hud);
+      source.onpaint = () => {
+        try { present(); } catch (error) { restoreDom(error); }
+      };
+      window.addEventListener('resize', resize);
+      resize();
+    }
+    presentHud().catch(error => console.warn('Could not start the HUD surface. Using the page controls.', error));
+
     document.addEventListener('pointerdown', function(ev) {
       var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
       if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
