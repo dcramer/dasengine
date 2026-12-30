@@ -433,42 +433,55 @@ def shrub(low):
 
 def grass(lush):
     plant = Plant("grass" if lush else "turf")
-    for i in range(22 if lush else 20):
-        # Uneven satellites around three growing centres. Give each group
-        # its own heading and height, with shorter blades on its margins.
-        group = i%3
-        heading = (1.24, -.51, 3.8)[group]
-        offset = radial(i*2.4+vary(-.45, .45))*vary(.19, 1.)
-        root = radial(heading)*(.32+.14*group) + offset*.57
-        root *= .089 if lush else .225
-        root -= up*.012
-        a = heading + vary(-1.55, 1.55)
-        length = (.16 if lush else .08)*vary(.69, 1.14)*(1-.23*offset.length-.12*group)
-        bend = (radial(a)*vary(.16, .88)+radial(heading)*.28)*length
-        tip = root + up*length + bend
-        across = radial(a+pi/2+vary(-.93, .93))
-        if lush:
-            across *= vary(.0026, .0061)
-            if rng.random() < .18:
-                tip = root + up*length*1.32 + bend*.36
-                across *= .64
-            mid = root + up*length*vary(.31, .54) + bend*.19
-            s, half = vary(.06, .97), .025
-        else:
-            across *= vary(.035, .081)
-            mid = root + up*length*vary(.39, .64) + bend*.26
-            s = (rng.randrange(4)+.5)/4
-            half = vary(.091, .122)*rng.choice([-1, 1])
-        # Keep every card inside its clearance cylinder, including long tips.
-        radius = .132 if lush else .27
-        extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
-        if extent > radius:
-            for p in (root, mid, tip, across):
-                p.xy *= radius/extent
-        left, right = mid-across, mid+across
-        plant.face(0, [root, right, left], [(s, 0), (s+half, .42), (s-half, .42)])
-        plant.face(0, [left, right, tip], [(s-half, .42), (s+half, .42), (s, 1)])
+    # Keep the tallest fan well off the pivot. The lawn's per-copy yaw
+    # now shifts its position across the path margin too. Leave gaps
+    # between that fan, a lower runner and the scattered cut ends.
+    # Count, radial distance, bearing, root spread, prevailing lean, height.
+    fans = ([(9, .101, -.25, .024, .54, .142), (6, .066, 2.39, .031, .8, .079),
+             (4, .112, 4.65, .022, 1.3, .046), (3, .042, -.54, .018, 2.5, .084)]
+            if lush else
+            [(7, .192, 2.13, .058, -.47, .082), (4, .112, 3.48, .083, 1.6, .045),
+             (6, .176, -.52, .075, 2.4, .048), (3, .209, .76, .036, 4.2, .036)])
+    for count, distance, bearing, spread, lean, height in fans:
+        centre = radial(bearing+vary(-.21, .21))*distance - up*vary(.007, .012)
+        heading = lean+vary(-.56, .56)
+        for i in range(count):
+            offset = radial(i*2.4+vary(-.65, .65))*vary(.12, 1.)
+            root = centre + offset*spread
+            a = heading + vary(-1.75, 1.75)
+            length = height*vary(.70, 1.22)*(1-.26*offset.length)
+            bend = (radial(a)*vary(.16, .76)+radial(heading)*.23)*length
+            # Stiffer tall stems keep their crowns over their own roots.
+            if lush:
+                bend *= 1-.6*(height/.142)**2
+            blade(plant, lush, root, length, bend, a)
     return plant.finish("grass_lush" if lush else "grass_short", .128 if lush else .058)
+
+
+def blade(plant, lush, root, length, bend, a):
+    tip = root + up*length + bend
+    across = radial(a+pi/2+vary(-.93, .93))
+    if lush:
+        across *= vary(.0026, .0061)
+        if rng.random() < .18:
+            tip = root + up*length*1.32 + bend*.36
+            across *= .64
+        mid = root + up*length*vary(.31, .54) + bend*.19
+        s, half = vary(.06, .97), .025
+    else:
+        across *= vary(.035, .081)
+        mid = root + up*length*vary(.39, .64) + bend*.26
+        s = (rng.randrange(4)+.5)/4
+        half = vary(.091, .122)*rng.choice([-1, 1])
+    # Keep every card inside its clearance cylinder, including long tips.
+    radius = .132 if lush else .27
+    extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
+    if extent > radius:
+        for p in (root, mid, tip, across):
+            p.xy *= radius/extent
+    left, right = mid-across, mid+across
+    plant.face(0, [root, right, left], [(s, 0), (s+half, .42), (s-half, .42)])
+    plant.face(0, [left, right, tip], [(s-half, .42), (s+half, .42), (s, 1)])
 
 
 # Keep conifer and broadleaf variation independent.

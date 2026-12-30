@@ -11,6 +11,9 @@ To apply just the exterior pass to the previous finished yard:
 To renew the paths and trim overlapping detail faces on the finished yard:
   git show 479b28be:games/telescope/client/assets/yard.pack > "$OUT/old.pack"
   taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --paths "$OUT/old.pack" "$OUT"
+To refinish the shed in the fitted yard:
+  git show 172398d2:games/telescope/client/assets/yard.pack > "$OUT/old.pack"
+  taskset -c 4-7 python3 -B games/telescope/client/tools/yard_models.py --shed "$OUT/old.pack" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
 intermediate glTFs together in Blender. Emit triangles directly to preserve metric UV seams and the exact
 local frames of the colliders. No modelling tools or decoder needed in-game.
@@ -2477,6 +2480,251 @@ def paths(data):
     return result
 
 
+def shed_contacts():
+    # Local plane coordinates are (along the boards, across them).
+    # Centre, full footprint, penumbra and loss of light at the joint.
+    floor = [(x, z, .096, .096, .072, .51)
+             for x in (10.14, 10.952) for z in (-2.35, .95)]
+    floor += [(x, -2.594, .715, .70, .105, .44) for x in (6.85, 7.68)]
+    floor += [(x, z, w, d, .032, .29) for x, z, w, d in (
+        (7.40, -1.65, .87, .94), (8.35, -1.85, .78, .94),
+        (8.55, .95, 1.02, 1.045), (9.70, .85, .78, .236))]
+    floor += [(10.56, -.70, .84, 3.37, .31, .25), (7.16, 1.04, .35, .35, .16, .25)]
+    floor += [(x, z, .032, .032, .042, .55) for x, z in (
+        (6.952, .968), (7.205, .820), (7.115, 1.261), (7.368, 1.109))]
+    bench = [(z, 10.43, .062, .30, .042, .42) for z in (-1.231, -.147)]
+    bench += [(-1.95, 10.475, 1.126, .752, .057, .43),
+              (.37, 10.75, .42, .42, .027, .32), (.93, 10.52, .32, .92, .027, .32)]
+    bench += [(z, 10.40, .19, .24, .024, .33) for z in (.15, .37, .59)]
+    shelf = [(z, 10.56, .72, .68, .052, .53) for z in (-1.92, .52)]
+    shelf += [(-.97, 10.33, .36, .25, .036, .33), (-.42, 10.39, .38, .37, .052, .39)]
+    rails = [(x, 1.18, .068, .166, .038, .47) for x in (7.95, 8.16, 9.395, 9.684)]
+    north = [(7.75, 1.62, 1.45, .98, .12, .39), (9.37, 1.58, 1.12, 1.12, .12, .39)]
+    south = [(8.80, y, 2.58, .082, .087, .42) for y in (1.18, 1.82)]
+    south += [(10.686, 1.801, .676, .665, .12, .4), (7.21, 1.69, .464, .35, .048, .41)]
+    east = [(-.36, 1.762, 1.084, 1.084, .106, .42), (.635, 1.762, .616, 1.034, .106, .42),
+            (-.7, .45, 3.78, .82, .16, .37)]
+    west = [(1.22, 1.12, .74, .026, .065, .49), (-2.11, 1.62, .41, .53, .04, .37),
+            (-.7, 2.35, .55, .25, .05, .45), (.55, 1.32, .102, .172, .032, .35)]
+    for wall in (north, south):
+        wall.extend((6.13+i*.82, 1.35, .052, 2.7, .067, .44) for i in range(7))
+        wall.append((8.6, .11, 5.04, .134, .09, .35))
+    east.extend((-3.08+i*.95, 1.35, .053, 2.7, .067, .44) for i in range(6))
+    return dict(floor=floor, bench=bench, shelf=shelf, rail=rails, lip=[], apron=[],
+                north=north, south=south, west=west, east=east)
+
+
+def shed_panel(name, p):
+    # Select only the inward-facing, axis-aligned rectangles. The original
+    # cutouts around the mats, padded blocks, studs and frames stay open.
+    x, y, z = -p[0], p[1], -p[2]
+    nx, ny, nz = p[3:6]
+    if name == "grounds":
+        if p[-1] == 67 and ny == 32767 and abs(y-.045) < .0001:
+            return "floor", X, Z
+    elif p[-1] == 71:
+        if nx == 32767 and abs(x-11.14) < .001:
+            return "east", Z, Y
+        if nx == -32767 and abs(x-6.066) < .001:
+            return "west", Z, Y
+        if nz == -32767 and abs(z+3.14) < .001:
+            return "north", X, Y
+        if nz == 32767 and 1.739 < z < 1.756:
+            return "south", X, Y
+    elif p[-1] == 69:
+        if ny == 32767 and abs(y-.8565) < .0001:
+            return "bench", Z, X
+        if ny == 32767 and abs(y-.2605) < .0001:
+            return "shelf", Z, X
+        if nx == 32767 and abs(x-10.014) < .001:
+            return "apron", Z, Y
+        if nx == 32767 and abs(x-10.1475) < .001:
+            return "lip", Z, Y
+        if nz == 32767 and abs(z-1.63) < .001:
+            return "rail", X, Y
+
+
+def flush_screw(x, y, corner, emit):
+    # Cut the square out of the panel itself. Tarnished brass washer,
+    # brushed head and dark drive share the exact support plane.
+    def ring(radius, paint):
+        result = []
+        for i in range(8):
+            angle = tau*i/8
+            a, b = cos(angle), sin(angle)
+            r = radius or .015/max(abs(a), abs(b))
+            point = corner(x+r*a, y+r*b)
+            if paint:
+                point = point[:24]+bytes(paint)+point[32:]
+            result.append(point)
+        return result
+
+    previous = None
+    for radius, color in ((.011, None), (.009, (72, 48, 29, 255, 193, 70, 0, 0)),
+                          (.0058, (225, 161, 76, 255, 109, 175, 0, 0)),
+                          (.0024, (186, 155, 105, 255, 87, 193, 0, 0))):
+        inner = ring(radius, color)
+        # Both edges of an annulus take the same metal finish.
+        edge = ring(previous, color)
+        for i in range(8):
+            emit([edge[i-1], edge[i], inner[i], inner[i-1]])
+        previous = radius
+    emit(ring(.0024, (40, 34, 28, 255, 180, 0, 0, 0)))
+
+
+def shed_finish(name, data):
+    contacts = shed_contacts()
+    panels = defaultdict(list)
+    out = bytearray()
+    for i in range(0, len(data), 3*CORNER.size):
+        face = data[i:i+3*CORNER.size]
+        if face[31] in (67, 69, 71):
+            pts = list(CORNER.iter_unpack(face))
+            bounds = tuple(extent([(-p[0], p[1], -p[2]) for p in pts]))
+            if 5.99 < bounds[X][0] and bounds[X][1] < 11.21 and -3.21 < bounds[Z][0] and bounds[Z][1] < 1.81:
+                panel = shed_panel(name, pts[0])
+                if panel and all(shed_panel(name, p) == panel for p in pts):
+                    panels[panel, bounds].append(pts)
+                    continue
+        out.extend(face)
+
+    def cuts(low, high, marks):
+        # Avoid slivers within a couple of packed cells of an existing cut.
+        result = [low]
+        for x in sorted(marks):
+            if result[-1]+.002 < x < high-.002:
+                result.append(x)
+        return result+[high]
+
+    for ((kind, u, v), bounds), pair in panels.items():
+        assert len(pair) == 2 and bounds[3-u-v][0] == bounds[3-u-v][1], (kind, bounds)
+        p = pair[0][0]
+        (left, right), (bottom, top) = bounds[u], bounds[v]
+        timber = kind in ("floor", "east", "west", "north", "south")
+        pitch = .158 if kind == "floor" else .169
+        across = [i*pitch for i in range(-21, 18)] if timber else []
+        along = []
+        nearby = []
+        for a, b, w, d, fade, strength in contacts[kind]:
+            if a+w/2+fade < left or a-w/2-fade > right or b+d/2+fade < bottom or b-d/2-fade > top:
+                continue
+            nearby.append((a, b, w/2, d/2, fade, strength))
+            for sign in SIGNS:
+                for gap in (0, fade):
+                    if not timber:
+                        along.append(a+sign*(w/2+gap))
+                    across.append(b+sign*(d/2+gap))
+        if kind == "floor":
+            along.extend([6.08, 6.24, 6.51, 6.94, 7.58, 8.3, 9.4, 11.04, 11.14])
+            across.extend([-3.05, -2.92, 1.52, 1.64])
+        elif not timber:
+            along.extend(i*.15 for i in range(-18, 68))
+            if kind in ("apron", "lip", "rail"):
+                across.extend([bottom+.009, top-.009])
+        screws = []
+        if kind == "rail":
+            screws = [7.77, 8.59]
+            if bottom > 1.7:  # The lower stud is covered by the padded arm.
+                screws.append(9.41)
+        elif kind == "apron":
+            screws = [-2.35, .95]
+        centre = (bottom+top)/2
+        if screws:
+            along = [a for a in along if all(abs(a-x) > .018 for x in screws)]
+            along.extend(x+s*.015 for x in screws for s in SIGNS)
+            across.extend([centre-.015, centre+.015])
+        if kind == "bench":
+            # A rubbed patch at the cradle, and short tool tracks on the
+            # aisle side of the accessory pads. Keep the thin cuts local.
+            along.extend([-.98, -.93, -.80, -.75, -.46, -.38, -.29, .18, .24, .36, .49])
+            across.extend([10.06, 10.13, 10.20, 10.24, 10.36, 10.53, 10.68])
+            scuffs = [(-.84, 10.372, .077), (-.81, 10.391, .056), (-.54, 10.231, .088),
+                      (-.52, 10.241, .063), (.317, 10.158, .048)]
+            for a, b, radius in scuffs:
+                if left < a < right and bottom < b < top:
+                    along.extend([a-radius, a, a+radius])
+                    across.extend([b-.0035, b, b+.0035])
+
+        def finish(a, b):
+            shade = 1.
+            for x, y, w, d, fade, strength in nearby:
+                distance = hypot(max(0, abs(a-x)-w), max(0, abs(b-y)-d))
+                shade *= 1-strength*max(0, 1-distance/fade)**2
+            if timber:
+                if kind == "floor":
+                    trail = max(0, 1-abs(b+.71+.095*sin(a*7))/.93)
+                    traffic = trail*max(0, 1-(a-6)/2.1)
+                    shade *= 1-.27*traffic
+                    shade *= .62+.38*min(1, max(0, min(b+3.04, 1.64-b, 11.14-a)/.135))
+                else:
+                    traffic = 0
+                    shade *= .76+.24*min(1, max(0, min(b, 2.7-b)/.28))
+                # Pick one of twelve scanned deck boards including its
+                # own knots and nail stains. Match seams across stud bays.
+                uv = (shift+direction*(a-4)/2.07, (row+(b/pitch-board_id)) / 12)
+                color = (light, light-warm, light-1.55*warm)
+                return uv, color, shade, rough-24*traffic, 71
+            wear = 0
+            if kind in ("apron", "lip", "rail"):
+                wear = max(0, 1-min(b-bottom, top-b)/.009)
+                for x in screws:
+                    shade *= 1-.38*max(0, 1-hypot(a-x, b-centre)/.03)
+            if kind in ("bench", "shelf"):
+                front = 10.022 if kind == "bench" else 10.1515
+                wear = max(0, 1-(b-front)/.034)
+            if kind == "bench":
+                stain = max(0, 1-hypot((a+.85)/.25, (b-10.39)/.23))
+                stain += .64*max(0, 1-hypot((a-.32)/.32, (b-10.19)/.106))
+                shade *= 1-.25*stain
+                for x, y, radius in scuffs:
+                    mark = max(0, 1-abs(a-x)/radius-abs(b-y)/.0035)
+                    shade *= 1-.33*mark
+                wear += .48*max(0, 1-hypot((a+.39)/.21, (b-10.21)/.11))
+            wear *= .58+.33*sin(a*13)+.09*cos(47*a)
+            uv = ((b-10 if v == X else b)/1.25, (a-9 if u == X else a)/1.25)
+            return uv, (.91+.09*wear, .85+.15*wear, .76+.22*wear), shade, 248-64*wear, 69
+
+        def corner(a, b):
+            xyz = [p[0], p[1], p[2]]
+            xyz[u], xyz[v] = -a, b if v == Y else -b
+            uv, color, shade, roughness, slot = finish(a, b)
+            return CORNER.pack(*xyz, *p[3:7], *(round(x*8191.75) for x in uv),
+                               *(min(255, round(255*c*shade)) for c in color), 255, round(roughness), 0, 0, slot)
+
+        # Match the source winding in this two-dimensional projection.
+        a, b, c = pair[0]
+        reverse = (b[u]-a[u])*(c[v]-a[v]) < (b[v]-a[v])*(c[u]-a[u])
+        if v == Y:  # X and Z are negated in the packed mesh.
+            reverse = not reverse
+
+        def emit(polygon):
+            if reverse:
+                polygon.reverse()
+            for b, c in pairwise(polygon[1:]):
+                out.extend(polygon[0]+b+c)
+
+        for low, high in pairwise(cuts(bottom, top, across)):
+            board_id = int(((low+high)/2)//pitch)
+            roll = Random(103*sum(map(ord, kind))+board_id)
+            row, shift, direction = roll.randrange(12), roll.random()-.5, roll.choice(SIGNS)
+            light, warm, rough = roll.uniform(.85, 1), roll.uniform(-.012, .055), roll.randint(202, 255)
+            # Limit each contact's subdivisions to the affected rows.
+            marks = along.copy()
+            if timber:
+                for x, y, w, d, fade, _ in nearby:
+                    if low <= y+d+fade and high >= y-d-fade:
+                        marks.extend(x+s*(w+gap) for s in SIGNS for gap in (0, fade))
+            for start, stop in pairwise(cuts(left, right, marks)):
+                if low < centre < high and any(start < x < stop for x in screws):
+                    assert abs(stop-start-.03) < 1e-6 and abs(high-low-.03) < 1e-6
+                    flush_screw((start+stop)/2, centre, corner, emit)
+                else:
+                    emit([corner(a, b) for a, b in ((start, low), (stop, low), (stop, high), (start, high))])
+    assert panels, f"No original shed panels in {name}. Supply the pre-shed pack."
+    print(name, len(panels), "shed panels,", (len(out)-len(data))//120, "extra triangles")
+    return out
+
+
 def yard_finish(source, out, mode="--finish"):
     """Refinish the original architecture without rebaking shared solids."""
     import gzip
@@ -2484,6 +2732,15 @@ def yard_finish(source, out, mode="--finish"):
     out.mkdir(parents=True, exist_ok=True)
     tool = house_props.contact_tool(out)
     original = gzip.decompress(source.read_bytes())
+    if mode == "--shed":
+        names = ["grounds", "joinery"]
+        subprocess.run([tool, "extract", *names], cwd=out, input=original, check=True)
+        for name in names:
+            file = out/(name+"-0.raw")
+            file.write_bytes(shed_finish(name, file.read_bytes()))
+        raw = subprocess.check_output([tool, "save", *names], cwd=out, input=original)
+        (CLIENT/"assets/yard.pack").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+        return
     paths_only = mode == "--paths"
     exterior_only = mode == "--exterior"
     names = ["horizon", "joinery", "grounds", "shed_door_l", "shed_door_r"]
@@ -2770,7 +3027,7 @@ def light_glass(include_shells=True):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("--finish", "--exterior", "--paths"):
+    if sys.argv[1] in ("--finish", "--exterior", "--paths", "--shed"):
         yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve(), sys.argv[1])
         sys.exit()
 
@@ -2816,5 +3073,6 @@ if __name__ == "__main__":
     batches = defaultdict(lambda: defaultdict(list))
     rng.seed(41)
     yard_finish(base, output)
+    yard_finish(CLIENT/"assets/yard.pack", output, "--shed")
     print("Audited yard.pack:", (CLIENT/"assets/yard.pack").stat().st_size, "bytes")
     layout()
