@@ -9,7 +9,7 @@ cargo das desktop telescope -- --shot a.png --frames 120   no window: play 120 t
 cargo das desktop telescope -- --help          all words
 ```
 
-**So far there is no sound, and on Linux no page.** What the page plays goes to `das_desktop::AudioOut`, and nothing stands behind it yet. On Linux Telescope's title screen is not seen, but Enter starts the game.
+**On Linux there is no page yet.** Telescope's title screen is not seen, but Enter starts the game.
 
 ## Give a game a window
 Three things, all as in `games/telescope`:
@@ -49,6 +49,17 @@ The same `page.html` as in a browser, with every `data-` attribute. The system's
 
 **Why not on Linux:** there a window within a window is never clear, and Wayland has none at all. It needs a page that is drawn into a picture of its own, which the renderer then lays over the scene.
 
+## Sound
+A game does nothing for it: what the page plays goes to the loudspeaker that the computer uses. It is mixed as Chrome does it, with the same echoes, walls, directions and limits, so that a game sounds the same in both. Telescope's sounds were mixed in both in four ways: over the whole of each, the low and the high part were at most 1 dB apart in each ear.
+
+- **Without a loudspeaker** the game says so once, goes on in silence, and looks again every 5 seconds. If the one it plays on is gone, it takes the next that the system names. So far nobody tried that with a real one.
+- **`--silent`** plays none, for tools and at night. `--shot` and `--frames` never play any.
+- **F3** also says how many sounds began, how loud it was, and how many had no room.
+- **While the window is hidden or minimised** the sound stands still, and goes on from there.
+- **For tests** there is `das_desktop::OfflineAudio`. It mixes the same without a loudspeaker, and gives you the samples.
+- **What differs from a browser:** near sounds go round a head that is worked out and not recorded. It is 1.6 dB off in the middle and 7 dB at most, mainly at 8,000 Hz, where Chrome's own has a deep notch. Sounds that begin while the window is hidden are left out, and not all played when it is back.
+- **To play it some other way,** write a `das_desktop::AudioOut`.
+
 ## Where things are
 | What | Linux | Mac | Windows |
 |---|---|---|---|
@@ -63,7 +74,7 @@ Models and recordings come from the first of these that is there: the folder aft
 - **F11** fills the screen. **F3** shows pictures a second and more on the page, and writes them to the terminal, once a second.
 
 ## What it needs to build
-On Linux gamepads need the headers of libudev, as in the package `libudev-dev`. Without them, build with `default-features = false` for `das_desktop`. The page needs nothing to build, on any system. To run, it needs the WebView2 runtime on Windows, which Windows 11 has, and macOS 12.
+On Linux gamepads need the headers of libudev, as in the package `libudev-dev`, and sound needs those of ALSA, as in `libasound2-dev`. Without them, build with `default-features = false` for `das_desktop`, and name the features that you want: `audio`, `pad` and `ui`. A desktop with PipeWire or PulseAudio also needs its plugin for ALSA to play anything, which most have. The page needs nothing to build, on any system. To run, it needs the WebView2 runtime on Windows, which Windows 11 has, and macOS 12.
 
 ## What was tried
 - **Windows 11, RTX 5090, a window of 1280 by 720:** Telescope with its page, on 2026-12-29. The title screen, the hints while walking, the Field Guide and the F9 panel lie over the moving picture, and it is seen wherever they are clear. A click on Start begins the game. Then Windows gives what is clicked anywhere in the window to the game, and with the Field Guide open to the page. The filter of the F9 panel takes letters, and none of them reach the game. A window of another size, a page that was saved again, and closing it work too. With the page there were 260 to 320 pictures a second in a window behind others.
@@ -71,4 +82,6 @@ On Linux gamepads need the headers of libudev, as in the package `libudev-dev`. 
 - **Windows 11, RTX 5090, only pictures without a window:** Telescope at 1920 by 1080 took 4.6 ms for most of 120 pictures, with the card's work.
 - **How long a start takes on Windows varies a lot:** from 6 to 14 seconds until the title screen, and at times more than a minute. In those times Windows' own `vulkaninfo` needed more than 15 seconds too, with no game running. Until the card answers, the window is empty, and the page cannot say that it loads.
 - **Linux, drawn by the processor:** the window without a page, on a virtual screen: starting, turning, walking, another size, and Ctrl+C.
-- **Mac:** it was only compiled, with the page. It has never run there.
+- **Sound on Linux:** Telescope for 10 seconds on a PulseAudio server without a real loudspeaker, at 48,000 samples a second. What the server got was recorded, and had no gaps, although the picture was drawn on the same three processors.
+- **Sound on Windows:** the only computer that was tried had no loudspeaker switched on. The game said so and went on. Nobody has heard it there yet.
+- **Mac:** it was only compiled, with the page and the sound. It has never run there.
