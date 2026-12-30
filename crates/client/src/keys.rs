@@ -140,6 +140,11 @@ impl Keys {
         self.chosen.insert(action.name, keys);
     }
 
+    /// Whether the next press chooses a key for an action, and does nothing else.
+    pub fn choose(&self) -> bool {
+        self.waits.is_some()
+    }
+
     pub fn reset(&mut self) {
         self.chosen.clear();
         self.waits = None;

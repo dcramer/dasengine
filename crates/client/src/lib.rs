@@ -34,3 +34,6 @@ pub use page::{Heard, News, Page, Room, Take};
 pub use session::{Corrections, Session};
 pub use view::{Camera, Controls, Key, View, scene, still};
 pub use words::{Words, best, texts_of};
+
+/// The page around a game before the game adds its own part, with `GAME`, `BUILD` and `<!--PAGE-->` still in it.
+pub const SHELL: &str = include_str!("../page/index.html");
