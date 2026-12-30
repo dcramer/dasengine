@@ -8,6 +8,7 @@ Without any words it opens a window.
 --assets DIR        take models and recordings from this folder
 --page FILE.html    take the game's page from this file, and again whenever it is saved
 --query debug=1     what a browser has after the ? of its address, for the scripts of the page
+--silent            play no sound
 --behind            open the window behind all others, and leave the mouse alone. For tools
 --shot FILE.png     play without a window, and write a picture of the end
 --frames N          so many ticks, with a picture for each. 120 if only a picture is asked for
@@ -27,6 +28,7 @@ pub struct Wish {
     pub assets: Option<PathBuf>,
     pub page: Option<PathBuf>,
     pub query: String,
+    pub silent: bool,
     pub behind: bool,
     pub shot: Option<PathBuf>,
     pub frames: Option<u32>,
@@ -51,6 +53,7 @@ impl Wish {
                 "--assets" => wish.assets = Some(next("a folder")?.into()),
                 "--page" => wish.page = Some(next("a file, such as page.html")?.into()),
                 "--query" => wish.query = next("words, such as debug=1")?,
+                "--silent" => wish.silent = true,
                 "--behind" => wish.behind = true,
                 "--shot" => wish.shot = Some(next("a file, such as a.png")?.into()),
                 "--frames" => {
@@ -72,9 +75,9 @@ impl Wish {
             }
         }
         let without = wish.shot.is_some() || wish.frames.is_some();
-        if without && (wish.page.is_some() || !wish.query.is_empty() || wish.behind) {
+        if without && (wish.page.is_some() || !wish.query.is_empty() || wish.silent || wish.behind) {
             return Err(
-                "--page, --query and --behind are for the window, and a picture without one has no page. \
+                "--page, --query, --silent and --behind are for the window. A picture without one has no page and no sound. \
                         Leave them out, or leave out --shot and --frames"
                     .to_owned(),
             );
@@ -94,8 +97,9 @@ fn words_are_understood_or_explained() {
     assert_eq!((wish.shot, wish.frames, wish.size), (Some("a.png".into()), Some(12), Some((640, 360))));
     assert_eq!((wish.hold.len(), wish.ask, wish.keep), (2, vec!["menu".to_owned()], Some(None)));
     assert_eq!(read("--keep b.world").unwrap().keep, Some(Some("b.world".into())));
-    let wish = read("--page a.html --query debug=1 --behind").unwrap();
-    assert_eq!((wish.page, wish.query, wish.behind), (Some("a.html".into()), "debug=1".to_owned(), true));
+    let wish = read("--page a.html --query debug=1 --silent --behind").unwrap();
+    assert_eq!((wish.page, wish.query), (Some("a.html".into()), "debug=1".to_owned()));
+    assert!(wish.silent && wish.behind);
     assert_eq!(read("").unwrap(), Wish::default());
     for (wrong, says) in [
         ("--shot", "a.png"),
@@ -104,7 +108,7 @@ fn words_are_understood_or_explained() {
         ("--size 0x9 --shot a.png", "1280x720"),
         ("--size 640x360", "Add --shot"),
         ("--page", "page.html"),
-        ("--shot a.png --page a.html", "without one has no page"),
+        ("--shot a.png --page a.html", "has no page and no sound"),
         ("--shoot", "There is"),
     ] {
         let said = read(wrong).unwrap_err();

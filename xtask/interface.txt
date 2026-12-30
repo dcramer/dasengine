@@ -424,11 +424,18 @@ das_desktop::AudioOut::add | fn add(&mut self, sound: usize, samples: Vec<f32>)
 das_desktop::AudioOut::keep | fn keep(&mut self, voices: &[Voice])
 das_desktop::AudioOut::notes | fn notes(&mut self, notes: &[Note])
 das_desktop::AudioOut::play | fn play(&mut self, voices: &[Voice])
+das_desktop::AudioOut::report | fn report(&mut self) -> String
 das_desktop::AudioOut::rest | fn rest(&mut self, rests: bool)
 das_desktop::AudioOut::room | fn room(&mut self, mix: [f32; 4])
 das_desktop::AudioOut::volume | fn volume(&mut self, all: f32, music: f32)
+das_desktop::CpalAudio | struct CpalAudio { }
+das_desktop::CpalAudio::start | fn start() -> Self
 das_desktop::NoopUi | struct NoopUi
 das_desktop::Note | struct Note { pub sound: usize, pub loud: f32, pub pitch: f32, pub after: f32 }
+das_desktop::OfflineAudio | struct OfflineAudio { }
+das_desktop::OfflineAudio::fill | fn fill(&mut self, out: &mut [[f32; 2]])
+das_desktop::OfflineAudio::listen | fn listen(&mut self, seconds: f32) -> Vec<[f32; 2]>
+das_desktop::OfflineAudio::new | fn new() -> Self
 das_desktop::SilentAudio | struct SilentAudio
 das_desktop::Touch | enum Touch { Key(String, bool), Point(f32, f32), Wheel(f32), Left, Nothing }
 das_desktop::UiLayer | trait UiLayer

@@ -85,8 +85,10 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
 winit = "0.30.13"
-windows = { version = "0.62.2", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", features = ["Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 wgpu = { version = "31.0.1", default-features = false, features = ["wgsl"] }
+cpal = { version = "0.18.2", default-features = false }
+rtrb = "0.3.6"
 wry = { version = "0.58.2", default-features = false }
 
 [workspace.lints.rust]

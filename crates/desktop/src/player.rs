@@ -72,6 +72,8 @@ pub struct Player<V: View> {
     /// The echo that was told last, and whether sounds went on then.
     echo: [f32; 4],
     looped: bool,
+    /// Whether the page was asked for a new picture since it was last told of.
+    thought: bool,
     curtain: Curtain,
     whole: bool,
     keep_up: KeepUp,
@@ -150,6 +152,7 @@ impl<V: View> Player<V> {
             mouse_free: false,
             echo: [-1.0; 4],
             looped: false,
+            thought: false,
             curtain: Curtain::default(),
             whole: false,
             keep_up: KeepUp::default(),
@@ -253,6 +256,7 @@ impl<V: View> Player<V> {
             film.begin(now);
         }
         let scene = scene(&mut self.view, &self.session, now, &mut self.page);
+        self.thought = true;
         self.tell();
         scene
     }
@@ -292,10 +296,13 @@ impl<V: View> Player<V> {
         if !news.notes.is_empty() {
             self.audio.notes(&notes(&news.notes));
         }
-        if !news.loops.is_empty() || self.looped {
-            self.audio.keep(&loops(&news.loops));
+        // Without a new picture nobody said what goes on, and so it does.
+        if std::mem::take(&mut self.thought) || cfg!(fault = "a_slow_picture_ends_all_sounds") {
+            if !news.loops.is_empty() || self.looped {
+                self.audio.keep(&loops(&news.loops));
+            }
+            self.looped = !news.loops.is_empty();
         }
-        self.looped = !news.loops.is_empty();
         if news.room.iter().zip(self.echo).any(|(now, told)| (now - told).abs() > 0.01) {
             self.audio.room(news.room);
             self.echo = news.room;
@@ -362,11 +369,17 @@ impl<V: View> Player<V> {
         (self.gaps, self.work) = (Vec::new(), Vec::new());
         let card = card.map_or("not measured".to_owned(), |card| format!("{card:.1} ms"));
         let light = if self.keep_up.needs_quick() { ", without traced light" } else { "" };
-        Some(format!(
+        let mut words = format!(
             "{:.0} pictures a second, slowest {slowest:.1} ms, work {work:.1} ms, graphics card {card}, {:.0} % of the width{light}",
             1000.0 / gap,
             scale * 100.0
-        ))
+        );
+        let sound = self.audio.report();
+        if !sound.is_empty() {
+            words.push('\n');
+            words.push_str(&sound);
+        }
+        Some(words)
     }
 
     /// The window has this size now, in real pixels.
@@ -481,6 +494,7 @@ fn middle(all: &mut [f64]) -> f64 {
 mod tests {
     use super::*;
     use crate::{audio::Voice, walk::Stroll};
+    use das_client::Heard;
     use std::{cell::RefCell, rc::Rc, sync::mpsc::channel};
 
     /// Remembers what it is told, and says what somebody puts into it.
@@ -489,6 +503,7 @@ mod tests {
         told: Rc<RefCell<Vec<(String, String)>>>,
         clicks: Rc<RefCell<Vec<String>>>,
         loud: Rc<RefCell<Vec<(f32, f32)>>>,
+        on: Rc<RefCell<Vec<usize>>>,
     }
 
     impl Paper {
@@ -515,7 +530,9 @@ mod tests {
     impl AudioOut for Paper {
         fn add(&mut self, _: usize, _: Vec<f32>) {}
         fn play(&mut self, _: &[Voice]) {}
-        fn keep(&mut self, _: &[Voice]) {}
+        fn keep(&mut self, voices: &[Voice]) {
+            self.on.borrow_mut().push(voices.len());
+        }
         fn notes(&mut self, _: &[crate::Note]) {}
         fn room(&mut self, _: [f32; 4]) {}
         fn volume(&mut self, all: f32, music: f32) {
@@ -528,6 +545,25 @@ mod tests {
         let store = AssetStore::find("nothing", None).unwrap();
         let (ui, audio) = (Box::new(paper.clone()), Box::new(paper.clone()));
         Player::begin(&store, settings, Page::interactive(), ui, audio, channel().0).unwrap()
+    }
+
+    #[test]
+    fn a_sound_goes_on_while_a_picture_takes_long() {
+        let file = std::env::temp_dir().join(format!("das_desktop-slow-{}", std::process::id()));
+        let paper = Paper::default();
+        let mut player = player(&paper, Settings::open(file.clone()).unwrap());
+        let _ = std::fs::remove_file(file);
+        player.page.keep_playing(1, "step", Heard::default());
+        player.think(0.0);
+        // The heartbeat of the window, between two pictures.
+        player.stay(0.5);
+        player.stay(1.0);
+        assert_eq!(*paper.on.borrow(), [1]);
+        player.page.keep_playing(1, "step", Heard::default());
+        player.think(1.5);
+        player.think(1.6);
+        player.think(1.7);
+        assert_eq!(*paper.on.borrow(), [1, 1, 0], "the game wants it no more, and says so once");
     }
 
     #[test]

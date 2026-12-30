@@ -8,7 +8,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["pad", "ui"]
+default = ["audio", "pad", "ui"]
+# Sound. On Linux this needs the headers of ALSA to build, as in the package libasound2-dev.
+audio = ["dep:cpal", "dep:rtrb", "dep:windows"]
 # Gamepads. On Linux this needs the headers of libudev to build, as in the package libudev-dev.
 pad = ["dep:gilrs"]
 # The game's page over the picture, in the web view that Windows and a Mac bring along. Elsewhere it changes nothing, and needs
@@ -25,10 +27,14 @@ das_net.workspace = true
 das_render.workspace = true
 das_server = { path = "../server", default-features = false, features = ["keep"] }
 das_sound.workspace = true
+# The loudspeaker of every system: WASAPI, CoreAudio and ALSA, each with ways and threads of its own. Apache-2.0.
+cpal = { workspace = true, optional = true }
 # Models on disk are squeezed. MIT or Apache-2.0.
 flate2.workspace = true
 # Gamepads of every system. MIT or Apache-2.0.
 gilrs = { workspace = true, optional = true }
+# A line to the thread of the loudspeaker without locks, which are not allowed there. Needs nothing else. MIT or Apache-2.0.
+rtrb = { workspace = true, optional = true }
 # What a picture without a window is made of. The renderer has it already. MIT or Apache-2.0.
 wgpu.workspace = true
 # Windows, keys and the mouse of every system. Each has its own way, and all of them change. Apache-2.0.
@@ -40,7 +46,7 @@ winit.workspace = true
 wry = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-# Lets clicks through the page. wry has it already. MIT or Apache-2.0.
+# Lets clicks through the page, and the sound go before all else. wry and cpal have it already. MIT or Apache-2.0.
 windows = { workspace = true, optional = true }
 
 # The same for a Mac. wry has them already. MIT, or Zlib or Apache-2.0.

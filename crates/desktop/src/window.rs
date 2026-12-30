@@ -1,7 +1,7 @@
 //! The window, and everything that comes in through it. All of it is on the main thread, because a Mac wants it so.
 
 use crate::{
-    AssetStore, Config, SilentAudio, Touch, clock, folders,
+    AssetStore, AudioOut, Config, SilentAudio, Touch, clock, folders,
     folders::Kind,
     grip::{Grip, Wheel},
     hands::{self, Pads, Presses, Push},
@@ -54,6 +54,7 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
     stop::listen();
     let mut app = App::<V, R> {
         name: name.to_owned(),
+        silent: wish.silent,
         behind: wish.behind,
         page: Some(web::Paper {
             source: page,
@@ -75,6 +76,7 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
 
 struct App<V: View, R> {
     name: String,
+    silent: bool,
     /// Opens it behind all others, and leaves the mouse alone.
     behind: bool,
     /// Until there is a window to lay it over.
@@ -105,6 +107,8 @@ struct Shown<V: View> {
     pads: Pads,
     presses: Presses,
     pace: Pace,
+    /// Whether other windows cover all of it, and whether it cannot be seen for this or another reason.
+    covered: bool,
     hidden: bool,
     numbers: bool,
     /// Asks for no picture before this time.
@@ -112,6 +116,16 @@ struct Shown<V: View> {
     /// When the player last spoke with the world, and when the pad was last looked at.
     spoke: f64,
     looked: f64,
+}
+
+/// Where the sound goes.
+fn speak(silent: bool) -> Box<dyn AudioOut> {
+    #[cfg(feature = "audio")]
+    if !silent {
+        return Box::new(crate::CpalAudio::start());
+    }
+    let _ = silent;
+    Box::new(SilentAudio)
 }
 
 impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
@@ -133,7 +147,7 @@ impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
         let ui = web::lay_over(&window, self.page.take().ok_or("the window was opened twice")?);
         let door = self.world.as_ref().ok_or("there is no world any more")?.door();
         let settings = self.settings.take().ok_or("the window was opened twice")?;
-        let audio = Box::new(SilentAudio);
+        let audio = speak(self.silent);
         let mut player = Player::begin(&self.store, settings, Page::interactive(), ui, audio, door)?;
         player.say("loading-words", "Preparing the graphics");
         player.say("loading-part", "0.5");
@@ -151,6 +165,7 @@ impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
             pads: Pads::find(),
             presses: Presses::default(),
             pace: Pace::default(),
+            covered: false,
             hidden: false,
             numbers: false,
             rests_until: 0.0,
@@ -258,6 +273,16 @@ impl<V: View> Shown<V> {
                 renderer.resize(width, height);
             }
             self.player.resize(width, height, self.window.scale_factor());
+        }
+        self.hide();
+    }
+
+    /// Nobody hears a game that they cannot see. Windows says that a window is minimised only with its size.
+    fn hide(&mut self) {
+        let PhysicalSize { width, height } = self.window.inner_size();
+        let hidden = self.covered || width == 0 || height == 0;
+        if hidden != std::mem::replace(&mut self.hidden, hidden) {
+            self.player.rest(hidden);
         }
     }
 
@@ -440,8 +465,8 @@ impl<V: View, R: Rules<Game = V::Game>> ApplicationHandler for App<V, R> {
                 shown.player.controls.let_go();
             }
             WindowEvent::Occluded(hidden) => {
-                shown.hidden = hidden;
-                shown.player.rest(hidden);
+                shown.covered = hidden;
+                shown.hide();
             }
             // Keys that were held before the window was in front are not meant for it.
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => shown.hear_key(&event),

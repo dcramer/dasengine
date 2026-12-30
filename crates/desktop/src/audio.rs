@@ -1,5 +1,31 @@
 //! What a game sounds like, for whatever plays it.
 
+#[cfg(feature = "audio")]
+mod desk;
+#[cfg(feature = "audio")]
+mod device;
+#[cfg(feature = "audio")]
+mod ears;
+#[cfg(feature = "audio")]
+mod echo;
+#[cfg(feature = "audio")]
+mod fourier;
+#[cfg(feature = "audio")]
+mod limit;
+#[cfg(feature = "audio")]
+mod mixer;
+#[cfg(feature = "audio")]
+mod offline;
+#[cfg(feature = "audio")]
+mod rate;
+#[cfg(feature = "audio")]
+mod slide;
+#[cfg(all(test, feature = "audio"))]
+mod tests;
+
+#[cfg(feature = "audio")]
+pub use {device::CpalAudio, offline::OfflineAudio};
+
 use das_math::Vec3;
 
 /// A sound at a place, as it is in this picture.
@@ -55,6 +81,11 @@ pub trait AudioOut {
 
     /// Nobody wants to hear a game that they cannot see. True when the window is hidden, and false when it is back.
     fn rest(&mut self, rests: bool);
+
+    /// How it goes since the last time, in words, for tools and for F3. Empty if there is nothing to say.
+    fn report(&mut self) -> String {
+        String::new()
+    }
 }
 
 /// Plays nothing.

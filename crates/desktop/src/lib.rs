@@ -14,7 +14,8 @@
 //! - Files come from the disk with [`AssetStore`], and other threads make meshes and sounds.
 //! - What the page says goes to a [`UiLayer`]: the system's own web view, with the game's `page.html`, clear where the page is
 //!   clear, over the picture. Windows has one, and a Mac. Elsewhere, and without the feature `ui`, nothing is shown.
-//! - What it plays goes to an [`AudioOut`]. So far there is only one that plays nothing.
+//! - What it plays goes to an [`AudioOut`]: `CpalAudio`, which mixes it as a browser does and plays it on the loudspeaker of this
+//!   computer, or [`SilentAudio`] with `--shot`, with `--silent` and without the feature `audio`.
 //! - `--shot a.png --frames 120` plays without a window and writes a picture. `--help` lists the rest.
 
 mod assets;
@@ -45,6 +46,8 @@ mod wish;
 
 pub use assets::AssetStore;
 pub use audio::{AudioOut, Note, SilentAudio, Voice};
+#[cfg(feature = "audio")]
+pub use audio::{CpalAudio, OfflineAudio};
 pub use ui::{NoopUi, Touch, UiLayer};
 
 use das_client::View;
