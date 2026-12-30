@@ -7143,10 +7143,10 @@ fn wave14d_unified_time_scale_across_yard_dob_eq_and_iss_pass() {
 fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     let html = include_str!("../page/page.html");
     assert!(
-        html.contains("data-show=\"mirror_flip\"")
-            && html.contains("body:has(#mirror-flip:not([hidden])) canvas { transform:scaleX(-1) }"),
-        "page.html must mirror-flip only the WebGL/WebGPU canvas when mirror_flip is active"
+        html.contains("data-show=\"mirror_flip\"") && !html.contains("scaleX(-1)"),
+        "the renderer mirrors the picture, so page.html must not do it a second time"
     );
+    let flips = |game: &Game| game.seats[0].scene.as_ref().is_some_and(|scene| scene.flip_x);
 
     let mut game = Game::new(1);
     load_gear_meshes(&mut game);
@@ -7158,6 +7158,7 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
 
     // Naked eye in yard -> mirror_flip OFF.
     assert_eq!(game.seats[0].page.value("mirror_flip"), "");
+    assert!(!flips(&game));
 
     let player = game.host.world.view::<&Aim>().next().unwrap().0;
     let tripod = gear_entity(&game, PART_TRIPOD);
@@ -7198,11 +7199,13 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     assert_eq!(aim(&game).view, 2);
     assert!(!aim(&game).optic().is_mirror_flipped());
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "straight-through Burrow 127 must not flip");
+    assert!(!flips(&game));
     // Switch to 8x50 finder -> OFF.
     game.seats[0].press("KeyE");
     game.steps(8);
     assert_eq!(aim(&game).view, 1);
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "8x50 finder must not flip");
+    assert!(!flips(&game));
     game.seats[0].press("KeyQ");
     game.steps(10);
 
@@ -7226,11 +7229,13 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
         "1",
         "Burrow 127 + 90° star diagonal must set mirror_flip=1"
     );
+    assert!(flips(&game));
     // Switch to 8x50 finder while diagonal is mounted -> mirror_flip turns OFF!
     game.seats[0].press("KeyE");
     game.steps(8);
     assert_eq!(aim(&game).view, 1);
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "8x50 finder turns mirror_flip OFF");
+    assert!(!flips(&game));
     game.seats[0].press("KeyQ");
     game.steps(10);
 
@@ -7269,11 +7274,13 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
         "1",
         "Larkspur 80 + 90° star diagonal must set mirror_flip=1"
     );
+    assert!(flips(&game));
     game.seats[0].press("KeyE");
     game.steps(8);
     assert_eq!(aim(&game).view, 1);
     assert!(aim(&game).is_red_dot());
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "Red-Dot finder turns mirror_flip OFF");
+    assert!(!flips(&game));
     game.seats[0].press("KeyQ");
     game.steps(10);
 
@@ -7299,6 +7306,7 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     }
     assert_eq!(aim(&game).view, VIEW_CAMERA);
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "CMOS camera must not mirror-flip");
+    assert!(!flips(&game));
     game.seats[0].press("KeyQ");
     game.steps(10);
 
@@ -7324,6 +7332,7 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     assert_eq!(aim(&game).view, 2);
     assert!(aim(&game).optic().is_inverted() && !aim(&game).optic().is_mirror_flipped());
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "Newtonian must not mirror-flip");
+    assert!(!flips(&game));
     game.seats[0].press("KeyQ");
     game.steps(10);
 
@@ -7339,6 +7348,7 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     game.steps(14);
     assert_eq!(aim(&game).view, VIEW_BINOS);
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "10x50 binoculars must not mirror-flip");
+    assert!(!flips(&game));
     game.seats[0].press("KeyB");
     game.steps(8);
 
@@ -10103,4 +10113,15 @@ fn critic37_q_drop_avoids_solid_equipment_and_never_buries_big_tub() {
     assert!(lowest_mm >= 40.0, "shed HM5 sank below 45 mm floor ({lowest_mm:.3} mm)");
     assert!(sep_mm > 0.0, "shed HM5 overlapped Dob Base ({sep_mm:.3} mm)");
     assert!(push_h < 0.001 && push_v < 0.001, "shed HM5 shoved player ({push_h:.3}, {push_v:.3} mm)");
+}
+
+#[test]
+fn a_person_begins_at_the_title_and_a_test_in_the_yard() {
+    for (mut page, title) in [(das_client::Page::interactive(), true), (das_client::Page::default(), false)] {
+        let mut view = TelescopeView::default();
+        let mut load = |_: &das_render::Packed| MeshId(0);
+        das_client::View::start(&mut view, &mut das_client::Models::coarse_only(&mut load), &mut page)
+            .unwrap();
+        assert_eq!(view.is_mouse_free(), title);
+    }
 }

@@ -380,8 +380,8 @@ impl Default for TelescopeView {
             audio: audio::Soundscape::default(),
             observing_log: logbook::ObservingLog::new(),
             constellations: false,
-            title_open: cfg!(target_arch = "wasm32"),
-            has_started: !cfg!(target_arch = "wasm32"),
+            title_open: false,
+            has_started: true,
             title_mode: TitleMode::Free,
             guide_open: false,
             guide_tab: GuideTab::Sky,
@@ -3460,6 +3460,9 @@ impl View for TelescopeView {
     }
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        // Tests have nobody who could click the title away.
+        self.title_open = page.is_interactive();
+        self.has_started = !self.title_open;
         self.catalogue.load(models);
         self.foliage.load(models);
         self.yard.load(models);
@@ -4935,7 +4938,8 @@ impl View for TelescopeView {
         let in_binos = aim.view == VIEW_BINOS;
         page.show("dot", aim.view == 0 && !menu_open);
         page.show("sight", aim.view == 3);
-        page.show("mirror_flip", optic.is_mirror_flipped() && !in_polar_scope);
+        scene.flip_x = optic.is_mirror_flipped() && !in_polar_scope;
+        page.show("mirror_flip", scene.flip_x);
         page.show("finder", optic == Optic::Finder && !in_polar_scope);
         let show_red_dot = optic == Optic::RedDot && !in_polar_scope;
         page.show("red_dot", show_red_dot);

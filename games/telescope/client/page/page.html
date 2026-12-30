@@ -2,9 +2,8 @@
 <script>if(document.head&&document.currentScript&&document.currentScript.previousElementSibling)document.head.appendChild(document.currentScript.previousElementSibling);</script>
 <style>
   [hidden] { display:none !important }
-  /* Authentic left-right optical mirror flip for 90° star diagonals (canvas only; HUD stays right-reading) */
+  /* Says that the view through a 90° star diagonal is mirrored. The renderer flips the picture itself (Scene::flip_x) */
   #mirror-flip { position:fixed; width:0; height:0; pointer-events:none; overflow:hidden }
-  body:has(#mirror-flip:not([hidden])) canvas { transform:scaleX(-1) }
 
   /* Unified HUD & Field Guide color tokens (lit warm cream default; dark-adapted red below) */
   #hud {
