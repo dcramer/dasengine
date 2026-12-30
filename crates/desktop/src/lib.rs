@@ -36,6 +36,7 @@ mod shot;
 mod stop;
 #[cfg_attr(not(all(feature = "ui", any(windows, target_os = "macos"))), allow(dead_code))]
 mod talk;
+mod terminal;
 mod ui;
 #[cfg(test)]
 mod walk;
@@ -73,6 +74,7 @@ pub struct Config {
 pub fn run<V: View, R: Rules<Game = V::Game>>(config: &Config) -> ExitCode {
     let name = config.name;
     clock();
+    terminal::find();
     let words: Vec<String> = std::env::args().skip(1).collect();
     let done = wish::Wish::read(&words).and_then(|wish| {
         if wish.help {
@@ -89,7 +91,7 @@ pub fn run<V: View, R: Rules<Game = V::Game>>(config: &Config) -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
-            eprintln!("FAILED: {problem}");
+            terminal::fail(<V::Game as das_game::Game>::NAME, &problem);
             ExitCode::FAILURE
         }
     }
