@@ -212,7 +212,7 @@ pub fn render_thread<V: View>() {
     }));
     let player = Rc::new(RefCell::new(Player::<V> {
         view: V::default(),
-        page: Page::default(),
+        page: Page::interactive(),
         helpers: Helpers::default(),
         pace: Pace::default(),
         packs: Packs::default(),
@@ -300,10 +300,11 @@ fn begin<V: View>(player: &Rc<RefCell<Player<V>>>) -> Fallible<Ready> {
     let Models { unfinished, even, materials, packs: wanted, .. } = models;
     *packs = Packs::fetch(wanted);
     let cores = scope().navigator().hardware_concurrency() as usize;
-    let sounds = std::mem::take(&mut page.sounds);
-    *helpers = Helpers::start(unfinished, even, sounds, page.clips.take(), materials.added(), cores)?;
-    if !page.words.is_empty() {
-        tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));
+    let sounds = page.take_sounds();
+    *helpers = Helpers::start(unfinished, even, sounds, page.take_clips(), materials.added(), cores)?;
+    let words = page.take_words();
+    if !words.is_empty() {
+        tell_page(&Array::of2(&WORDS.into(), &words.into()));
     }
     Ok(Ready { meshes, materials })
 }
@@ -723,36 +724,34 @@ impl<V: View> Player<V> {
         let page = &mut self.page;
         page.set("me", self.session.me.to_string());
         page.set("invitation", self.session.invitation.as_str());
-        if !page.changed.is_empty() {
+        let news = page.news();
+        if !news.values.is_empty() {
             let list = Array::of1(&VALUES.into());
-            for (name, value) in page.changed.drain(..) {
+            for (name, value) in news.values {
                 list.push(&name.into());
                 list.push(&value.into());
             }
             tell_page(&list);
         }
-        if !page.plays.is_empty() {
-            tell_page(&Array::of2(&PLAYS.into(), &Float32Array::from(&page.plays[..])));
-            page.plays.clear();
+        if !news.plays.is_empty() {
+            tell_page(&Array::of2(&PLAYS.into(), &Float32Array::from(&news.plays[..])));
         }
-        if !page.notes.is_empty() {
-            tell_page(&Array::of2(&NOTES.into(), &Float32Array::from(&page.notes[..])));
-            page.notes.clear();
+        if !news.notes.is_empty() {
+            tell_page(&Array::of2(&NOTES.into(), &Float32Array::from(&news.notes[..])));
         }
-        let loops = !page.loops.is_empty();
+        let loops = !news.loops.is_empty();
         if loops || self.told.2 {
-            tell_page(&Array::of2(&LOOPS.into(), &Float32Array::from(&page.loops[..])));
-            page.loops.clear();
+            tell_page(&Array::of2(&LOOPS.into(), &Float32Array::from(&news.loops[..])));
         }
-        if page.mouse_free != self.told.0 {
-            tell_page(&Array::of2(&FREE_MOUSE.into(), &page.mouse_free.into()));
+        if news.mouse_free != self.told.0 {
+            tell_page(&Array::of2(&FREE_MOUSE.into(), &news.mouse_free.into()));
         }
-        let mix = page.room.mix();
+        let mix = news.room;
         if mix.iter().zip(self.told.1).any(|(now, told)| (now - told).abs() > 0.01) {
             tell_page(&Array::of2(&ROOM.into(), &Float32Array::from(&mix[..])));
             self.told.1 = mix;
         }
-        (self.told.0, self.told.2) = (page.mouse_free, loops);
+        (self.told.0, self.told.2) = (news.mouse_free, loops);
     }
 
     fn tell_how_it_goes(&mut self, start: f64, items: usize) {

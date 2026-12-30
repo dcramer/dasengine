@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::BTreeMap};
 const COARSE: f32 = 3.5;
 
 /// A model with all of its levels of detail.
-pub(crate) fn whole(model: &Model, coarse: f32) -> Packed {
+fn whole(model: &Model, coarse: f32) -> Packed {
     Packed::from(&model.mesh(coarse)).with_levels()
 }
 
@@ -126,9 +126,9 @@ pub struct Models<'a> {
     load: &'a mut dyn FnMut(&Packed) -> MeshId,
     now: bool,
     /// Models that still need their fine version.
-    pub(crate) unfinished: Vec<(MeshId, String)>,
+    pub unfinished: Vec<(MeshId, String)>,
     /// Meshes that still need their coarser levels.
-    pub(crate) even: Vec<(MeshId, Packed)>,
+    pub even: Vec<(MeshId, Packed)>,
     /// The engine's materials in layers and the game's own.
     pub materials: Materials,
     /// Files of imported models that were asked for.
@@ -159,6 +159,17 @@ impl<'a> Models<'a> {
             materials: Materials::default(),
             packs: Vec::new(),
         }
+    }
+
+    /// The fine version of a model that is [`unfinished`](Self::unfinished), with all of its levels. This takes long, so
+    /// another thread does it. `materials` is what [`Materials::added`] gives.
+    ///
+    /// # Errors
+    /// If a line of either text means nothing. It says which.
+    pub fn fine(text: &str, materials: &str) -> Result<Packed, String> {
+        let mut known = Materials::default();
+        known.add(materials)?;
+        Ok(whole(&Model::read_with(text, &known)?, 1.0))
     }
 
     /// Adds the game's own materials in layers. Before the models that use them.

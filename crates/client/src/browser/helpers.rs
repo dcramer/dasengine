@@ -3,11 +3,9 @@
 
 use super::{Fallible, SOUND, failed, listen, now, scope, tell_page};
 use crate::{
-    View,
+    Models, Take, View,
     allowance::{Allowance, Line, Urgent},
-    page::Take,
 };
-use das_model::{Model, layers::Materials};
 use das_render::{Level, MeshId, Packed, RayShape, Renderer, Unshaped};
 use das_sound::{Clips, Sound};
 use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
@@ -58,13 +56,7 @@ pub fn help<V: View>() {
             return;
         }
         let made = match what.as_string() {
-            Some(text) => {
-                let mut materials = Materials::default();
-                let added = materials.add(&work.get(2).as_string().unwrap_or_default());
-                added
-                    .and_then(|()| Model::read_with(&text, &materials))
-                    .map(|model| crate::models::whole(&model, 1.0))
-            }
+            Some(text) => Models::fine(&text, &work.get(2).as_string().unwrap_or_default()),
             None => V::help(&what.unchecked_into::<Uint8Array>().to_vec()),
         };
         let answer = match made {

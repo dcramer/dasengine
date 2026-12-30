@@ -1,7 +1,7 @@
 //! Plays what the game asks for. Runs on the page thread, because browsers allow sound nowhere else.
 
 use super::Fallible;
-use crate::{page::NEAR, voices::Voices};
+use crate::{Heard, voices::Voices};
 use das_math::Random;
 use das_sound::{Echo, arrives, highest};
 use std::collections::HashMap;
@@ -298,7 +298,7 @@ fn metres(play: &[f32]) -> f32 {
 
 /// The way to the ear takes more from a sound than the way to all walls, so what is far away is mostly echo.
 fn to_walls(metres: f32) -> f32 {
-    (NEAR + metres) / (NEAR + metres * 0.45)
+    (Heard::NEAR + metres) / (Heard::NEAR + metres * 0.45)
 }
 
 fn place(panner: &PannerNode, play: &[f32]) {

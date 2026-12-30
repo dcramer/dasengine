@@ -2,10 +2,8 @@ use crate::mix::Mix;
 use das_math::Vec3;
 pub use das_sound::Room;
 use das_sound::{Music, Piece, Sound};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, mem::take, sync::Arc};
 
-/// Metres at which a sound is half as loud as right at the ear.
-pub(crate) const NEAR: f32 = 5.0;
 /// Quieter than this is not worth playing.
 const FAINT: f32 = 0.004;
 /// Captions only tell of what one would really notice.
@@ -34,20 +32,24 @@ impl Default for Heard {
 }
 
 impl Heard {
+    /// Metres at which a sound is half as loud as right at the ear.
+    pub const NEAR: f32 = 5.0;
+
     pub fn from(at: Vec3) -> Self {
         Self { at: Some(at), ..Self::default() }
     }
 
     fn numbers(&self, sound: usize) -> [f32; 7] {
         let at = self.at.unwrap_or(Vec3::ZERO);
-        let loud = self.loud * NEAR / (NEAR + at.length());
+        let loud = self.loud * Self::NEAR / (Self::NEAR + at.length());
         [sound as f32, at.x, at.y, at.z, loud, self.pitch, self.dull]
     }
 }
 
-/// One take of a sound, which a helper has to make. Only browsers have helpers.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) struct Take {
+/// One take of a sound, which another thread has to make. See [`Page::take_sounds`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Take {
+    /// That of the sound, as in [`News`].
     pub number: usize,
     pub take: usize,
     pub name: String,
@@ -55,6 +57,24 @@ pub(crate) struct Take {
     pub text: Arc<str>,
     /// Recordings that it needs, by name.
     pub clips: Vec<String>,
+}
+
+/// What changed for whoever shows the words and plays the sounds, since they last asked. See [`Page::news`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct News {
+    /// Names with their new values, in the order in which they changed.
+    pub values: Vec<(String, String)>,
+    /// Seven numbers for each sound that begins: which one, where from along the eye's axes (3), how loud at the ear, how
+    /// high, and how dull.
+    pub plays: Vec<f32>,
+    /// Four numbers for each note: sound, loudness, pitch, and seconds from now.
+    pub notes: Vec<f32>,
+    /// Eight numbers for each sound that goes on: which place it is, and then the same seven. What is not here any more ends.
+    pub loops: Vec<f32>,
+    /// The mouse belongs to a menu, and does not turn the head.
+    pub mouse_free: bool,
+    /// How much of each [`Echo`](das_sound::Echo) is heard.
+    pub room: [f32; 4],
 }
 
 /// The page around the picture: words and bars, menus, and sound.
@@ -96,31 +116,69 @@ pub(crate) struct Take {
 #[derive(Default)]
 pub struct Page {
     values: BTreeMap<String, String>,
-    pub(crate) changed: Vec<(String, String)>,
+    changed: Vec<(String, String)>,
     names: BTreeMap<String, (usize, f32)>,
     /// How loud each sound is at its ear, by its text.
     strong: Vec<f32>,
     mix: Mix,
-    pub(crate) sounds: Vec<Take>,
-    pub(crate) clips: Option<String>,
-    pub(crate) plays: Vec<f32>,
+    sounds: Vec<Take>,
+    clips: Option<String>,
+    plays: Vec<f32>,
     /// Four numbers for each note: sound, loudness, pitch, and seconds from now.
-    pub(crate) notes: Vec<f32>,
+    notes: Vec<f32>,
     music: Option<Music>,
     /// What sounds say, by their number.
     says: Vec<String>,
     /// What was heard lately: the sound, where from, and when.
     captions: Vec<(usize, &'static str, f64)>,
     now: f64,
-    pub(crate) loops: Vec<f32>,
-    pub(crate) mouse_free: bool,
+    loops: Vec<f32>,
+    mouse_free: bool,
     /// Other languages, as their text. The page thread reads it again.
-    pub(crate) words: String,
-    pub(crate) room: Room,
+    words: String,
+    room: Room,
     turn: u32,
+    interactive: bool,
 }
 
 impl Page {
+    /// One that a person sits at. [`Page::default`] is for tests and tools, where nobody could click a title screen away.
+    pub fn interactive() -> Self {
+        Self { interactive: true, ..Self::default() }
+    }
+
+    /// Whether a person sits at it, in a browser or at a window. Ask it in [`View::start`](crate::View::start).
+    pub fn is_interactive(&self) -> bool {
+        self.interactive
+    }
+
+    /// What changed since the last time. For whoever shows the page, after every picture.
+    pub fn news(&mut self) -> News {
+        News {
+            values: take(&mut self.changed),
+            plays: take(&mut self.plays),
+            notes: take(&mut self.notes),
+            loops: take(&mut self.loops),
+            mouse_free: self.mouse_free,
+            room: self.room.mix(),
+        }
+    }
+
+    /// The sounds that have to be made, the most urgent first. Once, after the game has started.
+    pub fn take_sounds(&mut self) -> Vec<Take> {
+        take(&mut self.sounds)
+    }
+
+    /// The name of the file of recordings that they need, if there is one.
+    pub fn take_clips(&mut self) -> Option<String> {
+        self.clips.take()
+    }
+
+    /// The other languages of the game, for [`Words::read`](crate::Words::read).
+    pub fn take_words(&mut self) -> String {
+        take(&mut self.words)
+    }
+
     /// Tells the page about the keys, if anything about them changed.
     pub fn show_keys(&mut self, keys: &crate::Keys, pad: bool) {
         self.list("keys", keys.rows());
@@ -340,6 +398,27 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whoever_shows_the_page_hears_everything_once() {
+        let mut page = Page::interactive();
+        assert!(page.is_interactive() && !Page::default().is_interactive());
+        page.load_sounds(SOUNDS).unwrap();
+        page.load_words("language de Deutsch\nPlay\n  Spielen").unwrap();
+        let sounds = page.take_sounds();
+        assert!(sounds.iter().any(|take| take.name == "door") && page.take_sounds().is_empty());
+        assert!(page.take_words().contains("Spielen") && page.take_words().is_empty());
+        page.set("ammo", "5");
+        page.set("ammo", "4");
+        page.free_mouse(true);
+        page.play("door", Heard::default());
+        page.keep_playing(1, "wind", Heard::default());
+        let news = page.news();
+        assert_eq!(news.values, [("ammo", "5"), ("ammo", "4")].map(|(a, b)| (a.to_owned(), b.to_owned())));
+        assert_eq!((news.plays.len(), news.loops.len(), news.mouse_free), (7, 8, true));
+        // The mouse stays free until the game says otherwise, and all else was told.
+        assert_eq!(page.news(), News { mouse_free: true, room: news.room, ..News::default() });
+    }
 
     const SOUNDS: &str =
         "sound door\nsays A door opens\ntone for 0.1\nsound wind loop\ntone for 1\nsound pluck\ntone for 0.2";

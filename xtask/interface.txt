@@ -216,6 +216,7 @@ das_client::Film | struct Film { }
 das_client::Film::begin | fn begin(&mut self, now: f64)
 das_client::Film::read | fn read(text: &str, me: Entity) -> Result<Option<Self>, String>
 das_client::Heard | struct Heard { pub at: Option<Vec3>, pub loud: f32, pub pitch: f32, pub dull: f32 }
+das_client::Heard::NEAR | const NEAR: f32
 das_client::Heard::from | fn from(at: Vec3) -> Self
 das_client::Key | type Key = String
 das_client::Keys | struct Keys { }
@@ -234,22 +235,27 @@ das_client::Loaded | struct Loaded { pub model: Model, pub mesh: MeshId }
 das_client::Loaded::ask | fn ask(&self)
 das_client::Loaded::show | fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>)
 das_client::Loaded::wear | fn wear(&mut self, pack: &Pack, shape: &str)
-das_client::Models | struct Models<'a> { pub materials: Materials, pub packs: Vec<(String, Pack)> }
+das_client::Models | struct Models<'a> { pub unfinished: Vec<(MeshId, String)>, pub even: Vec<(MeshId, Packed)>, pub materials: Materials, pub packs: Vec<(String, Pack)> }
 das_client::Models::add | fn add(&mut self, text: &str) -> Result<Loaded, String>
 das_client::Models::add_materials | fn add_materials(&mut self, text: &str) -> Result<(), String>
 das_client::Models::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
 das_client::Models::coarse_only | fn coarse_only(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self
+das_client::Models::fine | fn fine(text: &str, materials: &str) -> Result<Packed, String>
 das_client::Models::finished | fn finished(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self
 das_client::Models::pack | fn pack(&mut self, name: &str) -> Pack
+das_client::News | struct News { pub values: Vec<(String, String)>, pub plays: Vec<f32>, pub notes: Vec<f32>, pub loops: Vec<f32>, pub mouse_free: bool, pub room: [f32; 4] }
 das_client::Page | struct Page { }
 das_client::Page::free_mouse | fn free_mouse(&mut self, free: bool)
 das_client::Page::heard | fn heard(&mut self) -> BTreeMap<String, f32>
+das_client::Page::interactive | fn interactive() -> Self
+das_client::Page::is_interactive | fn is_interactive(&self) -> bool
 das_client::Page::keep_playing | fn keep_playing(&mut self, id: u32, name: &str, heard: Heard)
 das_client::Page::list | fn list<const N: usize>(&mut self, name: &str, rows: impl IntoIterator<Item = [String; N]>)
 das_client::Page::load_clips | fn load_clips(&mut self, name: &str)
 das_client::Page::load_music | fn load_music(&mut self, text: &str) -> Result<(), String>
 das_client::Page::load_sounds | fn load_sounds(&mut self, text: &str) -> Result<(), String>
 das_client::Page::load_words | fn load_words(&mut self, text: &str) -> Result<(), String>
+das_client::Page::news | fn news(&mut self) -> News
 das_client::Page::play | fn play(&mut self, name: &str, mut heard: Heard)
 das_client::Page::play_music | fn play_music(&mut self, name: Option<&str>, tense: f32, now: f64)
 das_client::Page::room | fn room(&mut self, room: Room)
@@ -257,6 +263,9 @@ das_client::Page::sayings | fn sayings(&self) -> impl Iterator<Item = &str>
 das_client::Page::set | fn set(&mut self, name: &str, value: impl Into<String>)
 das_client::Page::show | fn show(&mut self, name: &str, there: bool)
 das_client::Page::show_keys | fn show_keys(&mut self, keys: &crate::Keys, pad: bool)
+das_client::Page::take_clips | fn take_clips(&mut self) -> Option<String>
+das_client::Page::take_sounds | fn take_sounds(&mut self) -> Vec<Take>
+das_client::Page::take_words | fn take_words(&mut self) -> String
 das_client::Page::value | fn value(&self, name: &str) -> &str
 das_client::Page::wanted_clips | fn wanted_clips(&self) -> (Option<&str>, Vec<&str>)
 das_client::Session | struct Session<G: Game> { pub world: World, pub me: Entity, pub refused: Option<String>, pub back_soon: bool, pub outdated: bool, pub forgotten: bool, pub invitation: String, pub server: Option<String>, pub moving: bool, pub corrections: Corrections, pub film: Option<crate::Film>, pub key: Key }
@@ -272,6 +281,7 @@ das_client::Session::seen | fn seen<'a, T: Component>(&'a self, eye: &'a Spot, n
 das_client::Session::shown | fn shown(&self, entity: Entity, now: f64) -> Option<Spot>
 das_client::Session::shown_tick | fn shown_tick(&self, entity: Entity) -> Option<f64>
 das_client::Session::time | fn time(&self, now: f64) -> f64
+das_client::Take | struct Take { pub number: usize, pub take: usize, pub name: String, pub text: Arc<str>, pub clips: Vec<String> }
 das_client::View | trait View: Default + 'static
 das_client::View::Game | type Game: Game
 das_client::View::actions | fn actions() -> &'static [Action]
@@ -288,6 +298,30 @@ das_client::Words | struct Words { pub code: String, pub name: String }
 das_client::Words::missing | fn missing<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> Vec<&'a str>
 das_client::Words::read | fn read(text: &str) -> Result<Vec<Self>, String>
 das_client::Words::say | fn say(&self, text: &str) -> Option<String>
+das_client::age | mod age
+das_client::age::Month | struct Month { pub year: u32, pub month: u32 }
+das_client::age::is_old_enough | fn is_old_enough(born: Month, now: Month, least: u32) -> Option<bool>
+das_client::allowance | mod allowance
+das_client::allowance::Allowance | struct Allowance { }
+das_client::allowance::Allowance::after_picture | fn after_picture(start: f64, now: f64, period: f64, loading: bool) -> Self
+das_client::allowance::Allowance::allows | fn allows(&mut self, now: f64, bytes: usize) -> bool
+das_client::allowance::Allowance::next_kind | fn next_kind(&mut self)
+das_client::allowance::Curtain | struct Curtain { }
+das_client::allowance::Curtain::after_picture | fn after_picture(&mut self, now: f64, whole: bool) -> bool
+das_client::allowance::Curtain::is_open | fn is_open(&self) -> bool
+das_client::allowance::Line | struct Line<T> { }
+das_client::allowance::Line::has_urgent | fn has_urgent(&self) -> bool
+das_client::allowance::Line::is_empty | fn is_empty(&self) -> bool
+das_client::allowance::Line::pop | fn pop(&mut self) -> Option<T>
+das_client::allowance::Line::push | fn push(&mut self, urgent: Urgent, work: T)
+das_client::allowance::Pace | struct Pace { }
+das_client::allowance::Pace::picture | fn picture(&mut self, start: f64) -> f64
+das_client::allowance::Urgent | enum Urgent { Now, Missing, Better, Someday }
+das_client::batches | mod batches
+das_client::batches::Batch | struct Batch(pub Vec<Wish>)
+das_client::batches::Batch::ends | fn ends(&self) -> (usize, usize)
+das_client::batches::Wish | struct Wish { pub file: usize, pub piece: usize, pub at: usize, pub length: usize }
+das_client::batches::batches | fn batches(mut wishes: Vec<Wish>, count: usize) -> Vec<Batch>
 das_client::best | fn best<'a>(all: &'a [Words], asked: &str) -> Option<&'a Words>
 das_client::browser | mod browser
 das_client::browser::Arrived | struct Arrived { pub messages: Rc<RefCell<VecDeque<Vec<u8>>>>, pub lost: Rc<Cell<bool>> }
@@ -333,9 +367,21 @@ das_client::browser::help | fn help<V: View>()
 das_client::browser::helper | fn helper()
 das_client::browser::page | fn page()
 das_client::browser::render_thread | fn render_thread<V: View>()
+das_client::memory | mod memory
+das_client::memory::InSteps | struct InSteps<A> { }
+das_client::memory::InSteps::new | const fn new(from: A, size: fn() -> usize) -> Self
+das_client::pad | mod pad
+das_client::pad::BUTTONS | const BUTTONS: [&str; 16]
+das_client::pad::STICK | const STICK: [&str; 4]
+das_client::pad::stick | fn stick(x: f32, y: f32) -> [f32; 4]
+das_client::pad::turn | fn turn(x: f32, y: f32, seconds: f32) -> (f32, f32)
 das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene>
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
+das_client::voices | mod voices
+das_client::voices::Let | struct Let { pub number: u64, pub instead_of: Option<u64> }
+das_client::voices::Voices | struct Voices { }
+das_client::voices::Voices::ask | fn ask(&mut self, now: f64, sound: u32, loud: f32, lasts: f64) -> Option<Let>
 das_combat::Aim | struct Aim: nearby { at: Vec3, turn: das_math::Quat }
 das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool, aims: bool, rest_0: u16, rest_1: u16, rest_2: u16, rest_3: u16 }
 das_combat::Arms::in_hand | fn in_hand(&self) -> u32

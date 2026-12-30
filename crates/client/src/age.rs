@@ -2,7 +2,7 @@
 
 /// A month, counted from 1, and a year.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Month {
+pub struct Month {
     pub year: u32,
     pub month: u32,
 }
@@ -12,7 +12,7 @@ const OLDEST: u32 = 125;
 
 /// Whether somebody born then is surely `least` years old. In the month of the birthday it could still be too early, so
 /// the answer is no. `None` if nobody alive can be born then.
-pub(crate) fn is_old_enough(born: Month, now: Month, least: u32) -> Option<bool> {
+pub fn is_old_enough(born: Month, now: Month, least: u32) -> Option<bool> {
     let real = (1..=12).contains(&born.month) && born <= now && now.year - born.year <= OLDEST;
     let turns = Month { year: born.year.saturating_add(least), ..born };
     #[cfg(not(fault = "a_child_may_play_too_early"))]

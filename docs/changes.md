@@ -11,6 +11,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 Games can soon run in a window of their own, with their server inside. These are the parts for that. The browser goes on as before.
 
+- `das_client::Page::interactive` makes a page that a person sits at, and `is_interactive` asks for it. A game with a title screen opens it in `View::start` if that is true, and no longer asks whether it was built for a browser.
+- `das_client::Models` shows its `unfinished` and `even`, and has `fine`. `das_client::Page` has `news`, `take_sounds`, `take_clips` and `take_words`, with `das_client::News` and `das_client::Take`. The modules `age`, `allowance`, `batches`, `memory`, `pad` and `voices` of `das_client` are public. All of that is for whoever shows a game without a browser. Nothing to do.
 - `das_server` has the features `keep` and `serve`. `serve` is on by default and has all that needs a network. A program with its server inside turns default features off. `das_server::Host::open` goes on with a world on disk, with the feature `keep`. Nothing to do.
 
 ## 2026-12-26
