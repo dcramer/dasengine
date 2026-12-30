@@ -14,6 +14,10 @@
     --hud2:#eadfcb;
     --hudink:#211d19;
     --shade:#0d0c0be6;
+    /* Paint the glass entirely in the HUD without sampling the canvas underneath. */
+    --glass:linear-gradient(165deg, #252320ed, #100f0ee8 58%, #090909f2);
+    --sheen:inset 0 1px 0 color-mix(in srgb, var(--hud) 9%, transparent);
+    --rim:inset 0 0 0 1px color-mix(in srgb, var(--hud) 14%, transparent);
     --paper:#dce3d5;
     --grid:rgba(118, 138, 118, 0.22);
     --ink:#162129;
@@ -37,6 +41,9 @@
     --mark:#ffa190;
     --sel:#1d0404;
     --cover:#190302
+  }
+  #hud[data-is="red"], #astro_cam, #eq-balance {
+    --glass:linear-gradient(165deg, #250b0bed, #100405eb 58%, #080202f2)
   }
 
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
@@ -247,7 +254,7 @@
     width:min(768px, calc(100vw - 44px));
     padding:10px 16px 11px; box-sizing:border-box; border-radius:14px;
     pointer-events:auto; z-index:26;
-    background:rgba(12, 4, 5, 0.80); backdrop-filter:blur(12px);
+    background:var(--glass);
     border:1px solid rgba(255, 128, 108, 0.20);
     box-shadow:0 14px 40px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 160, 144, 0.08);
     color:#ff9482; font:12px/1.35 system-ui,-apple-system,sans-serif;
@@ -346,9 +353,9 @@
     position:fixed; left:50%; bottom:68px; transform:translateX(-50%);
     display:flex; align-items:center; gap:10px;
     padding:5px 12px; border-radius:999px; pointer-events:none;
-    background:color-mix(in srgb, var(--shade) 84%, transparent);
+    background:var(--glass);
     border:1px solid color-mix(in srgb, var(--hud) 22%, transparent);
-    box-shadow:0 3px 14px #0006; backdrop-filter:blur(6px);
+    box-shadow:var(--sheen), 0 3px 14px #0006;
     opacity:var(--fv-alpha, 0); transition:opacity 120ms linear;
     font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums; color:var(--hud); z-index:11
@@ -410,8 +417,8 @@
   #prompt .main, #prompt-top .main {
     display:inline-flex; align-items:center; gap:10px;
     padding:7px 14px; border-radius:8px;
-    background:var(--shade); font-size:17px; letter-spacing:0.005em;
-    box-shadow:0 4px 18px #0006; backdrop-filter:blur(8px)
+    background:var(--glass); font-size:17px; letter-spacing:0.005em;
+    box-shadow:var(--sheen), var(--rim), 0 4px 18px #0006
   }
   #prompt .main kbd, #prompt-top .main kbd {
     display:inline-flex; align-items:center; justify-content:center;
@@ -426,7 +433,7 @@
   }
   #prompt .more::before, #prompt-top .more::before {
     content:""; position:absolute; inset:-2px -6px; border-radius:999px;
-    background:var(--shade); filter:blur(9px); opacity:0.85; z-index:-1
+    background:var(--glass); box-shadow:var(--rim); opacity:0.85; z-index:-1
   }
   #prompt .more-item, #prompt-top .more-item { display:inline-flex; align-items:center; gap:6px }
   #prompt .more-sep, #prompt-top .more-sep { opacity:0.55 }
@@ -438,7 +445,7 @@
     font:600 11.5px/1 system-ui,-apple-system,sans-serif
   }
 
-  /* Bottom-left stacked <kbd> legend with soft blurred halos */
+  /* Bottom-left stacked <kbd> legend */
   #corner {
     position:fixed; left:20px; bottom:18px;
     display:flex; flex-direction:column; align-items:flex-start; gap:5px;
@@ -453,7 +460,8 @@
   }
   #corner .corner-row::before {
     content:""; position:absolute; inset:-3px -8px; border-radius:999px;
-    background:var(--shade); filter:blur(8px); opacity:0.70; z-index:-1
+    background:linear-gradient(90deg, var(--shade) calc(100% - 18px), transparent);
+    opacity:0.70; z-index:-1
   }
   #corner kbd {
     display:inline-flex; align-items:center; justify-content:center;
@@ -468,9 +476,9 @@
     position:fixed; left:50%; bottom:20px; transform:translateX(-50%);
     width:max-content; max-width:calc(100vw - 240px); box-sizing:border-box;
     padding:6px 14px; border-radius:999px; pointer-events:none;
-    background:color-mix(in srgb, var(--shade) 88%, transparent); color:var(--hud);
+    background:var(--glass); color:var(--hud);
     border:1px solid color-mix(in srgb, var(--hud) 18%, transparent);
-    box-shadow:0 4px 16px #0006; backdrop-filter:blur(8px);
+    box-shadow:var(--sheen), 0 4px 16px #0006;
     font:500 13px/1.35 system-ui,-apple-system,sans-serif;
     font-variant-numeric:tabular-nums; text-align:center; z-index:11;
     opacity:1; visibility:visible;
@@ -533,10 +541,10 @@
   /* Pocket watch & compass strip + auto-logging toast (flex items inside #top-hud) */
   .watch, .toast {
     width:max-content; max-width:calc(100vw - 32px); box-sizing:border-box;
-    padding:6px 16px; border-radius:8px; backdrop-filter:blur(8px);
-    background:var(--shade); color:var(--hud);
+    padding:6px 16px; border-radius:8px;
+    background:var(--glass); color:var(--hud);
     border:1px solid color-mix(in srgb, var(--hud) 26%, transparent);
-    box-shadow:0 4px 14px #0006; font-variant-numeric:tabular-nums;
+    box-shadow:var(--sheen), 0 4px 14px #0006; font-variant-numeric:tabular-nums;
     pointer-events:none; text-align:center
   }
   .watch { font-size:13px; letter-spacing:0.01em }
@@ -579,7 +587,7 @@
     position:fixed; right:clamp(18px, 3.5vw, 48px); top:50%; transform:translateY(-50%);
     width:min(332px, calc(100vw - 36px)); box-sizing:border-box;
     padding:14px 16px; border-radius:12px; pointer-events:none; z-index:20;
-    background:rgba(14, 5, 6, 0.88); backdrop-filter:blur(10px);
+    background:var(--glass);
     border:1px solid rgba(255, 134, 114, 0.28);
     box-shadow:0 16px 44px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 168, 152, 0.08);
     color:var(--hud); font:12.5px/1.4 system-ui,-apple-system,sans-serif;
@@ -1081,9 +1089,9 @@
   #title-start:active { transform:translateY(0) }
   #title-restart {
     cursor:pointer; border:1px solid #fff4df55; border-radius:6px;
-    padding:13px 22px; background:rgba(13,12,11,0.58); color:var(--cream);
+    padding:13px 22px; background:var(--glass); color:var(--cream);
     font:600 15px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.01em;
-    backdrop-filter:blur(6px); transition:background 110ms ease, border-color 110ms ease
+    box-shadow:var(--sheen); transition:background 110ms ease, border-color 110ms ease
   }
   #title-restart:hover, #title-restart:focus-visible {
     background:rgba(255,244,223,0.14); border-color:var(--cream); outline:none
@@ -1158,10 +1166,9 @@
     overflow-y:auto; box-sizing:border-box;
     padding:10px 12px; border-radius:10px;
     pointer-events:auto; z-index:35;
-    background:color-mix(in srgb, var(--shade) 94%, #050202);
-    backdrop-filter:blur(10px);
+    background:var(--glass);
     border:1px solid color-mix(in srgb, var(--hud) 34%, transparent);
-    box-shadow:0 16px 44px rgba(0, 0, 0, 0.72);
+    box-shadow:var(--sheen), 0 16px 44px rgba(0, 0, 0, 0.72);
     color:var(--hud);
     font:11px/1.38 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums;
