@@ -1187,7 +1187,7 @@ fn extend_arms(
             // barrel. Pass outside the focuser, then lead the elbow
             // back to the right as the hand swings around the lip.
             if across > 0. {
-                let over = Vec3::new(-1.2 + 1.6 * unwind, 0.8, 1.);
+                let over = Vec3::new(-1.2 + 1.48 * unwind, 0.8, 1.);
                 axis = axis.blend(guide(over), across).direction_or(axis);
             }
             axis
@@ -1230,7 +1230,7 @@ fn extend_arms(
             0.
         };
         let collar = seam - eye.turn.right() * (side * draw * weight);
-        let hem =
+        let mut hem =
             (collar + eye.turn.forward() * lean).blend(eye.turn.turn(Vec3::new(0.35, 0.18, 0.32)), raised);
         // Return the upper sleeves to their own shoulders. Aim along
         // the jacket without moving the elbow or straightening the arm.
@@ -1292,6 +1292,17 @@ fn extend_arms(
                 pose.at[upper + 1] + pose.turn[upper].turn(rig.rest[upper] - rig.rest[upper + 1]);
         }
         let at = root.at - eye.at + turn.turn(pose.at[upper]);
+        if steep {
+            // Let the clavicle rise with the elbow. Lead the jacket out
+            // beside the camera instead of stretching it down to the waist.
+            let elbow = root.at - eye.at + turn.turn(pose.at[upper + 1]);
+            let shrug = smooth((eye.turn.inverse().turn(elbow).y + 0.32) / 0.62);
+            let side_seam = eye.turn.turn(Vec3::new(side * 0.72, -0.12, -0.49));
+            // Round the bottom corner of the view so the open end of the
+            // panel stays outside the frame as it passes from bottom to side.
+            let lift = shrug * weight * (1. - raised);
+            hem = hem.blend(side_seam, lift) - eye.turn.forward() * (0.52 * lift * (1. - lift));
+        }
         let back = hem - at;
         if steep || mount {
             // Split the bend between sleeve and jacket. Centre the
@@ -1495,9 +1506,18 @@ impl CarryPose {
             // Seat the index pad on the rim and let the unloaded little
             // finger trail the ring finger as the pinch closes.
             right.bends[1][0] += 0.009;
-            right.bends[4] = [-0.025, -0.095, -0.065].map(|a| a * smooth(self.contact));
+            let pinch = smooth(self.contact);
+            right.bends[3] = [-0.02, -0.08, -0.10].map(|a| a * pinch);
+            right.bends[4] = [-0.04, -0.29, -0.25].map(|a| a * pinch);
         }
-        self.apply(pose, rig, bone, right)
+        let root = self.apply(pose, rig, &bone, right);
+        if items::is_filter(self.kind) {
+            // Adduct at the knuckle, leaving the thumb and index planted.
+            let little = bone("RHand").unwrap() + 13;
+            let axis = (IMPORT * self.hands.turn.inverse() * self.part.turn).turn(Vec3::Z);
+            pose.turn(rig, little, Quat::around(axis, -0.085 * smooth(self.contact)));
+        }
+        root
     }
 
     // The near arm has to turn back towards its own side when looking
@@ -4730,6 +4750,16 @@ mod tests {
             let points: Vec<_> = skinned(&skin.points, &rig, &pose)
                 .map(|v| cp.part.turn.inverse().turn(root.at + root.turn.turn(v) - cp.part.at) * 1000.)
                 .collect();
+            if matches!(kind, PART_FILTER_MOON | PART_FILTER_UHC) && name == items::mesh_id(kind) {
+                let little = data.bone("RHand").unwrap() + 13;
+                let proximal = pose.at[little + 1] - pose.at[little];
+                let middle = pose.at[little + 2] - pose.at[little + 1];
+                let bend = atan2(proximal.cross(middle).length(), proximal.dot(middle)) / DEG;
+                let spacing = pose.at[little + 2].distance(pose.at[little - 1]) * 1000.;
+                println!("{name} little finger bend {bend:.3} deg, distal joint spacing {spacing:.3} mm");
+                assert!(bend < 50., "{name} little finger hooked at {bend} degrees");
+                assert!((16.0..21.0).contains(&spacing), "{name} ring/little spacing {spacing} mm");
+            }
             let mut faces = contact_faces(&meshes, name);
             let tree = Bounds::build(&mut faces);
             let mut gaps = [[f32::INFINITY; 6]; 2];
@@ -7565,6 +7595,7 @@ mod tests {
                 );
                 peak = [peak[0].max(hidden), peak[1].max(frame), peak[2].max(center)];
             }
+            assert!(peak[0] <= 0.292, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
             println!("{altitude}° from {approach}° peak barrel, frame, center {peak:.4?}");
         }
         assert_eq!(views, 6);
@@ -7854,6 +7885,9 @@ mod tests {
                     spec.id,
                     yaw / DEG
                 );
+                if state == STATE_FITTED && altitude >= 30. {
+                    assert!(longest < 1.2, "steep jacket extension {longest} m at {altitude} degrees");
+                }
                 if longest >= 1.5 || turn.0 >= 18. || step.0 >= 44. || gap > 0.0002 {
                     failures.push(kind);
                 }
