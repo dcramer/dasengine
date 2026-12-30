@@ -113,7 +113,93 @@ pub fn outdoor_ambience(surface: Surface, pos: Vec3, back_door_open: f32, shed_d
     }
 }
 
+// Same trim on both mastered stems. With the breathing envelope, Cedar
+// sits about 3 dB above the yard at the game's actual playback gains.
+const LAYERS: &str = "
+sound cedar loop
+recorded score_cedar loud 0.32
+
+sound glass loop
+recorded score_glass loud 0.32
+
+# Worm-drive buzz and the small gear ticks riding above the chassis recording.
+sound eq5_stepper loop
+tone for 2.37 loud 0.012 from 384 shape triangle wobble 5.6 0.003
+tone for 2.37 loud 0.006 from 1152 wobble 5.6 0.003
+tone for 2.37 loud 0.021 from 16 shape saw high 1200 low 4200
+
+# Quieter flexspline with a little modulation at twice the shaft rate.
+sound hm5_motor loop
+tone for 2.51 loud 0.006 from 152 wobble 4 0.005
+tone for 2.51 loud 0.003 from 304 wobble 4 0.005
+tone for 2.51 loud 0.0015 from 608 wobble 4 0.005
+noise for 2.51 loud 0.009 high 180 low 850
+
+sound dob_glide loop
+scrape for 1.83 loud 0.044 stuff plastic size 0.095 hard 0.18 rough 0.06 high 100 low 1450
+noise for 1.83 loud 0.026 high 350 low 2700
+
+sound detent vary 0.025
+recorded thread loud 0.065 speed 1.28 high 800
+ring at 0.008 for 0.052 loud 0.039 from 2780 fade 108 low 7900
+
+sound shed_open vary 0.02
+recorded latch loud 0.19
+recorded creak at 0.075 loud 0.115 speed 1.16 low 3500
+
+sound shed_close vary 0.02
+recorded creak loud 0.072 speed 1.4 low 2700
+recorded door_close at 0.24 loud 0.28
+recorded latch at 0.54 loud 0.1 speed 0.92
+
+sound seal_release vary 0.02
+recorded foam loud 0.15 speed 1.4
+noise for 0.23 loud 0.07 rise 0.018 fade 19 high 240 low 3200 700
+recorded glass at 0.15 loud 0.028 speed 0.94
+
+sound seal_close vary 0.02
+noise for 0.22 loud 0.045 rise 0.14 fade 45 low 1500 450
+recorded thud_soft at 0.18 loud 0.24 speed 1.1 low 570
+recorded glass at 0.215 loud 0.04 low 3600
+";
+
+#[derive(Default)]
+pub struct Listening {
+    pub observing: bool,
+    pub harmonic: bool,
+    pub dob_deg_s: f32,
+    pub fridge_open: f32,
+}
+
+#[derive(Default)]
+struct Score {
+    muted: bool,
+    fade: f32,
+    bloom: f32,
+    shelter: f32,
+}
+
+impl Score {
+    fn mix(&mut self, dt: f32, time: f32, outside: Heard, observing: bool) -> [Heard; 2] {
+        // Bound the first step after tab suspension. Reversing a fade keeps
+        // its current position, including while the eye is leaving the scope.
+        let dt = dt.min(0.1);
+        self.fade = clamp01(self.fade + if self.muted { -dt / 0.48 } else { dt / 1.8 });
+        self.bloom = lerp(self.bloom, f32::from(observing), exp_alpha(dt, 2.8));
+        self.shelter = lerp(self.shelter, clamp01(1.0 - outside.loud), exp_alpha(dt, 0.52));
+        let master = smoothstep01(self.fade) * (1.0 - 0.76 * self.shelter);
+        let dull = 0.78 * self.shelter;
+        let breath = 0.55 + 0.062 * sin(time * 0.23) + 0.035 * sin(time * 0.091 + 1.3);
+        let shimmer = smoothstep01(self.bloom);
+        let layer = |gain| Heard { loud: master * gain, dull, ..Heard::default() };
+        [layer(breath * (1.0 - 0.14 * shimmer)), layer(0.29 * shimmer)]
+    }
+}
+
 pub struct Soundscape {
+    pub listening: Listening,
+    score: Score,
+    glide: f32,
     stride: f32,
     elapsed: f32,
     until_call: f32,
@@ -132,6 +218,9 @@ impl Default for Soundscape {
     fn default() -> Self {
         let mut night = Random::new(0x57a2_1137);
         Self {
+            listening: Listening::default(),
+            score: Score::default(),
+            glide: 0.0,
             stride: 0.0,
             elapsed: 0.0,
             until_call: night.between(100.0, 240.0),
@@ -151,7 +240,12 @@ impl Default for Soundscape {
 impl Soundscape {
     pub fn start(&self, page: &mut Page) -> Result<(), String> {
         page.load_clips("telescope");
-        page.load_sounds(include_str!("../sounds/telescope.sounds"))
+        page.load_sounds(include_str!("../sounds/telescope.sounds"))?;
+        page.load_sounds(LAYERS)
+    }
+
+    pub fn toggle_music(&mut self) {
+        self.score.muted = !self.score.muted;
     }
 
     /// Speed in horizontal metres per second and dt in real seconds, independent of sky time.
@@ -184,7 +278,7 @@ impl Soundscape {
         dt: f32,
     ) {
         let surface = surface_at(pos);
-        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        let dt = if dt.is_finite() { dt.clamp(0.0, 1.0) } else { 0.0 };
         let speed = if speed.is_finite() { speed.max(0.0) } else { 0.0 };
         if grounded && speed > 0.4 {
             // About 74 cm per step, lengthening the stride at a brisk walk.
@@ -192,7 +286,9 @@ impl Soundscape {
             if self.stride >= 1.0 {
                 self.stride = self.stride.fract();
                 let loud = (0.6 + speed * 0.2).min(1.25);
-                page.play(surface.step(), Heard { loud, ..Heard::default() });
+                let pace = clamp01(speed / 3.6);
+                let pitch = lerp(0.92, 1.04, pace);
+                page.play(surface.step(), Heard { loud, pitch, dull: 0.15 * (1.0 - pace), at: None });
             }
         }
 
@@ -225,6 +321,10 @@ impl Soundscape {
         page.room(room);
 
         self.elapsed += dt;
+        let [cedar, glass] = self.score.mix(dt, self.elapsed, outside, self.listening.observing);
+        page.keep_playing(9, "cedar", cedar);
+        page.keep_playing(10, "glass", glass);
+
         let drift = 0.72 + 0.2 * sin(self.elapsed * 0.19) + 0.14 * sin(self.elapsed * 0.083 + 2.0);
         let calm_left = 0.90 + 0.10 * sin(self.elapsed * 0.05);
         let calm_right = 0.92 + 0.08 * sin(self.elapsed * 0.037 + 1.4);
@@ -265,12 +365,32 @@ impl Soundscape {
             self.fridge_ramp = (self.fridge_ramp + loop_ramp_step).min(1.0);
             let distance = (pos.x - 5.9).hypot(pos.z + 13.5);
             let fridge_loud = lerp(0.25, 1.0, smoothstep01(self.fridge_ramp)) / (1.0 + distance);
-            page.keep_playing(7, "fridge", Heard { loud: fridge_loud, ..Heard::default() });
+            let open = smoothstep01(self.listening.fridge_open);
+            page.keep_playing(
+                7,
+                "fridge",
+                Heard {
+                    loud: fridge_loud * lerp(1.0, 1.65, open),
+                    dull: lerp(0.48, 0.12, open),
+                    ..Heard::default()
+                },
+            );
             self.tube_hum_ramp = 0.0;
         } else {
             self.indoor_room_level = 0.0;
             self.tube_hum_ramp = 0.0;
             self.fridge_ramp = 0.0;
+        }
+
+        // PTFE bearing friction grows louder and brighter with angular speed.
+        let glide = clamp01(self.listening.dob_deg_s / 36.0).sqrt();
+        self.glide = lerp(self.glide, glide, exp_alpha(dt, 0.065));
+        if self.glide > 0.005 {
+            page.keep_playing(
+                11,
+                "dob_glide",
+                Heard { loud: self.glide, pitch: lerp(0.68, 1.15, self.glide), ..Heard::default() },
+            );
         }
 
         // Smooth click-free GoTo motor spin-up envelope + smoothed spatial panner position.
@@ -287,11 +407,15 @@ impl Soundscape {
                 (_, curr) => curr,
             };
             self.smooth_mount_rel = smoothed_at;
-            page.keep_playing(
-                8,
-                "goto_motor",
-                Heard { at: smoothed_at, loud: motor_loud, pitch: motor_pitch, dull: outside.dull * 0.5 },
-            );
+            let motor =
+                Heard { at: smoothed_at, loud: motor_loud, pitch: motor_pitch, dull: outside.dull * 0.5 };
+            // The browser keeps the same buffer while a loop ID is alive.
+            if self.listening.harmonic {
+                page.keep_playing(12, "hm5_motor", motor);
+            } else {
+                page.keep_playing(8, "goto_motor", motor);
+                page.keep_playing(13, "eq5_stepper", motor);
+            }
         } else {
             self.goto_ramp = 0.0;
             self.smooth_mount_rel = None;
@@ -344,6 +468,14 @@ impl Soundscape {
         page.play(if open { "door_open" } else { "door_close" }, Heard::default());
     }
 
+    pub fn on_shed(&self, page: &mut Page, open: bool) {
+        page.play(if open { "shed_open" } else { "shed_close" }, Heard::default());
+    }
+
+    pub fn on_fridge(&self, page: &mut Page, open: bool) {
+        page.play(if open { "seal_release" } else { "seal_close" }, Heard::default());
+    }
+
     pub fn on_drop(&self, page: &mut Page, heavy: bool) {
         page.play(if heavy { "fit_heavy" } else { "thud_soft" }, Heard::default());
     }
@@ -355,6 +487,7 @@ impl Soundscape {
     /// Crisp ascending-pitch metallic bolt seat, adding a mechanical latch click on the 4th final tighten.
     pub fn on_screw(&self, page: &mut Page, tight_count: u8) {
         let pitch = 0.94 + 0.05 * f32::from(tight_count.min(8));
+        page.play("detent", Heard { pitch, ..Heard::default() });
         page.play("screw_turn", Heard { pitch, ..Heard::default() });
         if tight_count >= 4 {
             page.play("screw_latch", Heard { pitch, ..Heard::default() });
@@ -364,12 +497,14 @@ impl Soundscape {
     /// Soft brass knurled polar or tripod leveling bolt tick.
     pub fn on_bolt_tick(&self, page: &mut Page) {
         page.play("bolt_tick", Heard::default());
+        page.play("detent", Heard { loud: 0.48, pitch: 1.16, ..Heard::default() });
     }
 
     /// Delicate anodized eyepiece filter ring thread or unthread.
     pub fn on_filter_thread(&self, page: &mut Page, attached: bool) {
         let pitch = if attached { 1.06 } else { 0.92 };
-        page.play("filter_thread", Heard { pitch, ..Heard::default() });
+        page.play("filter_thread", Heard { pitch, loud: 0.75, ..Heard::default() });
+        page.play("detent", Heard { pitch: pitch * 0.84, ..Heard::default() });
     }
 
     /// Ultra-subtle quartz digital watch raise pip.
@@ -404,12 +539,144 @@ impl Soundscape {
     }
 }
 
+// Use the same ADPCM decoder as the browser without a runtime dependency.
+#[cfg(test)]
+#[allow(dead_code, clippy::duplicate_mod)] // tests/audio.rs imports this independently.
+#[path = "../../../../crates/sound/src/clips.rs"]
+mod packed_audio;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn approx(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    #[test]
+    fn packed_score_wraps_below_normal_transients_at_matched_energy() {
+        let bytes = include_bytes!("../assets/telescope.clips");
+        let pack = packed_audio::Clips::read(bytes).unwrap();
+        for name in ["score_cedar", "score_glass"] {
+            let clip = pack.called(name).next().unwrap();
+            let samples = clip.samples();
+            let rate = clip.rate as usize;
+            assert!(samples.len() >= rate * 25);
+            assert!(samples.iter().all(|s| s.is_finite() && s.abs() < 0.4));
+            let mut steps: Vec<_> = samples.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+            let index = steps.len() * 99 / 100;
+            let p99 = *steps.select_nth_unstable_by(index, f32::total_cmp).1;
+            let wrap = (samples[0] - samples.last().unwrap()).abs();
+            assert!(wrap < p99, "{name} step {wrap} >= p99 {p99}");
+            for ms in [50, 100, 200, 250, 500] {
+                let n = rate * ms / 1000;
+                let energy = |x: &[f32]| x.iter().map(|s| s * s).sum::<f32>();
+                let ratio = energy(&samples[..n]) / energy(&samples[samples.len() - n..]);
+                assert!((10.0 * ratio.log10()).abs() < 0.8, "{name} {ms} ms edge energy ratio {ratio}");
+            }
+        }
+    }
+
+    #[test]
+    fn score_blooms_at_the_eye_and_ducks_smoothly_inside() {
+        let mut score = Score::default();
+        let yard = Heard::default();
+        let mut last = [Heard { loud: 0.0, ..yard }; 2];
+        let mut time = 0.0;
+        for (room, observing) in [
+            (Surface::Grass, false),
+            (Surface::Stone, true),
+            (Surface::Concrete, false),
+            (Surface::Wood, false),
+        ] {
+            let outside = outdoor_ambience(room, Vec3::ZERO, 0.0, 0.0);
+            for _ in 0..600 {
+                time += 1.0 / 60.0;
+                let layers = score.mix(1.0 / 60.0, time, outside, observing);
+                for (current, prev) in layers.iter().zip(last) {
+                    assert!((current.loud - prev.loud).abs() < 0.015);
+                    assert!((current.dull - prev.dull).abs() < 0.025);
+                }
+                last = layers;
+            }
+            let [bed, shimmer] = last;
+            match room {
+                Surface::Grass => assert!(bed.loud > 0.45 && shimmer.loud == 0.0),
+                Surface::Stone => assert!(shimmer.loud > 0.28 && shimmer.loud < bed.loud),
+                Surface::Concrete => assert!(bed.loud < 0.31 && bed.dull > 0.5),
+                Surface::Wood => assert!(bed.loud < 0.22 && bed.dull > 0.65 && shimmer.loud < 0.001),
+                Surface::Deck => unreachable!(),
+            }
+        }
+    }
+
+    #[test]
+    fn music_toggle_reverses_without_a_jump_and_preserves_the_yard() {
+        let mut sound = Soundscape::default();
+        let mut page = Page::default();
+        sound.start(&mut page).unwrap();
+        sound.listening.observing = true;
+        let mut levels = [0.0_f32; 2];
+        for frame in 0..800 {
+            if matches!(frame, 400 | 410 | 425 | 550) {
+                sound.toggle_music();
+            }
+            let dt = match frame {
+                403 => f32::NAN,
+                404 => f32::INFINITY,
+                405 => -1.0,
+                _ => 1.0 / 60.0,
+            };
+            sound.update(&mut page, Vec3::ZERO, 0.0, true, false, dt);
+            if frame == 500 {
+                sound.on_bolt_tick(&mut page);
+            }
+            let heard = page.heard();
+            if frame == 500 {
+                assert!(heard["detent"] > 0.0);
+            }
+            assert!(heard["crickets"] > 0.0);
+            for (name, prev) in ["cedar", "glass"].into_iter().zip(&mut levels) {
+                let gain = heard.get(name).copied().unwrap_or_default();
+                assert!((gain - *prev).abs() < 0.035, "{name} frame {frame} {prev} to {gain}");
+                if (460..550).contains(&frame) {
+                    assert!(!heard.contains_key(name));
+                }
+                if frame == 399 || frame == 799 {
+                    assert!(gain > 0.2);
+                }
+                *prev = gain;
+            }
+        }
+    }
+
+    #[test]
+    fn mount_and_door_sounds_follow_the_hardware() {
+        let mut sound = Soundscape::default();
+        let mut page = Page::default();
+        sound.start(&mut page).unwrap();
+        for harmonic in [false, true] {
+            sound.listening.harmonic = harmonic;
+            sound.update_detailed(&mut page, Vec3::ZERO, 0.0, true, false, 0.0, 0.0, true, None, 0.016);
+            let heard = page.heard();
+            assert_eq!(heard.contains_key("eq5_stepper"), !harmonic);
+            assert_eq!(heard.contains_key("hm5_motor"), harmonic);
+            assert!(!heard.contains_key("dob_glide"));
+        }
+        sound.listening.dob_deg_s = 12.0;
+        sound.update(&mut page, Vec3::ZERO, 0.0, true, false, 0.016);
+        let glide = page.heard();
+        assert!(glide["dob_glide"] > 0.0 && !glide.contains_key("hm5_motor"));
+        sound.listening.dob_deg_s = f32::NAN;
+        sound.update(&mut page, Vec3::ZERO, 0.0, true, false, 0.016);
+        assert!(page.heard()["dob_glide"] < glide["dob_glide"]);
+        for open in [true, false] {
+            sound.on_shed(&mut page, open);
+            sound.on_fridge(&mut page, open);
+            let heard = page.heard();
+            assert!(heard.contains_key(if open { "shed_open" } else { "shed_close" }));
+            assert!(heard.contains_key(if open { "seal_release" } else { "seal_close" }));
+        }
     }
 
     #[test]

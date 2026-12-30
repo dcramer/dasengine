@@ -3570,6 +3570,16 @@ impl View for TelescopeView {
             return;
         }
 
+        // The hand controller owns M for Menu. Leave the catalog search and overlays alone.
+        if controls.struck.contains("KeyM")
+            && !controls.struck.contains("guide")
+            && !self.guide_open
+            && !self.debug_open
+            && !self.pad_open
+            && !self.workbench_open
+        {
+            self.audio.toggle_music();
+        }
         if controls.struck.contains("guide") {
             self.guide_open = !self.guide_open;
             self.clear_accumulated_motion();
@@ -5015,7 +5025,24 @@ impl View for TelescopeView {
         let grounded = aim.view == 0 && walker.air_time < 0.1;
         let back_door_open = eased_doors[DOOR_BACK_L].max(eased_doors[DOOR_BACK_R]);
         let shed_doors_open = eased_doors[DOOR_SHED_L].max(eased_doors[DOOR_SHED_R]);
-        let mount_rel = items::active_equatorial_head(world)
+        let head = items::active_equatorial_head(world);
+        let manual = self.manual_slew_active && aim.held & CLUTCH == 0;
+        let electronic =
+            manual && aim.is_eq_mounted() && aim.is_eq_locked() && matches!(aim.view, 1 | 2 | VIEW_CAMERA);
+        let dob =
+            manual && tube_kind == PART_BIG_TUB_8 && matches!(aim.view, 1 | 2 | 3 | VIEW_GRAB | VIEW_CAMERA);
+        self.audio.listening = audio::Listening {
+            observing: matches!(aim.view, 2 | VIEW_CAMERA)
+                && in_outdoor_zone
+                && sky.sun.y < -0.06
+                && !cap_blocked
+                && !self.guide_open
+                && !self.title_open,
+            harmonic: head.is_some_and(|(_, g)| items::is_harmonic_mount(g.kind)),
+            dob_deg_s: if dob { self.mount_angular_speed_deg_s } else { 0.0 },
+            fridge_open: house_life.fridge_open_t,
+        };
+        let mount_rel = head
             .map(|(e, _)| e)
             .or_else(|| items::find_kind(world, PART_EQ_HEAD))
             .or_else(|| items::find_kind(world, PART_LARKSPUR_80))
@@ -5029,7 +5056,7 @@ impl View for TelescopeView {
             lights.shed_mode == 2,
             back_door_open,
             shed_doors_open,
-            optics.goto_active,
+            optics.goto_active || electronic,
             mount_rel,
             dt,
         );
@@ -5105,9 +5132,12 @@ impl View for TelescopeView {
                 }
             }
             let flipped_doors = prev.door_bits ^ doors.target_bits;
-            if flipped_doors != 0 {
-                let opened = (doors.target_bits & flipped_doors) != 0;
-                self.audio.on_door(page, opened);
+            let shed = (1 << DOOR_SHED_L) | (1 << DOOR_SHED_R);
+            if flipped_doors & shed != 0 {
+                self.audio.on_shed(page, doors.target_bits & flipped_doors & shed != 0);
+            }
+            if flipped_doors & !shed != 0 {
+                self.audio.on_door(page, doors.target_bits & flipped_doors & !shed != 0);
             }
             if aim.view != prev.view {
                 self.audio.on_optic_switch(page);
@@ -5212,7 +5242,7 @@ impl View for TelescopeView {
                 self.audio.on_curtain(page);
             }
             if house_life.fridge_open_target != prev.fridge_open_target {
-                self.audio.on_door(page, house_life.fridge_open_target);
+                self.audio.on_fridge(page, house_life.fridge_open_target);
                 if house_life.fridge_open_target {
                     self.set_toast(format!("Fridge note: \"{}\"", house_life.current_fridge_note()), 4.2, "");
                 }
@@ -5399,6 +5429,9 @@ impl View for TelescopeView {
                 let after = gear_states[kind];
                 if before != after {
                     let heavy = items::spec(kind as u32).two_handed;
+                    if items::is_eyepiece(kind as u32) && (before == STATE_FITTED || after == STATE_FITTED) {
+                        self.audio.on_bolt_tick(page);
+                    }
                     match (before, after) {
                         (_, STATE_CARRIED) => self.audio.on_lift(page, heavy),
                         (STATE_CARRIED, STATE_FITTED | STATE_HOME) => self.audio.on_fit(page, heavy),
