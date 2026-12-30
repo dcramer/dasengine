@@ -4,7 +4,8 @@ use crate::Skill;
 use crate::{
     files::{Cut, Files, Found},
     hall::{Hall, Way},
-    host::{Goodbyes, Host, Rules},
+    host::{Host, Rules},
+    kept::Keeping,
     link::{Link, OtherEnd, link},
     neighbours::{self, MOST_BYTES, Neighbour, Silence, bring, is_there, same},
     quick::{Asked, Door, Listener, Quick},
@@ -15,7 +16,7 @@ use crate::{
 };
 use das_entity::World;
 use das_game::seconds_per_tick;
-use das_keep::{Keeper, People, Progress};
+use das_keep::{Keeper, People};
 use das_net::{Account, FromPlayer, ToPlayer, name_from, name_of, websocket};
 use std::{
     collections::{VecDeque, hash_map::RandomState},
@@ -70,9 +71,6 @@ fn seconds() -> f64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
-
-/// Seconds between two times that the world is kept. More often after a [`KeepNow`](crate::KeepNow).
-const KEEP_EVERY: f64 = 5.0;
 
 /// A world, and the file that keeps it.
 fn open<R: Rules>(keep: Option<&Path>, here: u64) -> Result<(Host<R>, Option<Keeper>), String> {
@@ -435,10 +433,9 @@ fn run<R: Rules>(
     worlds: &Arc<Worlds>,
 ) -> Result<(), String> {
     let mut host = host.with_clock(seconds);
-    let mut kept_at = seconds();
-    let mut trouble = None;
+    let mut keeping = keeper.map(|keeper| Keeping::new(keeper, seconds()));
     let folder = worlds.reports.as_deref();
-    let mut asked_at = kept_at;
+    let mut asked_at = seconds();
     if worlds.tools {
         host = host.recorded();
     }
@@ -446,8 +443,6 @@ fn run<R: Rules>(
     let mut told = 0;
     let mut waiting: Vec<(String, Sender<String>)> = Vec::new();
     let mut next = seconds();
-    // Whose accounts are deleted, and how many writes it takes until the disk has forgotten them too.
-    let mut goodbyes: Vec<(u64, Goodbyes)> = Vec::new();
     // Neighbours who wait for word about a parcel, and those who bring ours.
     let mut answers: Vec<(u64, u32, Sender<Answer>)> = Vec::new();
     let mut couriers: Vec<(&Neighbour, Courier)> = Vec::new();
@@ -457,7 +452,7 @@ fn run<R: Rules>(
     }
     // Ticks that are being written, and how many writes that takes. Until then nobody hears what happened in them.
     let mut writing: VecDeque<(u64, u32)> = VecDeque::new();
-    let mut safe = if keeper.is_some() { 0 } else { u32::MAX };
+    let mut safe = if keeping.is_some() { 0 } else { u32::MAX };
     let mut pending: Option<Arrival> = None;
     while !stop::is_wanted() {
         if seconds() - asked_at > 0.25 {
@@ -522,28 +517,12 @@ fn run<R: Rules>(
             }
         }
         remember(&worlds.people, host.learned());
-        if let Some(keeper) = &keeper {
-            // A slow disk gets fewer and larger pieces, and never a long queue.
-            let due = host.keep_now || seconds() - kept_at > KEEP_EVERY;
-            if due && keeper.progress().waiting < 2 {
-                kept_at = seconds();
-                let leaving = host.goodbyes();
-                keeper.write(host.changes());
-                let Progress { waiting, written, .. } = keeper.progress();
-                writing.push_back((written + waiting, host.world.tick));
-                if !leaving.is_empty() {
-                    goodbyes.push((written + waiting, leaving));
-                }
-            }
-            let written = keeper.progress().written;
+        if let Some(keeping) = &mut keeping {
+            let handed_over = keeping.look(&mut host, seconds());
+            writing.extend(handed_over.map(|needed| (needed, host.world.tick)));
+            let written = keeping.written();
             while let Some((_, tick)) = writing.pop_front_if(|(needed, _)| *needed <= written) {
                 safe = tick;
-            }
-            goodbyes.extract_if(.., |(needed, _)| *needed <= written).for_each(|(_, leaving)| leaving.say());
-            let problem = keeper.problem();
-            if problem != trouble {
-                eprintln!("{}", problem.as_deref().unwrap_or("The world is being kept again."));
-                trouble = problem;
             }
         } else {
             host.goodbyes().say();
@@ -569,7 +548,7 @@ fn run<R: Rules>(
                 next = now;
             }
         } else {
-            let wait = if writing.is_empty() && goodbyes.is_empty() {
+            let wait = if writing.is_empty() && keeping.as_ref().is_none_or(Keeping::is_settled) {
                 Duration::from_millis(100)
             } else {
                 Duration::from_millis(16)
@@ -583,13 +562,7 @@ fn run<R: Rules>(
         }
     }
     host.say_goodbye();
-    let result = keeper.map_or(Ok(()), |keeper| {
-        let leaving = host.goodbyes();
-        keeper.write(host.changes());
-        keeper.finish()?;
-        goodbyes.into_iter().map(|(_, leaving)| leaving).chain([leaving]).for_each(Goodbyes::say);
-        Ok(())
-    });
+    let result = keeping.map_or(Ok(()), |keeping| keeping.finish(&mut host));
     // Other threads are still sending the goodbye.
     thread::sleep(Duration::from_millis(100));
     result

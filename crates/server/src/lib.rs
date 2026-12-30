@@ -42,7 +42,7 @@ pub use das_net::{name_from, name_of};
 pub use hall::{Hall, Way};
 pub use host::{Goodbyes, Host, Rules, StepTimes};
 #[cfg(feature = "keep")]
-pub use kept::{Keeper, Progress};
+pub use kept::{Keeper, Keeping, Progress};
 pub use link::{Link, OtherEnd, link};
 #[cfg(feature = "serve")]
 pub use neighbours::Neighbour;

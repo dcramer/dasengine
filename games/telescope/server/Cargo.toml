@@ -7,6 +7,17 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = ["serve"]
+# Worlds on disk, for the game in a window of its own.
+keep = ["das_server/keep"]
+# The server on a network, and the program for it.
+serve = ["keep", "das_server/serve"]
+
+[[bin]]
+name = "telescope_server"
+required-features = ["serve"]
+
 [dependencies]
 telescope_shared = { path = "../shared" }
 das_entity.workspace = true
@@ -16,7 +27,7 @@ das_math.workspace = true
 das_movement.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
-das_server.workspace = true
+das_server = { path = "../../../crates/server", default-features = false }
 
 [lints]
 workspace = true
