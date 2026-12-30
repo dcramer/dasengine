@@ -29,10 +29,9 @@ serve = ["keep", "das_server/serve"]
 
 ```rust games/telescope/app/src/main.rs
 fn main() -> std::process::ExitCode {
-    das_desktop::run::<telescope_client::TelescopeView, telescope_server::TelescopeRules>(&das_desktop::Config {
-        name: "telescope",
-        page: include_str!("../../client/page/page.html"),
-    })
+    das_desktop::run::<telescope_client::TelescopeView, telescope_server::TelescopeRules>(
+        &das_desktop::Config { name: "telescope", page: include_str!("../../client/page/page.html") },
+    )
 }
 ```
 
@@ -67,7 +66,9 @@ Models and recordings come from the first of these that is there: the folder aft
 On Linux gamepads need the headers of libudev, as in the package `libudev-dev`. Without them, build with `default-features = false` for `das_desktop`. The page needs nothing to build, on any system. To run, it needs the WebView2 runtime on Windows, which Windows 11 has, and macOS 12.
 
 ## What was tried
-- **Windows 11, RTX 5090:** only pictures without a window. Telescope at 1920 by 1080 took 4.6 ms for most of 120 pictures, with the card's work. The first start took 49 s, because the card's driver had to make all shaders, and the second 9.6 s (2026-12-29, one reading each, and others were compiling during the first).
-- **Linux, drawn by the processor:** the window too, on a virtual screen: starting, turning, walking, another size, and Ctrl+C.
-- **Mac:** it was only compiled. It has never run there.
-- **Never tried:** a window on Windows, a real gamepad, and a screen with a scale other than 100 %.
+- **Windows 11, RTX 5090, a window of 1280 by 720:** Telescope with its page, on 2026-12-29. The title screen, the hints while walking, the Field Guide and the F9 panel lie over the moving picture, and it is seen wherever they are clear. A click on Start begins the game. Then Windows gives what is clicked anywhere in the window to the game, and with the Field Guide open to the page. The filter of the F9 panel takes letters, and none of them reach the game. A window of another size, a page that was saved again, and closing it work too. With the page there were 260 to 320 pictures a second in a window behind others.
+- **Not on Windows yet:** the screen was locked, so all clicks and keys came from tools. The real mouse has never turned the head there. Nobody tried a real gamepad, a scale other than 100 %, or the whole screen.
+- **Windows 11, RTX 5090, only pictures without a window:** Telescope at 1920 by 1080 took 4.6 ms for most of 120 pictures, with the card's work.
+- **How long a start takes on Windows varies a lot:** from 6 to 14 seconds until the title screen, and at times more than a minute. In those times Windows' own `vulkaninfo` needed more than 15 seconds too, with no game running. Until the card answers, the window is empty, and the page cannot say that it loads.
+- **Linux, drawn by the processor:** the window without a page, on a virtual screen: starting, turning, walking, another size, and Ctrl+C.
+- **Mac:** it was only compiled, with the page. It has never run there.

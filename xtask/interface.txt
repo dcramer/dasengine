@@ -221,6 +221,7 @@ das_client::Heard::from | fn from(at: Vec3) -> Self
 das_client::Key | type Key = String
 das_client::Keys | struct Keys { }
 das_client::Keys::actions | fn actions(&self) -> &'static [Action]
+das_client::Keys::choose | fn choose(&self) -> bool
 das_client::Keys::does | fn does<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str>
 das_client::Keys::give | fn give(&mut self, name: &str, key: &str)
 das_client::Keys::hear | fn hear(&mut self, asked: &str) -> bool
@@ -268,6 +269,7 @@ das_client::Page::take_sounds | fn take_sounds(&mut self) -> Vec<Take>
 das_client::Page::take_words | fn take_words(&mut self) -> String
 das_client::Page::value | fn value(&self, name: &str) -> &str
 das_client::Page::wanted_clips | fn wanted_clips(&self) -> (Option<&str>, Vec<&str>)
+das_client::SHELL | const SHELL: &str
 das_client::Session | struct Session<G: Game> { pub world: World, pub me: Entity, pub refused: Option<String>, pub back_soon: bool, pub outdated: bool, pub forgotten: bool, pub invitation: String, pub server: Option<String>, pub moving: bool, pub corrections: Corrections, pub film: Option<crate::Film>, pub key: Key }
 das_client::Session::act | fn act(&mut self, now: f64, mut control: impl FnMut(&World, Entity) -> G::Input) -> Option<Vec<u8>>
 das_client::Session::again | fn again(&self) -> Self
@@ -428,11 +430,18 @@ das_desktop::AudioOut::volume | fn volume(&mut self, all: f32, music: f32)
 das_desktop::NoopUi | struct NoopUi
 das_desktop::Note | struct Note { pub sound: usize, pub loud: f32, pub pitch: f32, pub after: f32 }
 das_desktop::SilentAudio | struct SilentAudio
+das_desktop::Touch | enum Touch { Key(String, bool), Point(f32, f32), Wheel(f32), Left, Nothing }
 das_desktop::UiLayer | trait UiLayer
 das_desktop::UiLayer::apply | fn apply(&mut self, changes: &[(String, String)])
 das_desktop::UiLayer::drain_commands | fn drain_commands(&mut self, commands: &mut Vec<String>)
+das_desktop::UiLayer::drain_problems | fn drain_problems(&mut self, _problems: &mut Vec<String>)
+das_desktop::UiLayer::drain_touches | fn drain_touches(&mut self, _touches: &mut Vec<Touch>)
+das_desktop::UiLayer::has_keys | fn has_keys(&self) -> bool
+das_desktop::UiLayer::keep_up | fn keep_up(&mut self)
+das_desktop::UiLayer::press | fn press(&mut self, _key: &str) -> bool
 das_desktop::UiLayer::resize | fn resize(&mut self, width: u32, height: u32, scale: f64)
 das_desktop::UiLayer::set_interactive | fn set_interactive(&mut self, on: bool)
+das_desktop::UiLayer::stir | fn stir(&mut self)
 das_desktop::Voice | struct Voice { pub id: u32, pub sound: usize, pub at: Vec3, pub loud: f32, pub pitch: f32, pub dull: f32 }
 das_doors::Door | struct Door: nearby { size: Vec3, open: f32, near: f32, seconds: f32, heavy: f32, waits: f32, powered: bool, locked: bool }
 das_doors::Leaf | struct Leaf: nearby { door: Entity, side: f32 }
