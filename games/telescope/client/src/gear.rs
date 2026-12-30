@@ -1116,6 +1116,7 @@ fn extend_arms(
         0.
     };
     let axial = cp.end_on_reach(side_view.abs());
+    let (under, incline) = cp.far_arm_path(side_view);
     let swing = if end_on > 0. || axial > 0. { cp.part.turn.angle_to(pivot.turn) } else { 0. };
     let unwind = smooth(swing - 0.45);
     let width = if !steep {
@@ -1131,6 +1132,7 @@ fn extend_arms(
         let side = if upper == 0 { -1. } else { 1. };
         let supporting = cp.grasp.supports(upper == 0);
         let across = if supporting && side_view > 0. { axial } else { 0. };
+        let low = if supporting { 0. } else { under * (1. - unwind) };
         let target = pose.at[hand];
         let seam = eye.turn.turn(Vec3::new(side * width, -0.61, -0.12));
         let shoulder = turn.inverse().turn(eye.at - root.at + seam);
@@ -1189,6 +1191,14 @@ fn extend_arms(
             if across > 0. {
                 let over = Vec3::new(-1.2 + 1.48 * unwind, 0.8, 1.);
                 axis = axis.blend(guide(over), across).direction_or(axis);
+            }
+            // Keep the far elbow below the near sleeve during the reach.
+            // Lift the forearm over the rim as the wrist seats, then let
+            // the ordinary bend plane take over as the barrel turns.
+            if low > 0. {
+                let dip = smooth((1. - cp.reach.unwrap_or_default()) / 0.25);
+                let out = Vec3::new(-1., -0.17 + 0.22 * incline - 1.5 * dip, 0.70);
+                axis = axis.blend(guide(out), low).direction_or(axis);
             }
             axis
         } else {
@@ -1300,7 +1310,9 @@ fn extend_arms(
             let side_seam = eye.turn.turn(Vec3::new(side * 0.72, -0.12, -0.49));
             // Round the bottom corner of the view so the open end of the
             // panel stays outside the frame as it passes from bottom to side.
-            let lift = shrug * weight * (1. - raised);
+            // Keep the far shoulder in the lower corner while the near
+            // arm goes high. A steeper tube needs more clavicle lift.
+            let lift = shrug * weight * (1. - raised) * (1. - low * (0.85 - 0.25 * incline));
             hem = hem.blend(side_seam, lift) - eye.turn.forward() * (0.52 * lift * (1. - lift));
         }
         let back = hem - at;
@@ -1530,6 +1542,14 @@ impl CarryPose {
         }
     }
 
+    // Seen down the mouth, the grips project onto the same flank.
+    // Near vertical they already separate, so fade the low reach away.
+    fn far_arm_path(&self, side: f32) -> (f32, f32) {
+        let rise = -self.support.turn.forward().y;
+        let under = self.end_on_reach(side) * (1. - smooth((rise - 0.87) / 0.11));
+        (under, smooth((rise - 0.71) / 0.15))
+    }
+
     // Sweep around the open end in screen space while the wrists turn.
     // Both offsets vanish before closing, so the seated grip stays rigid.
     fn clear_tube_mouth(&self, pose: &mut Pose, root: &mut Joint, eye: Joint, mix: f32) {
@@ -1545,11 +1565,13 @@ impl CarryPose {
         // The right hand passes below the focuser on the return side.
         // As the barrel approaches vertical, the port moves above it.
         let upright = smooth((-self.support.turn.forward().y - 0.60) / 0.30);
-        let left = right * -0.24;
+        let (under, incline) = self.far_arm_path(side);
+        let left = right * (-0.24 - 0.06 * under) - eye.turn.up() * ((0.36 - 0.07 * incline) * under);
         let lower = right * (-0.18 * end_on(side)) - eye.turn.up() * (0.22 - 0.12 * upright);
         // Start the cross-body reach out to the right, above the
         // sightline. Rejoin the usual approach before the fingers close.
-        let lead = self.end_on_reach(side) * smooth((mix - 0.22) / 0.36);
+        // Hold the high arc until the other wrist has passed underneath.
+        let lead = self.end_on_reach(side) * smooth((mix - 0.22 + 0.16 * under) / (0.36 + 0.03 * under));
         let path = lower + (right * 0.28 + eye.turn.up() * 0.34) * lead;
         root.at += left * arc;
         let offset = IMPORT.turn(root.turn.inverse().turn((path - left) * arc));
@@ -7447,13 +7469,13 @@ mod tests {
     enum Surface {
         Sky,
         Barrel,
-        Sleeve,
+        Sleeve(u8),
         Glove,
     }
 
     // Clip in eye space (mm) before dividing by depth. Dropping a triangle
     // that straddles the near plane would hide exactly the fold we care about.
-    fn project(buffer: &mut [(f32, Surface)], face: Triangle, surface: Surface) {
+    fn project(buffer: &mut [(f32, Surface, u8)], face: Triangle, surface: Surface) {
         let mut clipped = [Vec3::ZERO; 4];
         let mut count = 0;
         for (a, b) in edges(face) {
@@ -7493,8 +7515,14 @@ mod tests {
                     if s >= 0. && t >= 0. && s + t <= 1. {
                         let depth = a.z + s * u.z + t * v.z;
                         let sample = &mut buffer[y * WIDTH + x];
+                        // Record both outlines before the depth test. The
+                        // nearer arm can otherwise hide a crossed silhouette.
+                        if let Surface::Sleeve(side) = surface {
+                            sample.2 |= 1 << side;
+                        }
                         if depth > sample.0 {
-                            *sample = (depth, surface);
+                            sample.0 = depth;
+                            sample.1 = surface;
                         }
                     }
                 }
@@ -7510,7 +7538,7 @@ mod tests {
         let panel = jacket_panel();
         let mut gear = field_gear();
         let rig = Skeleton::of(&gear.arms.moving("arms").unwrap().bones);
-        let mut buffer = vec![(0., Surface::Sky); WIDTH * HEIGHT];
+        let mut buffer = vec![(0., Surface::Sky, 0); WIDTH * HEIGHT];
         let mut views = 0;
         for PickupView { at, yaw, pitch, load, state } in pickup_views(kind) {
             let approach = ((yaw + FRAC_PI_2) / DEG).round() as i32;
@@ -7536,6 +7564,7 @@ mod tests {
             item.state = STATE_CARRIED;
             gear.draw_sleeves(&mut scene, eye, 0., dt, None, 0).unwrap();
             let mut peak = [0_f32; 3];
+            let mut overlap = 0;
             for tick in 0..=160 {
                 let t = tick as f32 * dt;
                 motion.advance(item, Entity::NONE, dt);
@@ -7545,7 +7574,7 @@ mod tests {
                 scene.bodies.clear();
                 scene.bones.clear();
                 let arms = gear.draw_sleeves(&mut scene, eye, t.into(), dt, Some(cp), 0).unwrap();
-                buffer.fill((0., Surface::Sky));
+                buffer.fill((0., Surface::Sky, 0));
                 let local = eye.turn.inverse();
                 let world = motion.world;
                 let offset = local.turn(world.at - eye.at) * 1000.;
@@ -7559,8 +7588,12 @@ mod tests {
                     .map(|p| local.turn(arms.root.at - eye.at + arms.root.turn.turn(p)) * 1000.)
                     .collect();
                 for face in skin.order.as_chunks::<3>().0 {
-                    let bone = skin.points[face[0] as usize * POINT_BYTES + 32] % 21;
-                    let surface = if (4..20).contains(&bone) { Surface::Glove } else { Surface::Sleeve };
+                    let bone = skin.points[face[0] as usize * POINT_BYTES + 32];
+                    let surface = if (4..20).contains(&(bone % 21)) {
+                        Surface::Glove
+                    } else {
+                        Surface::Sleeve(bone / 21)
+                    };
                     project(&mut buffer, face.map(|i| points[i as usize]), surface);
                 }
                 for side in [0, 21] {
@@ -7571,12 +7604,16 @@ mod tests {
                             .map(|v| local.turn(b.at + b.turn.turn(v.at * b.scale)) * 1000.)
                             .collect();
                         for face in panel.order.as_chunks::<3>().0 {
-                            project(&mut buffer, face.map(|i| points[i as usize]), Surface::Sleeve);
+                            project(
+                                &mut buffer,
+                                face.map(|i| points[i as usize]),
+                                Surface::Sleeve((side / 21) as u8),
+                            );
                         }
                     }
                 }
                 let visible = buffer.iter().filter(|p| p.1 == Surface::Barrel).count();
-                let sleeves = buffer.iter().filter(|p| p.1 == Surface::Sleeve).count();
+                let sleeves = buffer.iter().filter(|p| matches!(p.1, Surface::Sleeve(_))).count();
                 let middle = buffer
                     .as_chunks::<WIDTH>()
                     .0
@@ -7584,8 +7621,10 @@ mod tests {
                     .skip(HEIGHT / 3)
                     .take(HEIGHT / 3)
                     .flat_map(|row| &row[WIDTH / 3..2 * WIDTH / 3])
-                    .filter(|p| p.1 == Surface::Sleeve)
+                    .filter(|p| matches!(p.1, Surface::Sleeve(_)))
                     .count();
+                let shared = buffer.iter().filter(|p| p.2 == 3 && p.1 != Surface::Barrel).count();
+                overlap = overlap.max(shared);
                 let hidden = (total - visible) as f32 / total as f32;
                 let frame = sleeves as f32 / buffer.len() as f32;
                 let center = middle as f32 / ((WIDTH / 3) * (HEIGHT / 3)) as f32;
@@ -7596,6 +7635,11 @@ mod tests {
                 peak = [peak[0].max(hidden), peak[1].max(frame), peak[2].max(center)];
             }
             assert!(peak[0] <= 0.292, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
+            assert!(
+                overlap <= WIDTH * HEIGHT * 15 / 1000,
+                "{altitude}° from {approach}° shared sleeve samples {overlap}"
+            );
+            println!("{altitude}° from {approach}° peak shared sleeve samples {overlap}");
             println!("{altitude}° from {approach}° peak barrel, frame, center {peak:.4?}");
         }
         assert_eq!(views, 6);
