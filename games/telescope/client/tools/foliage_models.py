@@ -1,9 +1,9 @@
 """Backyard plant nursery. Blender 5.2, metres, Z up until glTF export.
 
 From the repository root, with OUT set to a scratch directory:
-  taskset -c 0-3 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" preview
-  taskset -c 0-3 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" export
-  taskset -c 0-3 cargo das import games/telescope/client/assets/foliage.pack pixels=125 "$OUT"/{oak_tall,maple_wide,pine_spruce,pine_slim,bush_a,bush_b,grass_short,grass_lush}.gltf
+  taskset -c 4-7 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" preview
+  taskset -c 4-7 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" export
+  taskset -c 4-7 cargo das import games/telescope/client/assets/foliage.pack pixels=125 "$OUT"/{oak_tall,maple_wide,pine_spruce,pine_slim,bush_a,bush_b,grass_short,grass_lush}.gltf
 
 All relief, leaf sprays and bark are drawn here using Blender's bundled NumPy.
 """
@@ -34,7 +34,7 @@ grain = np.random.default_rng(199).normal(0, 1, (N, N))
 
 
 def foliage_tile(species, fringe):
-    """Only fir skirts tile. Each broadleaf texture is a single forked twig."""
+    """Only fir bough interiors tile. Each broadleaf texture is a single forked twig."""
     needle = species == "fir"
     roll = Random(827 + 13*("oak", "maple", "fir", "holly", "privet").index(species) + fringe)
     height = np.zeros_like(u)
@@ -149,27 +149,29 @@ def material(name, rgb, light, height, roughness, alpha=None):
 
 
 def turf_tile():
-    """One bent blade per triangle pair, with fine thatch at its foot."""
+    """Bent blades and fine thatch on a shared cutout."""
     roll = Random(413)
     cover = np.zeros_like(u)
     light = np.zeros_like(u)
     dry = np.zeros_like(u)
-    # A cool, upright strip and a more sun-dried, swept one share the card.
-    for strip in range(2):
-        x = u*2-strip
-        for i in range(27):
-            central = i == 26
-            top = 1. if central else roll.uniform(.39, .83)
-            root = .5 if central else roll.uniform(.13, .87)
-            drift = 0 if central else roll.uniform(-.23, .16) + strip*.10
-            width = .034 if central else roll.uniform(.013, .029)
+    # Four small swards, from clipped tips to leaning seed grass.
+    for strip, (count, lean, height) in enumerate([(21, -.14, .84), (15, .24, .99),
+                                                  (24, .05, .72), (17, -.27, .95)]):
+        x = u*4-strip
+        for i in range(count):
+            top = height * roll.uniform(.44, 1.)
+            root = roll.uniform(.08, .92)
+            drift = lean + roll.uniform(-.15, .15)
+            # Steer the longest blades into the narrowing upper triangle.
+            drift += (.5-root-drift)*top**3
+            width = roll.uniform(.017, .035)
             t = v/top
             across = (x - root - drift*t*t)/width
-            hit = (t < 1) & (abs(across) < np.maximum(1-t, 0)**.6)
+            hit = (x > .02) & (x < .98) & (t < 1) & (abs(across) < np.maximum(1-t, 0)**.6)
             cover[hit] = 1
             light[hit] = (roll.uniform(.85, 1.11)*(.61+.49*t[hit])
                           + .07*np.cos(across[hit]*pi))
-            dry[hit] = roll.random()**(6-4*strip)
+            dry[hit] = roll.random()**(6-4*(strip%2))
     # Keep partial coverage in the smaller mip levels from averaging with
     # black outside the blades. Only the mask should fade with distance.
     light[cover == 0] = .78
@@ -367,78 +369,51 @@ def hardwood(wide):
 def evergreen(slim):
     plant = Plant("fir")
     height = 8.64 if slim else 10.62
-    tiers = 12 if slim else 13
+    base = 2.12 if slim else 1.38
 
-    def leader(z):
-        # A bent leader on the fir, a wind-broken top on the spruce.
-        bend = max(0, z/height-.78)/.22
-        sweep = (.48 if slim else -.33)*(z/height)**2 + (.55 if slim else -.41)*bend**2
-        curl = (.42 if slim else -.6)*bend*(1.4-bend)
-        return up*z + Vector((.13*sin(.76*z)+sweep, .12*sin(1.13*z)+curl, 0))
+    def leader(t):
+        # A narrow fir leans into a gap. The spruce straightens as it grows.
+        x = .89*t*t if slim else -.47*sin(3.9*t)
+        return Vector((x, .19*sin(6*t), height*t))
 
-    plant.limb([leader(i*height/8-.09) for i in range(9)],
-               [.25*(1-i/8)+.018 for i in range(9)], 7)
-    for k in range(tiers):
-        t = k/tiers
-        base = 2.36 if slim else 1.34
-        z = base+t*(height-base)+.12*sin(k*2.64)
-        root = leader(z)
-        # A high, columnar crown with missing whorls beside a low
-        # skirted spruce. Short leeward boughs break rotational symmetry.
-        spread = 1.37*(1-t)**.50 if slim else 2.46*(1-t)**.65
-        if not slim and k in (3, 7, 10):
-            spread *= .62
-        radius = (.18+spread)*vary(.83, 1.06)
-        if slim and k in (1, 5):
-            radius *= .54
-        apex = leader(min(height, z+1.19))
-        if not slim and k >= tiers-2:
-            apex += radial(k*2.33)*.47 - up*.29
-        keel = leader(z-.36)
-        # The entire tier is closed. Deep notches split the skirt into
-        # low, arching boughs and the next tier starts inside its apex.
-        lobes = 7 if slim else 8
-        shoulder, hem = [], []
-        for i in range(3*lobes):
-            a = k*2.4 + i*tau/(3*lobes) + vary(-.052, .052)
-            ray = radial(a)
-            length = radius*vary(.79, 1.13)*(.88+.16*cos(a+2.8*t)+.08*sin(3*a+k))
-            # Project occasional long shoulders past the next whorl.
-            if i % 3 == 1 and (i+2*k) % 5 < 2:
-                length *= 1.39
-            # A run of lost branches along one side, with a longer
-            # opposite shoulder. Keep the whole whorl joined at its root.
-            lee = cos(a-(1.2 if slim else 3.9)+.42*sin(k))
-            notch = max(0, 1-abs(t-(.66 if slim else .43))/.32)
-            length *= 1-notch*(.58*max(0, lee)**2+.17*lee)
-            length = min(length, (2.14 if slim else 2.84) - root.xy.length*.35)
-            tip = i % 3 == 1
-            drop = length*(vary(.18, .42) if tip else vary(-.06, .19))
-            # Weighed-down skirts, then short, upturned new growth near
-            # the leader. Stagger adjacent boughs instead of a level hem.
-            drop += length*(.12*sin(2*a+k)-.25*t**3)
-            mid = root + ray*length*(.61 if tip else .38) + up*vary(.06, .39)
-            end = root + ray*length*(1 if tip else .65) - up*(drop - (.25 if slim else .09)*length*sin(a+k))
-            shoulder.append(mid)
-            hem.append(end)
-            side = radial(a+pi/2)
-            if tip:
-                for sign in [-1, 1]:
-                    reach = 1.51+.28*sin(a+sign*k)
-                    shoot = (end-mid)*reach + length*(side*sign*.21 - up*vary(.04, .24))
-                    shoot.z += length*(.15*sign+.14*t)
-                    plant.spray(mid.lerp(root, .24), shoot, (side+up*sign*.65)*length*.23)
-            else:
-                edge = (side+up*vary(-.9, .9))*length*.19
-                # The last whorl has little space between its boughs.
-                if k < tiers-1 or i % 3 == 0:
-                    plant.spray(mid.lerp(root, .23), end-mid+length*(ray*.24-up*.27), edge)
-        for i in range(len(hem)):
-            l, h = i/6, (i+1)/6
-            plant.face(1, [keel, hem[i], hem[i-1]], [((l+h)/2, 0), (h, .49), (l, .49)])
-            plant.face(1, [hem[i-1], hem[i], shoulder[i], shoulder[i-1]],
-                       [(l, .49), (h, .49), (h, .81), (l, .81)])
-            plant.face(1, [shoulder[i-1], shoulder[i], apex], [(l, .81), (h, .81), ((l+h)/2, 1.38)])
+    plant.limb([leader(i/12-.006) for i in range(13)],
+               [.24*(1-i/12)**1.4+.012 for i in range(13)], 7)
+    # Each bough owns its own volume. Spiral the insertion points up the
+    # trunk so turning a copy reveals different gaps all the way to the sky.
+    count = 74 if slim else 86
+    for k in range(count):
+        t = (k+vary(.06, .94))/count
+        a = k*2.4+vary(-.39, .39)
+        ray, side = radial(a), radial(a+pi/2)
+        root = leader((base/height)*(1-t)+t)
+        # Missing limbs on one face, a broader sunlit shoulder on another.
+        lee = max(0, cos(a-(1.3 if slim else 4.2)+.8*sin(7*t)))
+        gap = max(0, 1-abs(t-(.61 if slim else .38))/.29)
+        reach = 1.48*(1-t)**.42 if slim else 2.64*(1-t)**.71
+        length = (.16+reach)*vary(.74, 1.19)*(1-.73*gap*lee)
+        length *= 1+.19*cos(a+4*t)+.12*sin(2*a-9*t)
+        lift = (.38 if slim else .18)*t + .36*t**4 - vary(.06, .39)
+        mid = root + (ray*.46 + side*vary(-.09, .09) + up*(lift*.27+.08))*length
+        end = root + (ray*.86 + side*vary(-.14, .14) + up*lift)*length
+        width = min(.62, length*vary(.28, .45))
+        # A tapered, closed needle mass around the wood, with leaf cards
+        # carrying its outline beyond the edges and below the old growth.
+        ring = [mid+v*width for v in (side, up, -side, -up)]
+        for i in range(4):
+            left, right = ring[i-1], ring[i]
+            plant.face(1, [root, right, left], [(.5, 0), (1, .7), (0, .7)])
+            plant.face(1, [left, right, end], [(0, .7), (1, .7), (.5, 1.4)])
+        for sign in [-1, 1]:
+            for j, origin in enumerate([root.lerp(mid, .56), mid, mid.lerp(end, .49)]):
+                shoot = (end-origin)*vary(.78, 1.46)
+                shoot += width*(side*sign*(1.13-.34*j)+up*vary(-1.24, .51))
+                bank = vary(-1.26, 1.26)
+                edge = side*cos(bank) + up*sin(bank)
+                plant.spray(origin, shoot, edge*width*vary(.59, .97))
+    # The final upright shoots taper above the trunk.
+    for j in range(5):
+        a = j*2.4
+        plant.spray(leader(.948+j*.008), up*vary(.46, .73)+radial(a)*.21, radial(a+pi/2)*.18)
     return plant.finish("pine_slim" if slim else "pine_spruce", height, 2.35 if slim else 3.0)
 
 
@@ -459,38 +434,31 @@ def shrub(low):
 def grass(lush):
     plant = Plant("grass" if lush else "turf")
     for i in range(22 if lush else 20):
-        # An irregular fan reads as a short sweep when neighbouring copies
-        # share a heading. Let a few stems break away from the prevailing lean.
-        root = radial(i*2.4+vary(-.65, .65))*((i+.5)/22)**.5
-        root *= vary(.068, .098) if lush else vary(.238, .315)
-        root.x *= .86
+        # Uneven satellites around three growing centres. Give each group
+        # its own heading and height, with shorter blades on its margins.
+        group = i%3
+        heading = (1.24, -.51, 3.8)[group]
+        offset = radial(i*2.4+vary(-.45, .45))*vary(.19, 1.)
+        root = radial(heading)*(.32+.14*group) + offset*.57
+        root *= .089 if lush else .225
         root -= up*.012
-        a = vary(0, tau)
-        length = vary(.061, .145) if lush else vary(.041, .069)
-        wind = radial(pi/2+root.x*4.6+vary(-.35, .35))*vary(.21, .49)
-        bend = (radial(a)*vary(.18, .67)+wind)*length
-        # Keep the broad part low. The buried triangle anchors a wide base
-        # at ground level and the longer triangle tapers into the breeze.
-        mid = root + up*length*.32 + bend*.11
-        across = radial(a+pi/2+vary(-.84, .84))*vary(.0044, .0069)
+        a = heading + vary(-1.55, 1.55)
+        length = (.16 if lush else .08)*vary(.69, 1.14)*(1-.23*offset.length-.12*group)
+        bend = (radial(a)*vary(.16, .88)+radial(heading)*.28)*length
         tip = root + up*length + bend
-        s = vary(.06, .97)
+        across = radial(a+pi/2+vary(-.93, .93))
         if lush:
-            # A few upright seed stems above the bent, wider blades.
-            if i % 5 == 1:
-                tip = root + up*length*1.22 + bend*.46
+            across *= vary(.0026, .0061)
+            if rng.random() < .18:
+                tip = root + up*length*1.32 + bend*.36
                 across *= .64
-            else:
-                mid += bend*.16 + up*length*.11
-                tip += wind*(.27*length)
-            half = .025
+            mid = root + up*length*vary(.31, .54) + bend*.19
+            s, half = vary(.06, .97), .025
         else:
-            # The cutout narrows above the thatch. Its widest point
-            # follows the bend, and the bottom triangle sinks into soil.
-            across *= 10.8
-            s = (i%2+.5)/2
-            half = .249
-            mid = root + up*length*.49 + bend*.21
+            across *= vary(.035, .081)
+            mid = root + up*length*vary(.39, .64) + bend*.26
+            s = (rng.randrange(4)+.5)/4
+            half = vary(.091, .122)*rng.choice([-1, 1])
         # Keep every card inside its clearance cylinder, including long tips.
         radius = .132 if lush else .27
         extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
@@ -503,9 +471,8 @@ def grass(lush):
     return plant.finish("grass_lush" if lush else "grass_short", .128 if lush else .058)
 
 
-# Preserve the original conifer stream independently of broadleaf edits.
-for _ in range(4820):
-    rng.random()
+# Keep conifer and broadleaf variation independent.
+rng.seed(4820)
 firs = [evergreen(False), evergreen(True)]
 rng.seed(2917)
 plants = [hardwood(False), hardwood(True), *firs, shrub(False), shrub(True), grass(False), grass(True)]
@@ -567,7 +534,7 @@ def preview():
         sky.scale.y = span*aspect*1.1
         scene.render.resolution_x = 1792 if name == "trees" else 1080
         scene.render.resolution_y = int(scene.render.resolution_x*aspect)
-        for view in range(1 if name == "firs" else 2):
+        for view in range(3 if name == "firs" else 2):
             for obj, x in zip(group, centers):
                 obj.location.x = x
                 obj.rotation_euler.z = view*1.63

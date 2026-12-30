@@ -1375,6 +1375,20 @@ impl Field {
         let pixel = 2. * BODY_DISTANCE * self.slope / HEIGHT;
         let size = (4. * pixel).min(radius * 1.8);
         let split = if sun.is_some() { None } else { self.dispersion(dir, BODY_DISTANCE, size) };
+        // A resolved surface already supplies the overlapping centre of
+        // the spectrum. Only its outer tails escape beyond the limb.
+        let split = split.map(|(offset, fade)| {
+            if disc.id == named("mars", 0) || disc.id == named("saturn", 0) {
+                // Limit the exposed strip on small globes. Projecting the
+                // remaining colour through the seeing disc softens its peak.
+                let width = offset.length();
+                let rim = (0.14 * radius).min(0.40 * size);
+                let fraction = rim / rim.hypot(width);
+                (offset * fraction, fade * 0.38)
+            } else {
+                (offset, fade)
+            }
+        });
         let venus = disc.id == named("venus", 0);
         if !venus && violet == 0. && split.is_none() {
             return;
@@ -1540,20 +1554,33 @@ fn draw_structure(
         }
     };
     match name {
+        "M42" if ir => {
+            // The Huygens continuum and the embedded ridge behind the Fish's
+            // Mouth persist where blue scattered light and line wings fade.
+            let bn = n * 1.02 - e * 0.59;
+            cloud(Vec3::ZERO, 3.5, ivory, 0.56);
+            cloud(n * 0.38 - e * 0.29, 5.1, ivory, 0.11);
+            cloud(bn, 1.35, ivory, 0.38);
+            for (east, north, peak) in
+                [(0., 0., 0.92), (0.12, -0.13, 0.43), (0.06, -0.19, 0.28), (-0.24, 0.17, 0.19)]
+            {
+                let pos = bn + e * east + n * north;
+                cloud(pos, 0.32, ivory, 0.15 * peak);
+                cloud(pos, 0.094, ivory, peak);
+            }
+            for i in -48..=48 {
+                let t = i as f32 / 48.;
+                let ridge = bn + n * (2.9 * t) + e * (0.64 * t + 0.19 * sin(6. * t));
+                let density = (1. - t * t) * (1. + 0.28 * cos(25. * t) + 0.16 * sin(41. * t));
+                cloud(ridge, 0.92, ivory, 0.014 * density);
+                cloud(ridge + e * (0.06 * sin(17. * t)), 0.24, ivory, 0.068 * density);
+                let fold = bn + e * (1.86 * t) - n * (0.23 + 1.65 * t * t);
+                cloud(fold, 0.17 + 0.12 * t * t, ivory, 0.048 * density);
+            }
+            embedded_orion(scene, field, sky, dir, n, e, dark);
+        }
         "M42" => {
             let huygens = 1. + 2. * field.scotopic_gain();
-            if ir {
-                // BN/KL lies about one arcminute NW of the Trapezium.
-                let bn = n * 1.02 - e * 0.59;
-                cloud(bn, 1.35, ivory, 0.38);
-                for (east, north, peak) in
-                    [(0., 0., 0.92), (0.12, -0.13, 0.43), (0.06, -0.19, 0.28), (-0.24, 0.17, 0.19)]
-                {
-                    let pos = bn + e * east + n * north;
-                    cloud(pos, 0.32, ivory, 0.15 * peak);
-                    cloud(pos, 0.094, ivory, peak);
-                }
-            }
             if oiii || !field.optic.is_camera() {
                 // High-excitation folds on the inner wall facing θ¹ Ori.
                 for i in 0..64 {
@@ -1599,6 +1626,9 @@ fn draw_structure(
         "M43" => {
             // Bright rim curling around NU Ori, north of the dark lane.
             cloud(Vec3::ZERO, 1.2, mist, 0.32);
+            if ir {
+                return;
+            }
             for i in 0..72 {
                 let t = i as f32 / 71.;
                 let (s, c) = sin_cos(4.6 * t - 0.9);
@@ -1725,6 +1755,37 @@ fn draw_structure(
     }
 }
 
+// A statistical population behind OMC-1, separate from the six catalogued
+// Trapezium stars. Keep the same stars as the stack reaches fainter members.
+fn embedded_orion(scene: &mut Scene, field: &Field, sky: &SkyState, dir: Vec3, n: Vec3, e: Vec3, dark: f32) {
+    let limit = field.limit(sky);
+    let limb = cos(sky.radius(0));
+    let mut rng = Random::new(1976);
+    for _ in 0..170 {
+        let (s, c) = sin_cos(TAU * rng.unit());
+        let radius = rng.unit();
+        let r = 4.2 * (radius * radius);
+        let north = r * c;
+        let east = 0.58 * r * s + 0.22 * north;
+        let delta = n * (north + 0.82) + e * (east - 0.47);
+        let pos = (dir + delta * ARCMIN).direction_or(dir);
+        // Cool stars behind the ridge suffer roughly half the visual
+        // extinction at 850 nm. Sample magnitudes before field clipping.
+        let av = 2. + 6. * exp(-east * east);
+        let mag = 8.1 + 5.8 * rng.unit().sqrt() + 0.5 * av;
+        let stops = limit - mag - extinction(pos.y);
+        if stops > -0.75 && pos.y > 0. && field.contains(pos, 0.) && pos.dot(sky.moon) <= limb {
+            let mut star = field.point(pos * STAR_DISTANCE, 1.5, mag, stops);
+            // Give the brighter, unresolved members enough coverage to
+            // survive sampling between pixels, as for the Ring's dwarf.
+            let pixel = 2. * star.at.dot(field.forward) * field.slope / HEIGHT;
+            star.size = star.size.max(pixel * (0.84 + 0.66 * smooth(stops / 3.)));
+            star.glow *= dark;
+            field.expose(scene, pos, star);
+        }
+    }
+}
+
 fn dumbbell(
     dir: Vec3,
     n: Vec3,
@@ -1738,6 +1799,24 @@ fn dumbbell(
     let lobes = 1. + 3.5 * contrast;
     let axis = n * 0.97 + e * 0.24;
     let waist = axis.cross(dir);
+    if field.sensor == SensorMode::NearInfrared {
+        // Low-ionisation knots in the outer skin outlast the [O III]
+        // interior. Trace the two interrupted caps and the lateral ears.
+        for side in [-1., 1.] {
+            cloud(axis * (side * 1.84), 3.1, mist, 0.44);
+            for i in -48..=48 {
+                let t = i as f32 / 48.;
+                let density = (1. - t * t) * (1. + 0.54 * cos(17. * t + side) + 0.34 * sin(39. * t));
+                let cap = axis * (2.85 - 1.24 * t * t + 0.09 * sin(11. * t + side)) + waist * (2.3 * t);
+                cloud(cap * side, 0.87, mist, 0.28 * density);
+                cloud(cap * side, 0.26, mist, 0.65 * density);
+                cloud(cap * (side * 0.76), 1.04, mist, 0.12 * density);
+                let ear = waist * (3.42 - 1.32 * t * t) + axis * (2.15 * t);
+                cloud(ear * side, 0.48, mist, 0.074 * density);
+            }
+        }
+        return;
+    }
     // A narrow throat opens into two scalloped, limb-brightened
     // caps. Leave the transverse ears mostly to the survey map.
     cloud(Vec3::ZERO, 1.9, oxygen, 0.28 * (1. + 6. * contrast));
@@ -1888,6 +1967,7 @@ fn infrared_andromeda(
     let minor = major.cross(dir);
     cloud(Vec3::ZERO, 0.42, ivory, 0.43);
     cloud(Vec3::ZERO, 2.1, ivory, 0.34);
+    cloud(Vec3::ZERO, 16., ivory, 0.18);
     for i in -32..=32 {
         let t = i as f32 / 32.;
         let bulge = exp(-5. * t * t);
@@ -1960,6 +2040,17 @@ fn ring_nebula(
         let ridge = r + 0.043 * sin(5. * angle) + 0.021 * cos(13. * angle + 0.6);
         (dir + delta * (ridge * ARCSEC)).direction_or(dir)
     };
+    if field.sensor == SensorMode::NearInfrared {
+        // The low-excitation condensations sit just outside the oxygen rim.
+        for i in 0..128 {
+            let angle = TAU * i as f32 / 128.;
+            let density = 1. + 0.44 * cos(2. * angle) + 0.35 * sin(7. * angle);
+            let knot = shell(angle, 1.22 + 0.035 * sin(17. * angle));
+            cloud(knot, 9. / 60., oxygen, 0.085 * density);
+            cloud(knot, 3.5 / 60., oxygen, 0.19 * density * rng.unit());
+        }
+        return;
+    }
     for i in 0..96 {
         let angle = TAU * i as f32 / 96.;
         let density = 1. + 0.32 * cos(2. * angle) + 0.27 * sin(5. * angle + 0.5);
@@ -2874,6 +2965,19 @@ impl Catalogue {
                     neutral.blend(teal, 0.45 * dark + 0.55 * cones)
                 }
                 _ => neutral,
+            };
+            // Survey plates trace visible light. Attenuate that component
+            // independently of the penetrating stellar continuum and knots.
+            let glow = if field.sensor == SensorMode::NearInfrared {
+                glow * match object.name {
+                    "M42" | "M43" => 0.18,
+                    "M78" => 0.055,
+                    "M27" | "M57" => 0.44,
+                    "M31" => 0.88,
+                    _ => 1.,
+                }
+            } else {
+                glow
             };
             let profile = object.profile_weight(field);
             let glow = if object.name == "M27" && !field.optic.is_naked_eye() { 0.5 * glow } else { glow };
@@ -3879,6 +3983,36 @@ mod tests {
         let empty = draw(pointing(0., 80. * DEG).forward(), optic, 3.4, 1., 0.);
         assert_eq!(empty.look.blur, 0.);
         assert!(empty.puffs.is_empty());
+    }
+
+    #[test]
+    fn small_globes_keep_a_faint_prismatic_rim_at_low_altitude() {
+        let catalogue = load();
+        load_solar_system(&catalogue);
+        let optic = Optic::Plossl9Barlow;
+        for (name, index, elapsed) in [("mars", 3, 83040.), ("saturn", 5, 4800.)] {
+            let sky = SkyState::at(elapsed, 0., 1.);
+            let dir = sky.body(index).0;
+            assert!((16.0..19.0).contains(&(angles(dir).1 / DEG)));
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let params = SkyRenderParams { seeing_arcsec: 1.6, ..Default::default() };
+            let field = Field::with_params(scene.eye, optic, params);
+            catalogue.bodies(&mut scene, &sky, &field, field.limit(&sky), elapsed);
+            let disc = scene.bodies.iter().find(|b| b.id == named(name, 0)).unwrap();
+            for (color, sign) in [(RED, -1.), (BLUE, 1.)] {
+                let rim = scene
+                    .puffs
+                    .iter()
+                    .filter(|p| p.color == color)
+                    .max_by(|a, b| a.glow.total_cmp(&b.glow))
+                    .unwrap();
+                let fraction = rim.glow / disc.glow;
+                assert!((0.01..0.04).contains(&fraction), "{name} rim {fraction}");
+                let delta = rim.at - disc.at;
+                assert!(delta.y * sign > 0.7 * disc.scale.x);
+                assert!(delta.length() < 1.15 * disc.scale.x);
+            }
+        }
     }
 
     #[test]
@@ -5060,6 +5194,73 @@ mod tests {
                 assert!(g < 0.95, "O-III ridge too bright to retain its hue: {g}");
             }
         }
+    }
+
+    #[test]
+    fn infrared_stack_resolves_orion_through_the_dust_and_loses_the_outer_wings() {
+        let camera = Optic::Camera { tube_kind: telescope_shared::items::PART_MERIDIAN_8, barlow: false };
+        let catalogue = deep_catalogue();
+        let target = catalogue.atlas.iter().find(|o| o.name == "M42").unwrap();
+        let map = atlas_map("M42", 0.5);
+        let elapsed = 8. * 3600.;
+        let sky = SkyState::at(elapsed, 0., 1.);
+        let dir = sky.to_world(target.eq);
+        let measure = |sensor: SensorMode| {
+            let mut scene = view(Quat::facing(dir, Vec3::Y), camera);
+            let params = SkyRenderParams {
+                sensor_mode: sensor.as_u8(),
+                stack_depth: ln(13.),
+                seeing_arcsec: 0.65,
+                moonless: true,
+                ..Default::default()
+            };
+            catalogue.draw_extended(&mut scene, camera, &sky, elapsed, false, params);
+            let plate = scene.bodies.iter().find(|b| b.id == named("M42", 0)).unwrap();
+            let stars = scene
+                .puffs
+                .iter()
+                .filter(|p| {
+                    (p.at.length() - STAR_DISTANCE).abs() < 0.001
+                        && p.at.distance(dir * STAR_DISTANCE) < 4. * ARCMIN * STAR_DISTANCE
+                })
+                .count();
+            // Remove tint and foreground stars. Sample equal areas on the
+            // survey plus the additive knots, before display contrast.
+            let knots: Vec<_> =
+                scene.puffs.iter().filter(|p| (p.at.length() - DEEP_DISTANCE).abs() < 0.001).collect();
+            let mut core = 0.;
+            let mut wings = 0.;
+            for y in -40..=40 {
+                for x in -40..=40 {
+                    let west = x as f32 * 0.25;
+                    let north = y as f32 * 0.25;
+                    let radius = west.hypot(north);
+                    let area = if radius < 2. {
+                        &mut core
+                    } else if (5.0..10.0).contains(&radius) {
+                        &mut wings
+                    } else {
+                        continue;
+                    };
+                    let offset = Vec3::new(west, north, 0.) * ARCMIN;
+                    let at = plate.at + plate.turn.turn(offset) * DEEP_DISTANCE;
+                    *area += plate.glow * map(offset.x / target.half, offset.y / target.half);
+                    for p in &knots {
+                        let d = p.at.distance(at) / p.size;
+                        if d < 1. {
+                            *area += p.glow * (powf(2., -10. * d * d) - 1. / 1024.);
+                        }
+                    }
+                }
+            }
+            println!("{sensor:?} Orion core {core}, wings {wings}, stellar cores {stars}");
+            (core, wings, stars)
+        };
+        let (core, wings, stars) = measure(SensorMode::RgbBroadband);
+        let (ir_core, ir_wings, ir_stars) = measure(SensorMode::NearInfrared);
+        assert!(ir_wings < wings * 0.35 && ir_core > core * 0.55);
+        assert!(ir_core / ir_wings > 3. * core / wings);
+        assert!(ir_stars > stars + 30);
     }
 
     #[test]
