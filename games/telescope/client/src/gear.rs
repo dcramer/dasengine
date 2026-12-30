@@ -403,6 +403,7 @@ enum Grasp {
         rear: bool,
         lower_left: bool,
         steep: bool,
+        at_mouth: bool,
     },
     Rear,
 }
@@ -422,6 +423,10 @@ impl Grasp {
 
     fn steep_rear(self) -> bool {
         matches!(self, Self::Cradle { rear: true, steep: true, .. })
+    }
+
+    fn at_mouth(self) -> bool {
+        matches!(self, Self::Cradle { at_mouth: true, .. })
     }
 
     fn pinch(self) -> f32 {
@@ -460,11 +465,22 @@ impl Grasp {
                 if self.supports(left) {
                     // Roll the scanned curl about the optical axis. Seat the
                     // fingers below the barrel, outside the bearing plates.
-                    let degrees = if left { 50. } else { -20. };
+                    let degrees = if left {
+                        50.
+                    } else if self.at_mouth() {
+                        88.
+                    } else {
+                        -20.
+                    };
                     let roll = Quat::around(Vec3::Z, degrees * DEG);
                     let axis = transfer_pivot(kind);
                     let mut seat = axis + roll.turn(wrist - axis);
-                    seat.x -= 0.00018; // Clear the edges of the faceted barrel.
+                    // Clear the edges of the faceted barrel at each seat.
+                    if self.at_mouth() {
+                        seat.y -= 0.00018;
+                    } else {
+                        seat.x -= 0.00018;
+                    }
                     // Leave the rear cuff room to turn below the focuser.
                     seat.z = side * if self.steep_rear() { 0.270 } else { 0.245 };
                     return (seat, roll * turn);
@@ -503,7 +519,14 @@ impl Pickup {
             let steep = from_rocker && start.turn.forward().y > 0.31;
             let lower_left =
                 if steep { !rear } else { start.turn.turn(flank).dot(carry.turn.turn(span)) < 0. };
-            Grasp::Cradle { rear, lower_left, steep }
+            // Looking straight into the raised mouth, the usual lower
+            // seat puts the right wrist across the left sleeve. Choose
+            // a seat under the right flank before either hand moves.
+            let at_mouth = steep
+                && rear
+                && start.turn.forward().y > 0.5
+                && start.turn.right().dot(carry.turn.turn(span)) < -0.97;
+            Grasp::Cradle { rear, lower_left, steep, at_mouth }
         } else if rear {
             Grasp::Rear
         } else {
@@ -1131,7 +1154,8 @@ fn extend_arms(
         let hand = upper + 4;
         let side = if upper == 0 { -1. } else { 1. };
         let supporting = cp.grasp.supports(upper == 0);
-        let across = if supporting && side_view > 0. { axial } else { 0. };
+        let underhand = supporting && cp.grasp.at_mouth();
+        let across = if supporting && !underhand && side_view > 0. { axial } else { 0. };
         let low = if supporting { 0. } else { under * (1. - unwind) };
         let target = pose.at[hand];
         let seam = eye.turn.turn(Vec3::new(side * width, -0.61, -0.12));
@@ -1147,7 +1171,13 @@ fn extend_arms(
                 back.y = back.y.max(0.05);
             }
         }
-        let axis = if cp.grasp != Grasp::Front {
+        let axis = if underhand {
+            // Lead out to the right, then drop the elbow below the wrist
+            // as the palm seats. Keep the bend through the vertical lift.
+            let reach = cp.reach.unwrap_or_default();
+            let out = Vec3::new(1.25, -2.2, 0.45 - reach);
+            turn.inverse().turn(eye.turn.turn(out)).direction_or(back)
+        } else if cp.grasp != Grasp::Front {
             // Start on the player's side of the view. In the grip frame
             // keep the far elbow outside the casting or above the barrel.
             let rise = if cp.kind == PART_HARMONIC_HEAD { 0.15 } else { -0.32 };
@@ -1572,12 +1602,15 @@ impl CarryPose {
         let upright = smooth((-self.support.turn.forward().y - 0.60) / 0.30);
         let (under, incline) = self.far_arm_path(side);
         let left = right * (-0.24 - 0.06 * under) - eye.turn.up() * ((0.36 - 0.07 * incline) * under);
-        let lower = right * (-0.18 * end_on(side)) - eye.turn.up() * (0.22 - 0.12 * upright);
-        // Start the cross-body reach out to the right, above the
-        // sightline. Rejoin the usual approach before the fingers close.
-        // Hold the high arc until the other wrist has passed underneath.
-        let lead = self.end_on_reach(side) * smooth((mix - 0.22 + 0.16 * under) / (0.36 + 0.03 * under));
-        let path = lower + (right * 0.28 + eye.turn.up() * 0.34) * lead;
+        let path = if self.grasp.at_mouth() {
+            // The near palm can scoop straight in from the lower right.
+            right * 0.14 - eye.turn.up() * 0.15
+        } else {
+            // On a cross-body reach, stay high until the far wrist passes underneath.
+            let lower = right * (-0.18 * end_on(side)) - eye.turn.up() * (0.22 - 0.12 * upright);
+            let lead = self.end_on_reach(side) * smooth((mix - 0.22 + 0.16 * under) / (0.36 + 0.03 * under));
+            lower + (right * 0.28 + eye.turn.up() * 0.34) * lead
+        };
         root.at += left * arc;
         let offset = IMPORT.turn(root.turn.inverse().turn((path - left) * arc));
         for p in &mut pose.at[21..42] {
@@ -1705,7 +1738,9 @@ impl CarryPose {
             let path = if scoop {
                 object.turn(Vec3::new(-0.10, -0.008, 0.)) * separation
             } else if self.grasp.supports(left) {
-                let out = if self.grasp.steep_rear() {
+                let out = if self.grasp.at_mouth() {
+                    Vec3::new(0.08, -0.17, 0.)
+                } else if self.grasp.steep_rear() {
                     Vec3::new(-0.12, -0.17, 0.)
                 } else {
                     Vec3::new(-0.13, 0.012, 0.)
@@ -1728,7 +1763,10 @@ impl CarryPose {
                     path
                 };
             let pole = if self.grasp != Grasp::Front && self.kind == PART_BIG_TUB_8 {
-                pose.at[upper] = goal + Vec3::new(sign * 0.08, 0.19, -0.36);
+                // Keep the upper arm below the barrel as the lower grip
+                // turns into carry and the extended reach blends away.
+                let height = if !left && self.grasp.at_mouth() { -0.12 } else { 0.19 };
+                pose.at[upper] = goal + Vec3::new(sign * 0.08, height, -0.36);
                 spread
             } else if items::is_filter(self.kind) {
                 away * 1.5 + Vec3::new(-0.45, -0.64, -0.25)
@@ -7535,6 +7573,25 @@ mod tests {
         }
     }
 
+    // Measure between the inside edges before depth testing, including
+    // the coat panels. Compare different rows too, so a diagonal crossing
+    // cannot hide between scan lines. Reversed edges give no lateral gap.
+    fn sleeve_gap(buffer: &[(f32, Surface, u8)]) -> f32 {
+        let rows = buffer.as_chunks::<WIDTH>().0;
+        let right: [_; HEIGHT] = std::array::from_fn(|y| rows[y].iter().position(|p| p.2 & 2 != 0));
+        let mut nearest = usize::MAX;
+        for (y, row) in rows.iter().enumerate() {
+            let Some(left) = row.iter().rposition(|p| p.2 & 1 != 0) else { continue };
+            for (other, &edge) in right.iter().enumerate() {
+                if let Some(x) = edge {
+                    nearest = nearest.min(x.saturating_sub(left).pow(2) + y.abs_diff(other).pow(2));
+                }
+            }
+        }
+        assert_ne!(nearest, usize::MAX, "both sleeves must be in view");
+        (nearest as f32).sqrt()
+    }
+
     #[test]
     fn end_on_lifts_keep_the_barrel_in_view() {
         let kind = PART_BIG_TUB_8;
@@ -7631,6 +7688,25 @@ mod tests {
                 let shared = buffer.iter().filter(|p| p.2 == 3 && p.1 != Surface::Barrel).count();
                 overlap = overlap.max(shared);
                 let hidden = (total - visible) as f32 / total as f32;
+                if approach == -90 && (90..=150).contains(&tick) {
+                    // Measure height in the yard. The camera looks down, so
+                    // an elbow high in the frame can still be below the eyes.
+                    let elbows = [1, 22]
+                        .map(|i| arms.root.at - eye.at + arms.root.turn.turn(IMPORT.turn(arms.pose.at[i])));
+                    let height = elbows[0].y.max(elbows[1].y);
+                    let lateral = (-elbows[0].dot(eye.turn.right())).min(elbows[1].dot(eye.turn.right()));
+                    let (drop, spacing) =
+                        if altitude == 45 && (102..=135).contains(&tick) { (0.30, 8.) } else { (0.10, 5.) };
+                    let gap = sleeve_gap(&buffer);
+                    assert!(
+                        height <= -drop && lateral > 0.10,
+                        "{altitude}° from {approach}° tick {tick}: elbow height {height} m, lateral {lateral} m"
+                    );
+                    assert!(
+                        gap >= spacing,
+                        "{altitude}° from {approach}° tick {tick}: sleeve gap {gap} samples"
+                    );
+                }
                 let frame = sleeves as f32 / buffer.len() as f32;
                 let center = middle as f32 / ((WIDTH / 3) * (HEIGHT / 3)) as f32;
                 assert!(
@@ -7639,11 +7715,8 @@ mod tests {
                 );
                 peak = [peak[0].max(hidden), peak[1].max(frame), peak[2].max(center)];
             }
-            assert!(peak[0] <= 0.292, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
-            assert!(
-                overlap <= WIDTH * HEIGHT * 15 / 1000,
-                "{altitude}° from {approach}° shared sleeve samples {overlap}"
-            );
+            assert!(peak[0] <= 0.2872, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
+            assert!(overlap == 0, "{altitude}° from {approach}° shared sleeve samples {overlap}");
             println!("{altitude}° from {approach}° peak shared sleeve samples {overlap}");
             println!("{altitude}° from {approach}° peak barrel, frame, center {peak:.4?}");
         }
