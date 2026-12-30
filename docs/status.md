@@ -34,7 +34,7 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 | **6** For others | A template for a new game, [guides](guides/README.md) whose code is checked against the samples, `cargo das release` for a folder that runs on a server | An interface that is fixed for good: until the first release names may change, but only with [a line that says what to do](changes.md), which the check asks for. An agent that had never seen the engine followed the guides and built a lava pit, a lift and a hidden trap with them. No person has |
 
 ## Without a browser
-Telescope runs in [a window of its own](guides/desktop.md) with its server inside, and takes pictures without a window. On Windows its page lies over the picture. It mixes its sound as Chrome does. Missing: the page on Linux, packages to install, a try on a Mac, and somebody who has heard it on Windows.
+Telescope runs in [a window of its own](guides/desktop.md) with its server inside, and takes pictures without a window. On Windows its page lies over the picture. It mixes its sound as Chrome does. `cargo das package` puts it into [one file for people](guides/desktop.md#give-it-to-other-people), tried on Linux and Windows. Missing: the page on Linux, a try on a Mac, a run of the workflow that packs for all three, and somebody who has heard it on Windows.
 
 ## Decisions that changed
 | Planned | Now | Why |

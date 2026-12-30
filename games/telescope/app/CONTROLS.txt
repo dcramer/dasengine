@@ -1,0 +1,10 @@
+W A S D, mouse  walk and look. Hold the right button to look closer
+C               crouch, and stand up again
+E               pick up, fit, tighten, flip a switch, open a door. At the telescope: step to the finder or eyepiece
+X               take off what is fitted
+Q               drop what you carry, or step away
+L, F            headlamp, and the red light in your hand
+V               look at the watch. At the telescope: look along the tube
+N               lines of the constellations
+Tab             the Field Guide, with all other keys
+Shift           aim finely

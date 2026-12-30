@@ -1,5 +1,6 @@
 //! The engine's one command-line program. Run `cargo das` for the list.
 
+mod archive;
 mod disk;
 mod drive;
 mod faults;
@@ -7,6 +8,7 @@ mod feel;
 mod interface;
 mod layers;
 mod links;
+mod package;
 mod play;
 mod quotes;
 mod review;
@@ -47,6 +49,8 @@ cargo das play lowlight 7000 worlds=4    the same with several worlds, each with
 cargo das play farreach 7000 near=sol,ember   one world over several servers, at ports 7000, 7001 and so on
 cargo das desktop telescope              the same in a window of its own, with its server inside and no browser
 cargo das desktop telescope -- --shot a.png --frames 120   without the window, for a picture and times. -- --help lists the rest
+cargo das package telescope             put a game with a window into one file for people: releases/telescope-desktop
+                                        --target x86_64-pc-windows-gnu for another system, --format app|dmg|zip|tar, --out folder
 cargo das release rooms                  put all that a server needs to run a game into releases/rooms
 cargo das worlds                         list them. To reach the second: cargo das @2 look
 cargo das look | ask | edit | time | help   look at the running game and change it. DAS_PORT picks another port
@@ -109,6 +113,7 @@ fn main() -> ExitCode {
             done(port.and_then(|port| play::play(&root(), word(1, "rooms"), port, word(3, ""))))
         }
         Some("desktop") => done(play::desktop(&root(), word(1, ""), args.get(2..).unwrap_or_default())),
+        Some("package") => done(package::package(&root(), &args[1..])),
         Some("release") => done(play::release(&root(), word(1, ""))),
         Some("browser") => done(play::browser(
             &root(),

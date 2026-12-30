@@ -4000,10 +4000,12 @@ version = "0.0.0"
 dependencies = [
  "das_client",
  "das_desktop",
+ "das_game",
  "das_math",
  "das_sound",
  "telescope_client",
  "telescope_server",
+ "telescope_shared",
 ]
 
 [[package]]
@@ -5346,6 +5348,7 @@ version = "0.0.0"
 dependencies = [
  "base64",
  "das_math",
+ "flate2",
  "serde",
  "serde_json",
  "toml",

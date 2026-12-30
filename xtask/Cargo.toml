@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 base64.workspace = true
+# Archives for people to download. MIT or Apache-2.0.
+flate2.workspace = true
 das_math.workspace = true
 serde.workspace = true
 serde_json.workspace = true

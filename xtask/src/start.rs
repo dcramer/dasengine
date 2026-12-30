@@ -66,7 +66,11 @@ fn copy(from: &Path, to: &Path, renamed: &dyn Fn(&str) -> String) -> Result<(), 
         let goes = to.join(renamed(&file));
         if let Ok(target) = fs::read_link(&path) {
             // Models of another sample. The copy stands beside it, so the way there is the same.
-            std::os::unix::fs::symlink(target, &goes).map_err(|error| explain(&goes, error))?;
+            #[cfg(unix)]
+            let linked = std::os::unix::fs::symlink(target, &goes);
+            #[cfg(windows)]
+            let linked = std::os::windows::fs::symlink_file(target, &goes);
+            linked.map_err(|error| explain(&goes, error))?;
         } else if path.is_dir() {
             copy(&path, &goes, renamed)?;
         } else {

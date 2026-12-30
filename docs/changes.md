@@ -7,6 +7,13 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-30
+
+Games with a window of their own can be packed for people, with `cargo das package telescope`. See [the guide](guides/desktop.md#give-it-to-other-people).
+
+- `cargo das package` wants to know what a game is called. A game with an `app` crate writes `[package.metadata.desktop]` into its `Cargo.toml`, with `title`, `id` and `about`.
+- On Windows a black window stands behind a game that was clicked, unless `main.rs` of its `app` crate begins with the line about `windows_subsystem`, as in [the guide](guides/desktop.md#give-a-game-a-window). `das_desktop::run` still writes to the terminal it was started from. Without one, a small window says why the game cannot go on.
+
 ## 2026-12-29
 
 Games can run in a window of their own, with their server inside. On Windows their page lies over the picture there. On Linux there is no page yet. The browser goes on as before.

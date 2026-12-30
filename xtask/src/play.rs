@@ -44,7 +44,7 @@ fn in_windows() -> bool {
     fs::read_to_string("/proc/version").is_ok_and(|text| text.contains("microsoft"))
 }
 
-fn run(command: &mut Command) -> Result<(), String> {
+pub fn run(command: &mut Command) -> Result<(), String> {
     let status =
         command.status().map_err(|error| format!("cannot run {:?}: {error}", command.get_program()))?;
     if status.success() { Ok(()) } else { Err(format!("{:?} failed", command.get_program())) }
@@ -71,8 +71,8 @@ fn bindgen(root: &Path) -> Result<PathBuf, String> {
     ))
 }
 
-/// Builds a game that runs in a window of its own, and starts it with these words.
-pub fn desktop(root: &Path, game: &str, words: &[String]) -> Result<(), String> {
+/// Says so if a game can only run in a browser.
+pub fn has_window(root: &Path, game: &str) -> Result<(), String> {
     if !root.join("games").join(game).join("app/Cargo.toml").is_file() {
         let games = fs::read_dir(root.join("games")).into_iter().flatten().flatten();
         let games = games.filter(|entry| entry.path().join("app/Cargo.toml").is_file());
@@ -83,6 +83,12 @@ pub fn desktop(root: &Path, game: &str, words: &[String]) -> Result<(), String> 
             games.join(", ")
         ));
     }
+    Ok(())
+}
+
+/// Builds a game that runs in a window of its own, and starts it with these words.
+pub fn desktop(root: &Path, game: &str, words: &[String]) -> Result<(), String> {
+    has_window(root, game)?;
     let name = format!("{game}_app");
     run(crate::builder().args(["build", "-q", "--release", "-p", &name]).current_dir(root))?;
     let mut program = Command::new(root.join("target/release").join(name + std::env::consts::EXE_SUFFIX));
@@ -149,7 +155,7 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
 
 /// Imported models and recordings. Old ones go, so that a file that was renamed is missed at once. Models are taken apart,
 /// so that a browser can fetch the fine parts alone. Returns the names of the files that every page loads whole.
-fn bring_assets(root: &Path, game: &str, web: &Path) -> Result<Vec<String>, String> {
+pub fn bring_assets(root: &Path, game: &str, web: &Path) -> Result<Vec<String>, String> {
     let all = |folder: &Path, end: &str| {
         let all = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
         let mut all: Vec<_> = all.filter(|path| path.extension().is_some_and(|is| is == end)).collect();
@@ -900,7 +906,10 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     let mut watcher = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
     watcher.args(["watch-browser", &std::process::id().to_string(), &profile, &own_port]);
     // In a group of its own, or what stops this tool stops it too.
+    #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut watcher, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut watcher, 0x200);
     running.watcher = watcher.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
     tell_if_busy();
     if !first.is_empty() {
