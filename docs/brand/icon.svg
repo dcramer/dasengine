@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>dasengine</title>
+  <rect width="64" height="64" rx="14" fill="#10131a"/>
+  <path fill="#e8622a" d="M12 9 24 21V43L12 55Z"/>
+  <path fill="#ffc163" d="M12 9H33L43 32 24 21Z"/>
+  <path fill="#ff9d42" d="M33 9 54 25 43 32Z"/>
+  <path fill="#ee6f2d" d="M54 25V39L43 32Z"/>
+  <path fill="#c4431f" d="M54 39 33 55 43 32Z"/>
+  <path fill="#9c2f1b" d="M33 55H12L24 43 43 32Z"/>
+</svg>

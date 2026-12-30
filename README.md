@@ -1,3 +1,5 @@
+<img src="docs/brand/icon-256.png" alt="" width="96">
+
 # dasengine
 
 A general 3D game engine for the web, written from scratch in Rust. Games run in the browser with WebGPU, and all of their state lives on a Rust server.

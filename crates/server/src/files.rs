@@ -101,6 +101,7 @@ impl Files {
             "css" => ("text/css", true),
             "wasm" => ("application/wasm", true),
             "png" => ("image/png", false),
+            "ico" => ("image/x-icon", false),
             "pack" => (PACK, false),
             _ => ("application/octet-stream", false),
         };

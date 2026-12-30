@@ -112,6 +112,9 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
         let text = text.replace("GAME", game).replace("BUILD", &version).replace("<!--PAGE-->", &own);
         fs::write(web.join(name), text).map_err(|error| error.to_string())?;
     }
+    // Browsers ask for this by themselves, unless the game's page names an icon of its own.
+    let icon = root.join("crates/client/page/favicon.ico");
+    fs::copy(&icon, web.join("favicon.ico")).map_err(|error| format!("{}: {error}", icon.display()))?;
     Ok((root.join(format!("target/release/{game}_server")), web))
 }
 
