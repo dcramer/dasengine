@@ -1770,6 +1770,7 @@ das_server::Host::learned | fn learned(&mut self) -> Vec<(Account, Option<Skill>
 das_server::Host::named | fn named(here: u64) -> Self
 das_server::Host::neighbour | fn neighbour(&mut self, name: u64, address: &str, open: bool)
 das_server::Host::new | fn new() -> Self
+das_server::Host::open | fn open(path: &Path, here: u64) -> Result<(Self, Keeper), String>
 das_server::Host::packets_per_second | fn packets_per_second(&self) -> f32
 das_server::Host::parcel | fn parcel(&self, to: u64, by: u32) -> Option<Parcel>
 das_server::Host::players | fn players(&self) -> impl Iterator<Item = Entity> + '_

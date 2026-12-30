@@ -13,7 +13,8 @@ das_entity.workspace = true
 das_place.workspace = true
 das_render.workspace = true
 das_sound.workspace = true
-das_server.workspace = true
+# Only the host: a game that is tested has no network.
+das_server = { path = "../server", default-features = false }
 
 [dev-dependencies]
 das_game.workspace = true

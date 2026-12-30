@@ -1,4 +1,5 @@
 //! Who goes to which world.
+#![cfg(feature = "serve")]
 
 mod online;
 

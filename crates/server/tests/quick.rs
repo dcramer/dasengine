@@ -1,4 +1,5 @@
 //! People who come in by WebTransport, over a real network of this computer.
+#![cfg(feature = "serve")]
 
 mod online;
 

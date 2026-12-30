@@ -7,22 +7,38 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = ["serve"]
+# Worlds on disk, for a program that runs a `Host` itself, such as a game with its server inside.
+keep = ["dep:das_keep"]
+# The server on a network: pages, WebTransport, certificates and `main`.
+serve = [
+    "keep",
+    "dep:flate2",
+    "dep:quinn",
+    "dep:rcgen",
+    "dep:ring",
+    "dep:time",
+    "dep:tokio",
+    "dep:web-transport-proto",
+]
+
 [dependencies]
 das_entity.workspace = true
 das_game.workspace = true
-das_keep.workspace = true
+das_keep = { workspace = true, optional = true }
 das_math.workspace = true
 das_net.workspace = true
 das_place.workspace = true
 # Browsers unpack this themselves. MIT or Apache-2.0.
-flate2.workspace = true
+flate2 = { workspace = true, optional = true }
 # WebTransport for players: the network, encryption, and certificates for this computer. MIT, Apache-2.0 or ISC.
-quinn.workspace = true
-rcgen.workspace = true
-ring.workspace = true
-time.workspace = true
-tokio.workspace = true
-web-transport-proto.workspace = true
+quinn = { workspace = true, optional = true }
+rcgen = { workspace = true, optional = true }
+ring = { workspace = true, optional = true }
+time = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+web-transport-proto = { workspace = true, optional = true }
 
 [dev-dependencies]
 das_client.workspace = true

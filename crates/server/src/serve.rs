@@ -6,15 +6,15 @@ use crate::{
     hall::{Hall, Way},
     host::{Goodbyes, Host, Rules},
     link::{Link, OtherEnd, link},
-    neighbours::{self, MOST_BYTES, Neighbour, Parcel, Silence, bring, is_there, same},
+    neighbours::{self, MOST_BYTES, Neighbour, Silence, bring, is_there, same},
     quick::{Asked, Door, Listener, Quick},
     stop,
     tools::{Pace, Tools},
-    travel::{Answer, Here},
+    travel::{Answer, Parcel},
     update,
 };
 use das_entity::World;
-use das_game::{Game, seconds_per_tick};
+use das_game::seconds_per_tick;
 use das_keep::{Keeper, People, Progress};
 use das_net::{Account, FromPlayer, ToPlayer, name_from, name_of, websocket};
 use std::{
@@ -77,22 +77,7 @@ const KEEP_EVERY: f64 = 5.0;
 /// A world, and the file that keeps it.
 fn open<R: Rules>(keep: Option<&Path>, here: u64) -> Result<(Host<R>, Option<Keeper>), String> {
     let Some(path) = keep else { return Ok((Host::named(here), None)) };
-    let (keeper, found) = Keeper::open(path, R::Game::NAME, R::VERSION)?;
-    let host = match found {
-        Some(found) => {
-            println!("Going on with the world in {}, at tick {}", path.display(), found.world.tick);
-            Host::from_kept(&found.world, found.version)?
-        }
-        None => Host::named(here),
-    };
-    let kept = host.world.only::<Here>().map_or(0, |who| host.world.get_or_default::<Here>(who).name);
-    if kept != here {
-        let (kept, here) = (name_from(kept), name_from(here));
-        return Err(format!(
-            "the world in {} belongs to a server with --here \"{kept}\", not \"{here}\"",
-            path.display()
-        ));
-    }
+    let (host, keeper) = Host::open(path, here)?;
     Ok((host, Some(keeper)))
 }
 

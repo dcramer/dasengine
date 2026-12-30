@@ -527,9 +527,14 @@ impl Tools {
             Some("edit") => self.edit(host, &words[1..]),
             Some("time") => self.time(host, &words[1..]),
             Some("cost") => host.usage.told(&words[1..]),
+            #[cfg(feature = "serve")]
             Some("stop") => {
                 crate::stop::now();
                 Ok("the server ends after this tick".to_owned())
+            }
+            #[cfg(not(feature = "serve"))]
+            Some("stop") => {
+                Err("this world runs inside another program. End that one, and the world ends too".to_owned())
             }
             // For the picture tool, which draws the world on its own.
             Some("world") => {

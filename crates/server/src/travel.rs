@@ -89,6 +89,18 @@ pub struct Arrived {
     pub party: Party,
 }
 
+/// What goes from one server to another.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Parcel {
+    pub number: u32,
+    pub kind: u32,
+    /// The tick when it was put out. Only its sender cares.
+    pub since: u32,
+    /// What shows that somebody is one of those in it.
+    pub tickets: Vec<(Entity, String)>,
+    pub bytes: Vec<u8>,
+}
+
 /// What became of a parcel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {

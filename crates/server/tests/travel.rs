@@ -1,4 +1,5 @@
 //! One world over two servers. Ships go back and forth with people inside, while the network loses things and servers die.
+#![cfg(feature = "serve")]
 #![cfg(unix)]
 
 use das_client::Session;

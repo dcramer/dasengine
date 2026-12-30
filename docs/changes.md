@@ -7,6 +7,12 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-29
+
+Games can soon run in a window of their own, with their server inside. These are the parts for that. The browser goes on as before.
+
+- `das_server` has the features `keep` and `serve`. `serve` is on by default and has all that needs a network. A program with its server inside turns default features off. `das_server::Host::open` goes on with a world on disk, with the feature `keep`. Nothing to do.
+
 ## 2026-12-26
 
 - `das_server::Rules::PAUSE_WHEN_EMPTY` (default `false`) pauses simulation ticks while no players are connected, waking immediately when someone joins or a `cargo das` tool runs. `das_server::Host::has_connections` reports whether anyone is connected, joining, leaving, or arriving. No game changes are needed.

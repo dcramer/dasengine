@@ -77,11 +77,13 @@ fn everyone(world: &World, per_second: f32) -> String {
     out
 }
 
+#[cfg(feature = "serve")]
 const STYLE: &str = "body{margin:2rem auto;max-width:76rem;padding:0 1rem;background:#14181c;color:#d6dde2;\
 font:15px/1.5 system-ui,sans-serif}pre{font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;\
 background:#1b2126;padding:1rem;border-radius:6px}a{color:#7cc4f5}";
 
 /// Answers of the tools as a page that keeps itself up to date. Everything with an id leads to its own page.
+#[cfg(feature = "serve")]
 pub(crate) fn page(world: &str, words: &[&str], answers: &[String]) -> String {
     let title = words.first().map_or("Why?".to_owned(), |who| format!("Why does {who} do that?"));
     let mut out = format!(
@@ -97,6 +99,7 @@ pub(crate) fn page(world: &str, words: &[&str], answers: &[String]) -> String {
 }
 
 /// People choose their names, so nothing in a text may be taken for a part of the page.
+#[cfg(feature = "serve")]
 fn with_links(world: &str, text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 2);
     let part_of_word = |c: char| c.is_alphanumeric() || c == '.' || c == '_';
@@ -123,7 +126,7 @@ fn with_links(world: &str, text: &str) -> String {
     out
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "serve"))]
 mod tests {
     use super::*;
 

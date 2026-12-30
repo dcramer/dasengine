@@ -5,10 +5,13 @@ use das_math::Vec3;
 use das_place::{Place, Spot};
 use std::fmt::Write;
 
+#[cfg(feature = "serve")]
 pub(crate) const PAGE: &str = include_str!("../pages/map.html");
+#[cfg(feature = "serve")]
 pub(crate) const SCRIPT: &str = include_str!("../pages/map.js");
 
 /// What this page may ask of the world. The rest is for tools in a terminal.
+#[cfg(feature = "serve")]
 pub(crate) fn may(command: &str) -> bool {
     let rest =
         command.strip_prefix('@').map_or(command, |rest| rest.split_once(' ').map_or("", |(_, rest)| rest));
@@ -56,7 +59,7 @@ pub(crate) fn above(world: &World, place: Option<Entity>) -> String {
     out
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "serve"))]
 mod tests {
     use super::may;
 

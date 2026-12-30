@@ -1,4 +1,5 @@
 //! A new version takes over while people play.
+#![cfg(feature = "serve")]
 #![cfg(unix)]
 
 mod online;

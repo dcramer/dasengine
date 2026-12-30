@@ -1,7 +1,7 @@
 //! How two servers talk: a parcel in a request, and what became of it in the answer. Whoever asks shows a secret that both
 //! know. What is sent is not encrypted, so the way between them has to be a private network.
 
-use crate::travel::Answer;
+use crate::travel::{Answer, Parcel};
 use das_entity::{Entity, Reader};
 use das_net::name_of;
 use std::{
@@ -38,18 +38,6 @@ impl Neighbour {
         }
         Ok(Self { name: name_of(name)?, address: address.to_owned(), public: public.to_owned() })
     }
-}
-
-/// What goes from one server to another.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Parcel {
-    pub number: u32,
-    pub kind: u32,
-    /// The tick when it was put out. Only its sender cares.
-    pub since: u32,
-    /// What shows that somebody is one of those in it.
-    pub tickets: Vec<(Entity, String)>,
-    pub bytes: Vec<u8>,
 }
 
 /// A parcel as it is sent, with the name of the sender. Without one it only asks whether anybody is there.
