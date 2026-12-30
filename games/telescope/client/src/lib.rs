@@ -177,7 +177,6 @@ enum TitleMode {
 }
 
 const LATCHED_BUTTONS: &[(&str, u32)] = &[
-    ("use", USE),
     ("leave", LEAVE),
     ("wide", WIDE),
     ("remove", REMOVE),
@@ -328,6 +327,7 @@ pub struct TelescopeView {
     zoom_t: f32,
     zoom_held: bool,
     pending_buttons: u32,
+    pending_uses: u32,
     last_sent_buttons: u32,
     pending_focus_in: bool,
     pending_focus_out: bool,
@@ -410,6 +410,7 @@ impl Default for TelescopeView {
             zoom_t: 0.0,
             zoom_held: false,
             pending_buttons: 0,
+            pending_uses: 0,
             last_sent_buttons: 0,
             pending_focus_in: false,
             pending_focus_out: false,
@@ -3913,9 +3914,11 @@ impl View for TelescopeView {
             return;
         }
 
-        // Latch EVERY brief rising-edge key tap recorded in `controls.struck` into a persistent
-        // bitmask so 1-frame taps (keydown+keyup within 1 render frame) survive across multiple
-        // 60 Hz `look()` frames until the 20 Hz `control()` tick actually delivers them.
+        // A second tap can still be waiting for its release tick when
+        // the third arrives. Count distinct strikes, never held frames.
+        if controls.struck.contains("use") {
+            self.pending_uses += 1;
+        }
         for &(action, bit) in LATCHED_BUTTONS {
             if controls.struck.contains(action) {
                 self.pending_buttons |= bit;
@@ -4096,6 +4099,7 @@ impl View for TelescopeView {
         if self.title_open || self.guide_open || self.pad_open || self.workbench_open {
             self.manual_slew_active = false;
             self.pending_buttons = 0;
+            self.pending_uses = 0;
             self.last_sent_buttons = 0;
             self.clear_accumulated_motion();
             return Input { command, ..Input::default() };
@@ -4133,14 +4137,17 @@ impl View for TelescopeView {
             ("crouch", CROUCH),
         ]);
         // Deliver latched rising-edge taps from `look()`. If a freshly tapped edge button (or a
-        // released brief tap of `CLUTCH`) was ALREADY high on the previous 20 Hz tick, force a
+        // released brief tap of `CLUTCH`) was ALREADY high on the previous input tick, force a
         // 1-tick `0` gap and keep the bit latched for the very next tick so the server's
         // `input.buttons & !aim.held` rising-edge detector never drops it — while never punching
         // a gap into a continuously held `CLUTCH` (`R+WASD` finder align / collimation).
-        let latched = self.pending_buttons;
+        let latched = self.pending_buttons | if self.pending_uses > 0 { USE } else { 0 };
         let retrigger = latched & self.last_sent_buttons & (EDGE_ONLY_BUTTONS | !held_buttons);
         let deliver = latched & !retrigger;
-        self.pending_buttons = retrigger;
+        self.pending_buttons = retrigger & !USE;
+        if deliver & USE != 0 {
+            self.pending_uses -= 1;
+        }
         let buttons = (held_buttons & !retrigger) | deliver;
         self.last_sent_buttons = buttons;
         Input {

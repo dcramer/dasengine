@@ -10125,3 +10125,43 @@ fn a_person_begins_at_the_title_and_a_test_in_the_yard() {
         assert_eq!(view.is_mouse_free(), title);
     }
 }
+
+#[test]
+fn fridge_counts_each_use_during_swing_and_at_rest() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    walk_to(&mut game, Vec3::new(-0.7, 0.36, -11.3));
+    walk_to(&mut game, Vec3::new(4.7, 0.36, -11.3));
+    walk_to(&mut game, Vec3::new(4.8, 0.36, -13.4));
+    face(&mut game, Vec3::new(5.55, 1.32, -13.44));
+    game.steps(8);
+    assert!(game.seats[0].page.value("prompt").contains("Open fridge door"));
+
+    // Count authoritative changes, since an even number of lost presses
+    // would leave both the final pose and the prompt looking correct.
+    for spacing in [36, 3, 1] {
+        let mut changes = 0;
+        let mut open = false;
+        for frame in 0..10 * spacing + 90 {
+            if frame < 10 * spacing && frame % spacing == 0 {
+                game.seats[0].press("KeyE");
+            }
+            game.step();
+            let life = house_life(&game);
+            if life.fridge_open_target != open {
+                changes += 1;
+                open = !open;
+            }
+            assert!((0.0..=82.0).contains(&life.fridge_angle_deg()));
+            if spacing == 36 && frame < 10 * spacing && frame % spacing == spacing - 1 {
+                assert_eq!(changes, frame / spacing + 1);
+                assert_eq!(life.fridge_angle_deg(), if open { 82.0 } else { 0.0 });
+                let expected = if open { "Close fridge door" } else { "Open fridge door" };
+                assert!(game.seats[0].page.value("prompt").contains(expected));
+            }
+        }
+        assert_eq!(changes, 10, "KeyE every {spacing} frames");
+        assert_eq!(house_life(&game).fridge_angle_deg(), 0.0);
+        assert!(game.seats[0].page.value("prompt").contains("Open fridge door"));
+    }
+}
