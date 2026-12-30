@@ -7558,6 +7558,7 @@ mod wave25c_diagnostics_and_catalog_sync_tests {
         let mut scene =
             Scene::empty(das_render::Eye { at: Vec3::Y.wide(), turn: Quat::NONE, field_of_view: YARD_FOV });
         let mut page = Page::default();
+        view.audio.start(&mut page).unwrap();
         view.set_title_open(false);
         view.show(&session, 1.000, &mut scene, &mut page);
         view.show(&session, 1.265, &mut scene, &mut page);
