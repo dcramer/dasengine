@@ -20,7 +20,15 @@ fn ball() -> Mesh {
             let b = v as f32 / down as f32 * std::f32::consts::PI;
             let way = Vec3::new(sin(b) * cos(a), cos(b), sin(b) * sin(a));
             let color = Vec3::new(0.8, 0.5, 0.2);
-            mesh.points.push(MeshPoint { at: way * 0.5, facing: way, color, ..MeshPoint::default() });
+            // Matte so screen-space normal derivatives (`bend`) do not vary with draw order across
+            // silhouette quads on Apple Silicon TBDR (Metal), where `hidden` compacts in GPU order.
+            mesh.points.push(MeshPoint {
+                at: way * 0.5,
+                facing: way,
+                color,
+                roughness: 1.0,
+                ..MeshPoint::default()
+            });
         }
     }
     let row = across + 1;
