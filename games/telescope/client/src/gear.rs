@@ -1514,6 +1514,11 @@ impl CarryPose {
     fn root(&self, pose: &mut Pose, rig: &Skeleton, bone: impl Fn(&str) -> Option<usize>) -> Joint {
         let mut right =
             if self.cap { crate::grips::DUST_CAP } else { crate::grips::contact(self.kind, false) };
+        if self.kind == PART_DOB_BASE && self.grasp == Grasp::Front {
+            // Close the little finger against the handle without shifting
+            // the recorded wrist seat or the other four pads.
+            right.bends[4][0] += 0.0005 * smooth(self.contact);
+        }
         if items::is_filter(self.kind) {
             // Seat the index pad on the rim and let the unloaded little
             // finger trail the ring finger as the pinch closes.
@@ -7892,7 +7897,7 @@ mod tests {
                     if elapsed >= pickup.reach - PRELOAD {
                         let gaps = glove_gaps(&skin, &points, &bounds, &faces);
                         assert!(
-                            gaps.into_iter().all(|gap| gap < 0.5),
+                            gaps.into_iter().all(|gap| gap <= 0.438),
                             "{kind} yaw {yaw} altitude {altitude:.1} tick {tick} gaps {gaps:?}"
                         );
                         if kind == PART_BIG_TUB_8 {
