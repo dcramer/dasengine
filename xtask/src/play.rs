@@ -88,6 +88,11 @@ pub fn desktop(root: &Path, game: &str, words: &[String]) -> Result<(), String> 
     let mut program = Command::new(root.join("target/release").join(name + std::env::consts::EXE_SUFFIX));
     // Between cargo and the program they stand once more.
     program.args(words.iter().skip_while(|word| *word == "--"));
+    // What somebody saves in the game's page comes into the window at once.
+    let page = root.join("games").join(game).join("client/page/page.html");
+    if page.is_file() && !words.iter().any(|word| ["--page", "--shot", "--frames"].contains(&word.as_str())) {
+        program.arg("--page").arg(page);
+    }
     // It takes our place, so that Ctrl+C reaches it and somebody waits until its world is kept.
     #[cfg(unix)]
     return Err(format!("cannot start it: {}", std::os::unix::process::CommandExt::exec(&mut program)));

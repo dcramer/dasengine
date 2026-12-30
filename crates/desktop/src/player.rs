@@ -1,7 +1,7 @@
 //! One player at this computer: their connection to the world, what they see, and what they hear.
 
 use crate::{
-    AssetStore, AudioOut, UiLayer,
+    AssetStore, AudioOut, Touch, UiLayer,
     audio::{loops, notes, voices},
     clock,
     helpers::{Helpers, Start},
@@ -60,6 +60,8 @@ pub struct Player<V: View> {
     helpers: Helpers,
     packs: Packs,
     ui: Box<dyn UiLayer>,
+    /// For the page, besides what the game says. It goes with the next picture, so that there is one message for each.
+    news: Vec<(String, String)>,
     audio: Box<dyn AudioOut>,
     door: Sender<Link>,
     /// Our end of the connection, once there is one.
@@ -140,6 +142,7 @@ impl<V: View> Player<V> {
             helpers,
             packs,
             ui,
+            news: Vec::new(),
             audio,
             door,
             link: None,
@@ -265,9 +268,11 @@ impl<V: View> Player<V> {
     }
 
     /// Everything that the page and the loudspeaker do not know yet.
-    fn tell(&mut self) {
+    pub fn tell(&mut self) {
         self.page.set("me", self.session.me.to_string());
+        self.ui.drain_problems(&mut self.problems);
         let mut news = self.page.news();
+        news.values.append(&mut self.news);
         let kept = news.values.iter().rfind(|(name, _)| name == "keys-kept");
         if let Some(Err(problem)) = kept.map(|(_, keys)| self.settings.set(KEYS, keys)) {
             self.problems.push(problem);
@@ -280,6 +285,7 @@ impl<V: View> Player<V> {
         if !news.values.is_empty() {
             self.ui.apply(&news.values);
         }
+        self.ui.keep_up();
         if !news.plays.is_empty() {
             self.audio.play(&voices(&news.plays));
         }
@@ -312,7 +318,7 @@ impl<V: View> Player<V> {
         self.helpers.take_unshaped(renderer);
         self.whole = self.helpers.are_idle() && self.packs.are_there() && !sharper;
         if self.curtain.after_picture(now, self.whole) {
-            self.ui.apply(&[("loading".to_owned(), "done".to_owned())]);
+            self.say("loading", "done");
         }
         self.gaps.push((start - std::mem::replace(&mut self.last, start)) * 1000.0);
         self.work.push(work);
@@ -369,15 +375,24 @@ impl<V: View> Player<V> {
         self.ui.resize(width, height, scale);
     }
 
-    /// Whether the mouse is for the page or for the game.
-    pub fn plays(&mut self, plays: bool) {
-        if self.controls.locked != plays {
-            self.controls.locked = plays;
-            self.ui.set_interactive(!plays);
-        }
+    /// Tells the page something of ours with the next picture.
+    pub fn say(&mut self, name: &str, value: &str) {
+        self.news.push((name.to_owned(), value.to_owned()));
+    }
+
+    /// Whether what the player does is meant for the game, and whether the mouse is. Somebody who plays with a gamepad can
+    /// still click on the page.
+    pub fn plays(&mut self, plays: bool, with_mouse: bool) {
+        self.controls.locked = plays;
+        self.ui.set_interactive(!with_mouse);
         if !plays {
             self.controls.let_go();
         }
+    }
+
+    /// The page, for what has nothing to do with the game.
+    pub fn ui(&mut self) -> &mut dyn UiLayer {
+        &mut *self.ui
     }
 
     /// Somebody hides the window, or looks at it again.
@@ -393,11 +408,18 @@ impl<V: View> Player<V> {
         commands.iter().filter_map(|command| self.command(command)).last()
     }
 
+    /// What the player pressed while the page had the keys and the mouse.
+    pub fn touches(&mut self) -> Vec<Touch> {
+        let mut touches = Vec::new();
+        self.ui.drain_touches(&mut touches);
+        touches
+    }
+
     /// What a button of the page says.
     pub fn command(&mut self, command: &str) -> Option<Mouse> {
         let done = match command.split_once(' ') {
             Some(("language", code)) => {
-                self.ui.apply(&[("language".to_owned(), code.to_owned())]);
+                self.say("language", code);
                 self.settings.set(LANGUAGE, code)
             }
             Some(("keep", choice)) => match choice.split_once('=').filter(|(name, _)| !is_ours(name)) {
@@ -485,7 +507,9 @@ mod tests {
         fn drain_commands(&mut self, commands: &mut Vec<String>) {
             commands.append(&mut self.clicks.borrow_mut());
         }
-        fn resize(&mut self, _: u32, _: u32, _: f64) {}
+        fn resize(&mut self, width: u32, height: u32, scale: f64) {
+            self.told.borrow_mut().push(("size".to_owned(), format!("{width} {height} {scale}")));
+        }
     }
 
     impl AudioOut for Paper {
@@ -515,8 +539,13 @@ mod tests {
         *paper.clicks.borrow_mut() =
             ["keep volume=0.5", "keep hints=1", "language de", "buy 4", "play"].map(str::to_owned).to_vec();
         assert_eq!(first.hear_page(), Some(Mouse::Play));
-        first.plays(true);
+        first.plays(true, true);
         assert_eq!(paper.last("interactive").as_deref(), Some("false"));
+        first.plays(true, false);
+        assert_eq!(paper.last("interactive").as_deref(), Some("true"), "a gamepad needs no mouse");
+        assert!(first.controls.locked);
+        first.resize(1920, 1080, 1.5);
+        assert_eq!(paper.last("size").as_deref(), Some("1920 1080 1.5"));
         assert_eq!(paper.loud.borrow().last(), Some(&(0.5, 0.7)));
         assert_eq!(first.controls.asked, ["volume=0.5", "hints=1", "buy 4", "play"]);
         assert_eq!(first.command("pause"), Some(Mouse::Pause));
@@ -524,7 +553,9 @@ mod tests {
         first.command("keep das-key=0");
         first.command("keep nonsense");
         assert_eq!(first.problems.len(), 2, "{:?}", first.problems);
+        assert_eq!(paper.last("language").as_deref(), Some(""), "it hears of that with the next picture");
         assert_eq!(first.think(0.0).map(|_| ()), None, "there is no world");
+        assert_eq!(paper.last("language").as_deref(), Some("de"));
         assert!(paper.last("problem").is_some_and(|said| said.contains("keep volume=0.5")));
 
         let paper = Paper::default();

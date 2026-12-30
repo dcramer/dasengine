@@ -9,7 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-29
 
-Games can run in a window of their own, with their server inside. So far they have no menus and no sound there. The browser goes on as before.
+Games can run in a window of their own, with their server inside. On Windows their page lies over the picture there. So far there is no sound, and on Linux no page. The browser goes on as before.
 
 - `das_render::Scene` has a new `flip_x`, which shows left and right the other way round, as in a mirror. Add `flip_x: false` if you list every field. A page that flipped its canvas with CSS has to stop that, or the picture is flipped twice.
 - `das_render::Screen` and `das_render::Frame` are new: what a window shows, whatever library made it. `das_render::Gpu::keep_pipelines` and `save_pipelines` keep finished pipelines from one run to the next, on Vulkan. Outside the browser `das_render` now draws with Metal on a Mac, and with DirectX 12 or Vulkan on Windows. It was only compiled for those two, and has not run there yet. Nothing to do.
@@ -17,6 +17,8 @@ Games can run in a window of their own, with their server inside. So far they ha
 - `das_client::Models` shows its `unfinished` and `even`, and has `fine`. `das_client::Page` has `news`, `take_sounds`, `take_clips` and `take_words`, with `das_client::News` and `das_client::Take`. The modules `age`, `allowance`, `batches`, `memory`, `pad` and `voices` of `das_client` are public. All of that is for whoever shows a game without a browser. Nothing to do.
 - `das_server` has the features `keep` and `serve`. `serve` is on by default and has all that needs a network. A program with its server inside turns default features off. `das_server::Host::open` goes on with a world on disk, with the feature `keep`. Nothing to do.
 - `das_desktop` is new: `das_desktop::run` plays a game in a window of its own, with `das_desktop::UiLayer` and `das_desktop::AudioOut` for whoever shows its page and plays its sounds. `cargo das desktop telescope` starts one. See [the guide](guides/desktop.md) to give your game one. Nothing to do.
+- `das_desktop::Config` is new, and `das_desktop::run` takes one in place of a name: the name, and the text of the game's `page.html`. `das_desktop::UiLayer` also hears what is pressed on the page, as `das_desktop::Touch`. A game with an `app` crate writes its `main.rs` as in [the guide](guides/desktop.md).
+- `das_client::Keys::choose` says whether the next press chooses a key, and `das_client::SHELL` is the page around a game. Both are for whoever shows a game without a browser. Nothing to do.
 - `das_server::Keeping` keeps a running world on disk, for whoever runs its ticks. `das_render::Sheet` with `Renderer::sheet`, `read` and `wait_for_card` draws to memory, one picture after the other. Nothing to do.
 
 ## 2026-12-26

@@ -8,9 +8,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["pad"]
+default = ["pad", "ui"]
 # Gamepads. On Linux this needs the headers of libudev to build, as in the package libudev-dev.
 pad = ["dep:gilrs"]
+# The game's page over the picture, in the web view that Windows and a Mac bring along. Elsewhere it changes nothing, and needs
+# nothing to build.
+ui = ["dep:wry", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 
 [dependencies]
 das_asset.workspace = true
@@ -30,6 +33,21 @@ gilrs = { workspace = true, optional = true }
 wgpu.workspace = true
 # Windows, keys and the mouse of every system. Each has its own way, and all of them change. Apache-2.0.
 winit.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+# Shows a page with what the system has: WebView2 or WKWebView. Both are talked to in ways of their own, and a browser that we
+# bring along would be a hundred megabytes. MIT or Apache-2.0.
+wry = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# Lets clicks through the page. wry has it already. MIT or Apache-2.0.
+windows = { workspace = true, optional = true }
+
+# The same for a Mac. wry has them already. MIT, or Zlib or Apache-2.0.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
+objc2-foundation = { workspace = true, optional = true }
 
 [dev-dependencies]
 das_entity.workspace = true

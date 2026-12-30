@@ -31,7 +31,7 @@ pub fn button(button: MouseButton) -> String {
 }
 
 /// A stick or a trigger this far over does something in a menu.
-const NEXT: f32 = 0.6;
+pub const NEXT: f32 = 0.6;
 
 /// What a gamepad does.
 #[derive(Clone, Copy, Debug, PartialEq)]

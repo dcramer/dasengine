@@ -6,6 +6,9 @@ pub const USE: &str = "\
 Without any words it opens a window.
 --keep [FILE]       go on with the world that was there last time, and keep it. Without a file it is where this computer keeps such things
 --assets DIR        take models and recordings from this folder
+--page FILE.html    take the game's page from this file, and again whenever it is saved
+--query debug=1     what a browser has after the ? of its address, for the scripts of the page
+--behind            open the window behind all others, and leave the mouse alone. For tools
 --shot FILE.png     play without a window, and write a picture of the end
 --frames N          so many ticks, with a picture for each. 120 if only a picture is asked for
 --size 1280x720     how large those pictures are
@@ -22,6 +25,9 @@ pub struct Wish {
     /// Keep the world, and in which file if they said so.
     pub keep: Option<Option<PathBuf>>,
     pub assets: Option<PathBuf>,
+    pub page: Option<PathBuf>,
+    pub query: String,
+    pub behind: bool,
     pub shot: Option<PathBuf>,
     pub frames: Option<u32>,
     pub size: Option<(u32, u32)>,
@@ -43,6 +49,9 @@ impl Wish {
                 "--help" | "-h" => wish.help = true,
                 "--keep" => wish.keep = Some(next("a file").ok().map(PathBuf::from)),
                 "--assets" => wish.assets = Some(next("a folder")?.into()),
+                "--page" => wish.page = Some(next("a file, such as page.html")?.into()),
+                "--query" => wish.query = next("words, such as debug=1")?,
+                "--behind" => wish.behind = true,
                 "--shot" => wish.shot = Some(next("a file, such as a.png")?.into()),
                 "--frames" => {
                     let count = next("a number")?;
@@ -63,6 +72,13 @@ impl Wish {
             }
         }
         let without = wish.shot.is_some() || wish.frames.is_some();
+        if without && (wish.page.is_some() || !wish.query.is_empty() || wish.behind) {
+            return Err(
+                "--page, --query and --behind are for the window, and a picture without one has no page. \
+                        Leave them out, or leave out --shot and --frames"
+                    .to_owned(),
+            );
+        }
         let alone = wish.size.is_some() || wish.quick || !wish.hold.is_empty() || !wish.ask.is_empty();
         if alone && !without && !wish.help {
             return Err("--size, --quick, --hold and --ask are for pictures. Add --shot a.png".to_owned());
@@ -78,6 +94,8 @@ fn words_are_understood_or_explained() {
     assert_eq!((wish.shot, wish.frames, wish.size), (Some("a.png".into()), Some(12), Some((640, 360))));
     assert_eq!((wish.hold.len(), wish.ask, wish.keep), (2, vec!["menu".to_owned()], Some(None)));
     assert_eq!(read("--keep b.world").unwrap().keep, Some(Some("b.world".into())));
+    let wish = read("--page a.html --query debug=1 --behind").unwrap();
+    assert_eq!((wish.page, wish.query, wish.behind), (Some("a.html".into()), "debug=1".to_owned(), true));
     assert_eq!(read("").unwrap(), Wish::default());
     for (wrong, says) in [
         ("--shot", "a.png"),
@@ -85,6 +103,8 @@ fn words_are_understood_or_explained() {
         ("--frames 0 --shot a.png", "from 1"),
         ("--size 0x9 --shot a.png", "1280x720"),
         ("--size 640x360", "Add --shot"),
+        ("--page", "page.html"),
+        ("--shot a.png --page a.html", "without one has no page"),
         ("--shoot", "There is"),
     ] {
         let said = read(wrong).unwrap_err();

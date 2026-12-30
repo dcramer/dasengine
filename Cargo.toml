@@ -67,6 +67,9 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 base64 = "0.23.1"
 flate2 = "1.1.11"
 gilrs = "0.11.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation"] }
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
 ring = "0.17.14"
@@ -82,7 +85,9 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"
 winit = "0.30.13"
+windows = { version = "0.62.2", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 wgpu = { version = "31.0.1", default-features = false, features = ["wgsl"] }
+wry = { version = "0.58.2", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

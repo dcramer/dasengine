@@ -1,14 +1,15 @@
 //! The window, and everything that comes in through it. All of it is on the main thread, because a Mac wants it so.
 
 use crate::{
-    AssetStore, NoopUi, SilentAudio, clock, folders,
+    AssetStore, Config, SilentAudio, Touch, clock, folders,
     folders::Kind,
     grip::{Grip, Wheel},
     hands::{self, Pads, Presses, Push},
+    html::Source,
     inside::Running,
     player::{Drawn, Mouse, Player},
     settings::Settings,
-    stop,
+    stop, web,
     wish::Wish,
 };
 use das_client::{Page, View, allowance::Pace, pad};
@@ -28,7 +29,7 @@ use winit::{
     dpi::{LogicalSize, PhysicalSize},
     event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    window::{CursorGrabMode, Fullscreen, Window, WindowId},
+    window::{CursorGrabMode, Fullscreen, Window, WindowId, WindowLevel},
 };
 
 /// Seconds between two times that a window which nobody sees speaks with the world. Who is silent for a second counts as lost.
@@ -37,10 +38,12 @@ const HEARTBEAT: f64 = 0.5;
 const REST: f64 = 0.01;
 
 pub fn play<V: View, R: Rules<Game = V::Game>>(
-    name: &str,
+    config: &Config,
     wish: &Wish,
     store: &AssetStore,
 ) -> Result<(), String> {
+    let name = config.name;
+    let page = Source::new(name, config.page, wish.page.clone())?;
     let settings = Settings::open(folders::folder(Kind::Settings, name)?.join("settings.txt"))?;
     let keep = wish.keep.as_ref().map(|file| folders::world(name, file.as_deref())).transpose()?;
     let events = EventLoop::new().map_err(|error| {
@@ -51,6 +54,12 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
     stop::listen();
     let mut app = App::<V, R> {
         name: name.to_owned(),
+        behind: wish.behind,
+        page: Some(web::Paper {
+            source: page,
+            query: wish.query.clone(),
+            folder: folders::folder(Kind::Cache, name)?,
+        }),
         store: store.clone(),
         settings: Some(settings),
         world: Some(Running::start::<R>(keep)?),
@@ -66,6 +75,10 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
 
 struct App<V: View, R> {
     name: String,
+    /// Opens it behind all others, and leaves the mouse alone.
+    behind: bool,
+    /// Until there is a window to lay it over.
+    page: Option<web::Paper>,
     store: AssetStore,
     /// Until there is a player who has them.
     settings: Option<Settings>,
@@ -77,13 +90,17 @@ struct App<V: View, R> {
 
 /// Everything there is as long as there is a window.
 struct Shown<V: View> {
+    /// First, because it lies over the window and has to go before it.
+    player: Player<V>,
     window: Arc<Window>,
+    behind: bool,
     screen: Screen,
     /// Comes from another thread, because making its shaders takes seconds.
     maker: Receiver<Renderer>,
     renderer: Option<Renderer>,
-    player: Player<V>,
     grip: Grip,
+    /// What the player holds, as the page knows it: `keys` or `pad`.
+    hands: &'static str,
     wheel: Wheel,
     pads: Pads,
     presses: Presses,
@@ -101,7 +118,10 @@ impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
     fn open(&mut self, events: &ActiveEventLoop) -> Result<Shown<V>, String> {
         let looks = Window::default_attributes()
             .with_title(<R::Game as Game>::NAME)
-            .with_inner_size(LogicalSize::new(1280.0, 720.0));
+            .with_inner_size(LogicalSize::new(1280.0, 720.0))
+            .with_active(!self.behind)
+            .with_window_level(if self.behind { WindowLevel::AlwaysOnBottom } else { WindowLevel::Normal });
+        let looks = web::looks(looks);
         let window = events.create_window(looks).map_err(|error| {
             format!("no window can be opened ({error}). Is there a screen? Without one, --shot a.png draws a picture")
         })?;
@@ -110,18 +130,23 @@ impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
         let (mut gpu, screen) = wait(Screen::open(window.clone(), width, height))?;
         gpu.keep_pipelines(&folders::pipelines(&self.name)?);
         let maker = make(gpu, &screen)?;
+        let ui = web::lay_over(&window, self.page.take().ok_or("the window was opened twice")?);
         let door = self.world.as_ref().ok_or("there is no world any more")?.door();
         let settings = self.settings.take().ok_or("the window was opened twice")?;
-        let (ui, audio) = (Box::new(NoopUi), Box::new(SilentAudio));
+        let audio = Box::new(SilentAudio);
         let mut player = Player::begin(&self.store, settings, Page::interactive(), ui, audio, door)?;
+        player.say("loading-words", "Preparing the graphics");
+        player.say("loading-part", "0.5");
         player.resize(width, height, window.scale_factor());
         Ok(Shown {
+            player,
             window,
+            behind: self.behind,
             screen,
             maker,
             renderer: None,
-            player,
             grip: Grip::default(),
+            hands: "keys",
             wheel: Wheel::default(),
             pads: Pads::find(),
             presses: Presses::default(),
@@ -182,6 +207,9 @@ fn make(gpu: Gpu, screen: &Screen) -> Result<Receiver<Renderer>, String> {
 impl<V: View> Shown<V> {
     /// Hides the mouse and keeps it in the window, or gives it back.
     fn hold_mouse(&self, on: bool) {
+        if self.behind {
+            return;
+        }
         self.window.set_cursor_visible(!on);
         let grab = |how| self.window.set_cursor_grab(how);
         // Not every system can hold it in one place. Within the window does as well, because only its movement counts.
@@ -199,10 +227,25 @@ impl<V: View> Shown<V> {
 
     /// Does what the [`Grip`] decided, and tells the player.
     fn grip(&mut self, change: Option<bool>) {
-        if let Some(on) = change {
+        if let Some(mut on) = change {
+            if on && !self.behind && !self.is_in_front() {
+                // Somebody works in another window, and that one has the mouse. A click brings it back.
+                on = self.grip.leave().is_none();
+            }
             self.hold_mouse(on);
         }
-        self.player.plays(self.grip.plays());
+        self.player.plays(self.grip.plays(), self.grip.is_taken());
+    }
+
+    /// Whether keys go to this window, or to the page in it.
+    fn is_in_front(&mut self) -> bool {
+        self.window.has_focus() || self.player.ui().has_keys()
+    }
+
+    fn use_hands(&mut self, which: &'static str) {
+        if std::mem::replace(&mut self.hands, which) != which {
+            self.player.say("hands", which);
+        }
     }
 
     fn resize(&mut self) {
@@ -219,25 +262,41 @@ impl<V: View> Shown<V> {
     }
 
     fn hear_key(&mut self, event: &KeyEvent) {
-        let Some(key) = hands::key(event.physical_key).filter(|_| !event.repeat) else { return };
-        let down = event.state == ElementState::Pressed;
-        match &*key {
+        if let Some(key) = hands::key(event.physical_key).filter(|_| !event.repeat) {
+            self.push_key(&key, event.state == ElementState::Pressed);
+        }
+    }
+
+    /// A key, or an action that a button of the page holds.
+    fn push_key(&mut self, key: &str, down: bool) {
+        self.player.ui().stir();
+        if down {
+            self.use_hands("keys");
+        }
+        match key {
             "Escape" if down && self.grip.is_taken() => {
                 let change = self.grip.escape();
                 return self.grip(change);
             }
-            "F3" if down => self.numbers = !self.numbers,
+            "F3" if down => {
+                self.numbers = !self.numbers;
+                self.player.say("numbers-wanted", if self.numbers { "1" } else { "" });
+            }
             "F11" if down => {
                 let full = self.window.fullscreen().is_none().then_some(Fullscreen::Borderless(None));
                 self.window.set_fullscreen(full);
             }
             _ => {}
         }
-        self.player.controls.push(&key, if down { 1.0 } else { 0.0 });
+        self.player.controls.push(key, if down { 1.0 } else { 0.0 });
     }
 
+    /// A button of the mouse that was pressed on the picture and not on the page.
     fn hear_button(&mut self, name: &str, down: bool) {
-        if self.grip.is_taken() || self.grip.is_free() {
+        self.player.ui().stir();
+        self.use_hands("keys");
+        let chooses = self.player.controls.keys.choose();
+        if self.grip.is_taken() || self.grip.is_free() || chooses {
             self.player.controls.push(name, if down { 1.0 } else { 0.0 });
         } else if down {
             let change = self.grip.play();
@@ -245,11 +304,36 @@ impl<V: View> Shown<V> {
         }
     }
 
+    /// What the player did while the page had the keys and the mouse.
+    fn hear_touches(&mut self) {
+        for touch in self.player.touches() {
+            match touch {
+                Touch::Key(name, down) if name.starts_with("Mouse") => self.hear_button(&name, down),
+                Touch::Key(name, down) => self.push_key(&name, down),
+                Touch::Point(x, y) if self.grip.is_free() => self.player.controls.pointer = (x, y),
+                Touch::Point(..) => {}
+                Touch::Wheel(notches) => self.player.controls.wheel += notches,
+                // While it is played, the page has not lost the keys but given them away.
+                Touch::Left if !self.grip.is_taken() => self.player.controls.let_go(),
+                Touch::Left => {}
+                Touch::Nothing => {
+                    let change = self.grip.play_by_hand(true);
+                    self.grip(change);
+                }
+            }
+        }
+    }
+
     fn hear_pad(&mut self, now: f64) {
         let seconds = (now - std::mem::replace(&mut self.looked, now)) as f32;
         let (held, stick) = self.pads.look();
-        for push in self.presses.sort(held, self.grip.plays() && !self.grip.is_free()) {
+        let chooses = self.player.controls.keys.choose();
+        for push in self.presses.sort(held, chooses || (self.grip.plays() && !self.grip.is_free())) {
             let plays = self.grip.plays();
+            if !matches!(push, Push::Key(_, far) if far < hands::NEXT) {
+                self.use_hands("pad");
+                self.player.ui().stir();
+            }
             let change = match push {
                 Push::Key(key, far) => {
                     self.player.controls.push(key, far);
@@ -261,6 +345,7 @@ impl<V: View> Shown<V> {
                     continue;
                 }
                 Push::Menu("PadMenu") => self.grip.play_by_hand(!plays),
+                Push::Menu(key) if self.player.ui().press(key) => continue,
                 Push::Menu("PadA") if !plays => self.grip.play_by_hand(true),
                 Push::Menu(_) => continue,
             };
@@ -286,7 +371,13 @@ impl<V: View> Shown<V> {
         self.hear_pad(start);
         self.spoke = start;
         self.player.hear(start);
+        self.hear_touches();
         match self.player.hear_page() {
+            // Who holds a gamepad needs no mouse.
+            Some(Mouse::Play) if self.hands == "pad" => {
+                let change = self.grip.play_by_hand(true);
+                self.grip(change);
+            }
             Some(Mouse::Play) => {
                 let change = self.grip.play();
                 self.grip(change);
@@ -316,6 +407,7 @@ impl<V: View> Shown<V> {
             && self.numbers
         {
             println!("{words}");
+            self.player.say("numbers", &words);
         }
     }
 }
@@ -336,6 +428,12 @@ impl<V: View, R: Rules<Game = V::Game>> ApplicationHandler for App<V, R> {
         match event {
             WindowEvent::CloseRequested | WindowEvent::Destroyed => events.exit(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => shown.resize(),
+            // The page took the keys, and the player is still here.
+            WindowEvent::Focused(false) if shown.player.ui().has_keys() => {}
+            WindowEvent::Focused(true) => {
+                let with_mouse = shown.grip.is_taken();
+                shown.player.ui().set_interactive(!with_mouse);
+            }
             WindowEvent::Focused(false) => {
                 let change = shown.grip.leave();
                 shown.grip(change);
@@ -362,6 +460,7 @@ impl<V: View, R: Rules<Game = V::Game>> ApplicationHandler for App<V, R> {
                         shown.wheel.points((by.y / shown.window.scale_factor()) as f32, clock())
                     }
                 };
+                shown.player.ui().stir();
                 shown.player.controls.wheel += notches;
             }
             WindowEvent::RedrawRequested => shown.picture(),
@@ -373,6 +472,7 @@ impl<V: View, R: Rules<Game = V::Game>> ApplicationHandler for App<V, R> {
         if let (DeviceEvent::MouseMotion { delta: (x, y) }, Some(shown)) = (event, &mut self.shown)
             && shown.grip.is_taken()
         {
+            shown.player.ui().stir();
             shown.player.controls.mouse.0 += x as f32;
             shown.player.controls.mouse.1 += y as f32;
         }
@@ -395,8 +495,12 @@ impl<V: View, R: Rules<Game = V::Game>> ApplicationHandler for App<V, R> {
                     shown.renderer = Some(renderer);
                     shown.resize();
                     shown.player.connect();
+                    shown.player.say("loading-words", "Bringing in the details");
+                    shown.player.say("loading-part", "0.92");
                 }
                 Err(TryRecvError::Empty) => {
+                    // The page shows that something happens, although there is no picture.
+                    shown.player.tell();
                     shown.rests_until = clock() + REST;
                 }
                 Err(TryRecvError::Disconnected) => {

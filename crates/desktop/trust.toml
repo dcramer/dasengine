@@ -9,9 +9,9 @@ latest = "not measured on a graphics card yet"
 
 [promises]
 repeatable = ["a_game_is_played_without_a_window"]
-correct = ["keys_have_the_names_that_browsers_give_them", "the_mouse_belongs_to_whoever_needs_it", "a_button_that_was_pressed_in_a_menu_does_nothing_in_the_game", "many_small_moves_make_a_notch", "sounds_arrive_as_the_page_said_them", "files_are_found_where_the_game_was_put", "a_whole_file_comes_from_the_disk", "every_system_gets_its_own_folders", "what_the_player_clicks_reaches_the_game_and_is_there_the_next_time"]
-survives_bad_input = ["settings_are_there_the_next_time", "whoever_misses_a_file_hears_it_once_and_plays_on", "a_world_that_cannot_be_kept_says_so"]
-explains_itself = ["words_are_understood_or_explained", "whoever_misses_a_file_hears_it_once_and_plays_on", "a_world_that_cannot_be_kept_says_so", "an_empty_picture_is_noticed"]
+correct = ["keys_have_the_names_that_browsers_give_them", "the_mouse_belongs_to_whoever_needs_it", "a_button_that_was_pressed_in_a_menu_does_nothing_in_the_game", "many_small_moves_make_a_notch", "sounds_arrive_as_the_page_said_them", "files_are_found_where_the_game_was_put", "a_whole_file_comes_from_the_disk", "every_system_gets_its_own_folders", "what_the_player_clicks_reaches_the_game_and_is_there_the_next_time", "everything_new_goes_to_the_page_in_one_script", "any_text_arrives_as_it_was", "a_page_speaks_the_language_of_the_player", "a_page_that_comes_again_knows_everything", "a_page_is_the_shell_of_the_browser_without_its_canvas", "a_saved_page_is_seen_at_once"]
+survives_bad_input = ["settings_are_there_the_next_time", "whoever_misses_a_file_hears_it_once_and_plays_on", "a_world_that_cannot_be_kept_says_so", "what_the_player_does_on_the_page_is_understood_or_explained"]
+explains_itself = ["words_are_understood_or_explained", "whoever_misses_a_file_hears_it_once_and_plays_on", "a_world_that_cannot_be_kept_says_so", "an_empty_picture_is_noticed", "what_the_player_does_on_the_page_is_understood_or_explained"]
 budget = []
 bends = ["finer_parts_are_read_when_somebody_comes_near"]
 restorable = ["a_window_and_its_world_play_together_and_the_world_is_kept", "settings_are_there_the_next_time"]

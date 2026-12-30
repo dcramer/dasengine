@@ -114,7 +114,7 @@ fn play_with<V: View, R: Rules<Game = V::Game>>(
     table.settle(&mut player, now)?;
     let loading = clock() - loading;
 
-    player.plays(true);
+    player.plays(true, true);
     wish.hold.iter().for_each(|key| player.controls.push(key, 1.0));
     wish.ask.iter().for_each(|words| _ = player.command(words));
     let frames = wish.frames.unwrap_or(120);
