@@ -27,7 +27,7 @@ from PIL import Image
 from scipy.spatial import Delaunay
 from scipy.spatial.transform import Rotation
 
-from astronomer import tailor
+from astronomer import canvas_grain, tailor
 
 SIZE = .885
 CLIENT = Path(__file__).resolve().parents[1]
@@ -264,27 +264,23 @@ def iris_layout(segments, for_rays):
     # so the offset glint lands to the left of the pupil in the mirror.
     angle = (np.arange(segments)+.5) * (2*np.pi/segments) - np.pi
     circle = np.column_stack((np.cos(angle), np.sin(angle)))
-    glint, radius, spread = np.array([2.24, 2.24]), .8, .8
     outer, limbus, iris, pupil = 7.5, 6.1, 4.95, 3.05
-    glint_angle = angle
-    if for_rays:
-        # The vanity scatters rays by up to 1.86 mm at 1.06 m. Only the
-        # dim rim should cross the pupil, even before mirror filtering.
-        glint, radius, spread = np.array([4.75, 1.05]), 1.80, 2.43
-        assert np.linalg.norm(glint) - radius > pupil, 'Move the bright core clear of the pupil.'
-        # Budget the two glint rings together. Extra protected edges here
-        # cost the reducer an upper lid vertex and hide the right glint.
-        glint_angle = np.arange(16) * (2*np.pi/16) + np.pi/16
+    # A single high, slightly flattened reflection of the vanity light.
+    # The 1.86 mm ray scatter needs a broader core, still outside the pupil.
+    glint = np.array([3.55, 2.60])
+    radius, spread = (1.28, 1.89) if for_rays else (.84, 1.30)
+    assert np.linalg.norm(glint) - radius > pupil, 'Move the bright core clear of the pupil.'
+    glint_angle = np.arange(16) * (2*np.pi/16) + np.pi/16
 
     # Cut the glint through the rings it crosses. Triangulate as a single
     # surface so the white dot has no gap or depth conflict at any angle.
     xy = np.vstack((outer*circle, limbus*circle, iris*circle, pupil*circle, [0, .7]))
     assert np.linalg.norm(glint) + spread + .09 < outer, 'Move the glint inside the sclera seam.'
-    xy = xy[np.linalg.norm(xy-glint, axis=1) > spread+.09]
-    rim = np.column_stack((np.cos(glint_angle), np.sin(glint_angle)))
+    aspect = np.array([1., .68])
+    xy = xy[np.linalg.norm((xy-glint)/aspect, axis=1) > spread+.09]
+    rim = np.column_stack((np.cos(glint_angle), np.sin(glint_angle)))*aspect
     rim_start = len(xy)
-    if for_rays:
-        xy = np.vstack((xy, glint + spread*rim))
+    xy = np.vstack((xy, glint + spread*rim))
     core_start = len(xy)
     xy = np.vstack((xy, glint + radius*rim, glint))
     triangles = Delaunay(xy).simplices
@@ -336,9 +332,8 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
         ('pupil', [(0, 0, 0), (1, 1, 2)]),
         ('catchlight', white),
         ('sclera', [(247, 247, 247), (250, 250, 250)]),
+        ('fringe', [(182, 171, 153), (183, 172, 154)]),
     ]
-    if 'fringe' in band:
-        bands.append(('fringe', white))
     buffer = bytearray()
     accessors = scene['accessors']
     scene['extensionsUsed'] = ['KHR_materials_emissive_strength']
@@ -377,7 +372,7 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
                     material=len(scene['materials'])-1)
 
     # The importer packs strengths from 0 to 8 into one byte for rays.
-    strength = {'catchlight': 8, 'fringe': 1.25}
+    strength = {'catchlight': 4.5, 'fringe': .58}
     for name, colors in bands:
         for k, color in enumerate(colors):
             order = triangles[(band == name) & (fibre == k)].ravel()
@@ -430,7 +425,7 @@ def limbs(image, index):
     y, x = np.mgrid[:1024, :1024]/1024
     light = np.asarray(picture).mean(axis=2)
     weave = 2*np.sin(1608*(x+y)) + 2*np.cos(1608*(x-y))
-    cloth = np.clip((light-34)*.74, -35, 48)+weave
+    cloth = np.clip((light-34)*.55, -30, 36)+canvas_grain()
     color = [80, 101, 112]+cloth[:, :, None]
     pant = y < .44
     color[pant] = [66, 65, 65]+(light[pant, None]-51)*.78

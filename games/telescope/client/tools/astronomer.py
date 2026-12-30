@@ -16,13 +16,23 @@ def projection(bake, name, source):
     return image, gaussian_filter(radius[nearest], 1.5)
 
 
+def canvas_grain():
+    # Crossed yarns over short, irregular patches of rubbed wax. Wrap
+    # both scales of wear across the centre back, where the chart closes.
+    y, x = np.mgrid[:1024, :1024]
+    thread = np.pi/2
+    weave = 2*np.sin(thread*(x+y)) + 2*np.cos(thread*(x-y))
+    rng = np.random.default_rng(527)
+    for size, gain in [(24, 2.25), (112, 1.35)]:
+        wear = rng.standard_normal((size, size))
+        weave += gain*map_coordinates(wear, [y*size/1024, x*size/1024], mode='grid-wrap')
+    return weave
+
+
 def canvas():
     # Unrolled chore coat. Welt shadows below the turned edges, two rows
     # of saddle stitch, rubbed brass teeth alternating across the tape.
-    y, x = np.mgrid[:1024, :1024]
-    grain = (2*np.sin(1.57*(x+y))+2*np.sin(1.57*(x-y))
-             + 3*np.sin(.077*x+.004*y)+1.5*np.cos(.23*x-.003*y))
-    color = np.array([78, 99, 110])+grain[:, :, None]
+    color = np.array([78, 99, 110])+canvas_grain()[:, :, None]
     image = Image.fromarray(color.astype('u1'))
     pen = ImageDraw.Draw(image)
     for side in [-1, 1]:
@@ -122,19 +132,16 @@ def tailor(scene, array, folder, bake, posed, joints, eyes, for_rays):
     # reference pin. Its relief and glancing highlights are modelled below.
     rgb = np.asarray(bib).copy()
     rgb[398:, 634:741] = rgb[398:, 390:283:-1]
-    fade = np.clip((np.arange(512)-390)/116, 0, 1)[:, None, None]
-    fade = fade*np.clip((abs(np.arange(1024)-512)-12)/16, 0, 1)[None, :, None]
-    bib = Image.fromarray((rgb*(1-fade)+[78, 99, 110]*fade).astype('u1'))
-    # Match the weave and zip on either side of the yoke.
+    # The join at h=-300 samples row 493 of the collar. Continue
+    # the coat's weave and tape past that row for the filtered mips.
     coat_map = eyes(canvas())
-    band = np.asarray(coat_map)[:48]
-    rgb = np.array(bib)
-    rgb[465:512] = (rgb[465:512]*(1-np.linspace(0, 1, 47)[:, None, None])
-                     + band[:47]*np.linspace(0, 1, 47)[:, None, None])
-    bib = Image.fromarray(rgb)
-    # Fine ribs follow the roll of the sweater under the collar.
-    rgb = np.asarray(bib).astype(float)
+    band = np.asarray(coat_map)
     y, x = np.mgrid[:512, :1024]
+    fade = np.clip((y-342)/151, 0, 1)
+    fade = np.minimum(fade, np.clip((abs(x-512)-12)/16, 0, 1) + np.clip((y-462)/31, 0, 1))
+    fade = (fade*fade*(3-2*fade))[:, :, None]
+    rgb = rgb*(1-fade) + band[abs(y-493), x]*fade
+    # Fine ribs follow the roll of the sweater under the collar.
     rib = 5*np.sin(.73*x + .05*y + .0006*(x-512)*y)
     knit = (rgb[:, :, 0] > 1.65*rgb[:, :, 1]) & (y > 60)
     rgb[knit] += rib[knit, None]
@@ -239,8 +246,13 @@ def tailor(scene, array, folder, bake, posed, joints, eyes, for_rays):
     patch = np.vstack((patch, patch+k))
     n = normals(vertices, patch)
     n[:k] = array(attr['NORMAL'])[ids]
+    # Advance into the sleeve atlas with each inset ring. Repeating
+    # the cut edge's UVs would drag a single row across the shoulder.
+    cap_uv = uv[ids].copy()
+    cap_uv[:, 1] = np.clip(cap_uv[:, 1]+.048, .47, .81)
+    coords = np.vstack((uv[ids], uv[ids]+.3*(cap_uv-uv[ids]), cap_uv))
     data = dict(POSITION=attribute(vertices, 'VEC3'), NORMAL=attribute(n, 'VEC3'),
-                TEXCOORD_0=attribute(np.tile(uv[ids], (3, 1)), 'VEC2'),
+                TEXCOORD_0=attribute(coords, 'VEC2'),
                 JOINTS_0=attribute(np.tile(bones[ids], (3, 1)), 'VEC4', True),
                 WEIGHTS_0=attribute(np.tile(weights[ids], (3, 1)), 'VEC4'))
     parts.append(dict(material=0, attributes=data, indices=attribute(patch.ravel(), 'SCALAR', True)))
@@ -332,7 +344,8 @@ def tailor(scene, array, folder, bake, posed, joints, eyes, for_rays):
     pos[0, :, 0] = -.009+.205*np.sin(angle)
     pos[0, :, 2] = .146*np.cos(angle)
     for i in range(1, 7):
-        pos[i, :, [0, 2]] += (pos[0, :, [0, 2]]-pos[i, :, [0, 2]])*(1-i/7)
+        t = i/7
+        pos[i, :, [0, 2]] += (pos[0, :, [0, 2]]-pos[i, :, [0, 2]])*(1-t*t*(3-2*t))
     add(pos, tex, grid(*pos.shape[:2]), collar)
     jacket(add, pos[0], angle, columns, coat, brass, leather)
     boots(add, posed, cuff, boot, material('Ribbed welt', color=(36, 42, 47)))
@@ -360,7 +373,11 @@ def jacket(add, top, angle, columns, coat, brass, leather):
         x = -.009+(width+tuck+ripple)*np.sin(angle)
         z = (.152+tuck+ripple+.004*seam)*np.cos(angle)
         p = np.column_stack((x, np.full_like(x, h), z))
-        rows.append(p+(top-p)*np.clip((h-1.24)/.12, 0, 1))
+        # Blend the profile only. Pulling the heights up to the yoke
+        # crushed the last rows and stretched their texels into a band.
+        t = np.clip((h-1.24)/.12, 0, 1)
+        p[:, [0, 2]] += (top[:, [0, 2]]-p[:, [0, 2]])*t*t*(3-2*t)
+        rows.append(p)
         uv.append(np.column_stack((.5+columns/1024, np.full_like(x, (1.36-h)*1.38))))
     add(rows, uv, grid(len(rows), len(top)), coat)
 

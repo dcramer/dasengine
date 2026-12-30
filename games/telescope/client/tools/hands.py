@@ -454,8 +454,10 @@ fn panel(mesh: &mut das_asset::Packed, bone: Option<usize>, origin: Vec3, axis: 
         let folds = folds*(distance/90.).min(1.);
         let (a,b,_) = profile[row.saturating_sub(1)];
         let (c,d,_) = profile[(row+1).min(profile.len()-1)];
-        for j in 0..sides {
-            let theta = std::f32::consts::TAU*j as f32/sides as f32;
+        // Split the chart down the inside of each panel. The extra
+        // column shares the first column's positions and normals.
+        for j in 0..=sides {
+            let theta = std::f32::consts::TAU*(j%sides) as f32/sides as f32;
             let (s,t) = das_math::sin_cos(theta);
             let radial = u*t+v*s;
             let ripple = folds * (das_math::sin(3.*theta+depth*0.035)
@@ -483,14 +485,15 @@ fn panel(mesh: &mut das_asset::Packed, bone: Option<usize>, origin: Vec3, axis: 
             } else {
                 // Share UV phase at the shoulder's widest ring.
                 let along = if joint%21 == 20 { z+70. } else { z };
-                [0.865+0.087*t,0.57+s*0.049+along*0.00048]
+                // Unroll the cylinder at constant density. A projection
+                // onto the cross section pinches the yarn twice per turn.
+                [0.72+0.25*j as f32/sides as f32,0.57+along*0.00048]
             };
             das_asset::put_point(&mut mesh.points,at,normal,uv,&paint);
-            if row == 0 { continue; }
-            let prev = first+((row-1)*sides) as u32;
-            let i = prev+j as u32;
-            let next = prev+((j+1)%sides) as u32;
-            let step = sides as u32;
+            if row == 0 || j==sides { continue; }
+            let step = (sides+1) as u32;
+            let i = first+(row-1) as u32*step+j as u32;
+            let next = i+1;
             if profile[row-1].1 > 0. { mesh.order.extend([i,next,i+step]); }
             if radius > 0. { mesh.order.extend([next,next+step,i+step]); }
         }
@@ -559,16 +562,19 @@ fn tailor(mesh: &mut das_asset::Packed, bones: &[das_asset::Bone], level: usize)
             (42.,54.,200),(48.,0.,160)],n,1.);
         panel(mesh,Some(i),elbow,upper,&[
             (-280.,0.,180),(-270.,66.,201),(-198.,65.,219),(-146.,61.,216),
-            (-90.,58.,215),(-61.,54.,202),(-50.,57.,225),(-36.,53.,206),
-            (-21.,55.,213),(0.,54.,222),(19.,51.,220),(37.,41.,210),
-            (49.,26.,206),(55.,0.,195)],n,1.);
+            (-90.,58.,215),(-69.,55.,210),(-61.,54.,207),(-53.,55.,216),
+            (-46.,55.5,219),(-35.,54.,213),(-21.,53.,211),(0.,53.,215),
+            (12.,51.6,216),(24.,47.,216),(35.,39.5,213),(44.,29.,210),
+            (50.,17.,206),(53.,0.,201)],n,0.65);
         panel(mesh,Some(i+1),wrist,lower,&[
             (-305.,0.,194),(-300.,24.,203),(-287.,40.,212),(-269.,49.,212),
-            (-249.,53.,218),(-235.,54.,221),(-222.,51.,203),(-214.,55.,222),
+            (-249.,52.,215),(-235.,53.,216),(-223.,51.5,210),(-218.,52.,212),
+            (-210.,54.,219),
             (-198.,54.,217),(-162.,51.,214),(-123.,47.,220),(-101.,43.,210),
-            (-88.,46.,220),(-74.,44.,210),(-67.,39.,198),(-60.,41.,221),
-            (-54.,40.,215),(-50.,35.,166),(-46.,36.,204),(-43.,36.,210),
-            (-40.,33.,179),(-31.,32.,194),(-10.,32.,195),(-7.,33.,180),
+            (-89.,45.,217),(-81.,44.6,215),(-73.,42.,208),(-67.,39.5,205),
+            (-61.,40.,215),(-56.,39.6,216),(-52.,37.,199),(-50.,35.,187),
+            (-46.,35.6,203),(-43.,35.,204),(-40.,33.,191),(-31.,32.,194),
+            (-10.,32.,195),(-7.,33.,188),
             (-5.,34.,200),(-3.,34.,203),(-1.,33.4,195),(1.,32.,183),
             (3.,30.2,175),(7.,28.,169),(12.,25.,158),(18.,19.,156),(24.,0.,134)],n,0.42);
         // Close the welt behind the glove, which starts 9 mm ahead of
@@ -669,7 +675,6 @@ fn main() {
                     for j in 0..16 {
                         let x = (4*(i%(width/4))+j%4) as f32 / width as f32;
                         let y = (4*(i/(width/4))+j/4) as f32 / width as f32;
-                        let g = f32::from(color[j][1]);
                         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
                         let detail = 1. / (1 << *level) as f32;
                         let yarn = ((seed >> 24) as f32-128.)*0.033*detail;
@@ -681,16 +686,19 @@ fn main() {
                             color[j] = [base*0.84,base,base*1.12,110.].map(|v|v as u8);
                             slope[j] = [(128.+rib*14.) as u8,(128.+yarn) as u8];
                         } else {
-                            // The extended UVs cross the scan's belt and pocket
-                            // islands. Keep just their low relief under one
-                            // continuous weave, including the shoulder fold.
-                            let warp = detail*das_math::sin(1.57*1024.*(x+y));
-                            let weft = detail*das_math::sin(1.57*1024.*(x-y));
-                            let base = 122.+(g-40.).clamp(-24.,24.)*0.18+yarn+2.4*warp;
-                            color[j] = [base*0.79, base, base*1.105, 101.+yarn*0.4].map(|v| v as u8);
+                            // Match the coat's crossed yarns and rubbed wax.
+                            // Both wear frequencies wrap over the 256 px chart.
+                            let phase = std::f32::consts::FRAC_PI_2*1024.;
+                            let warp = detail*das_math::sin(phase*(x+y));
+                            let weft = detail*das_math::cos(phase*(x-y));
+                            let u = std::f32::consts::TAU*x*4.;
+                            let wax = 2.*das_math::sin(5.*u+97.*y)*das_math::cos(3.*u-136.*y)
+                                    +1.5*das_math::cos(13.*u-227.*y);
+                            let base = 120.+wax+yarn*0.6+2.*(warp+weft);
+                            color[j] = [base*0.79, base, base*1.11, 101.+yarn*0.4].map(|v| v as u8);
                             slope[j] = std::array::from_fn(|k| {
                                 let grain = [warp+weft,warp-weft][k];
-                                (127.+(slope[j][k] as f32-128.)*0.18+grain*4.) as u8
+                                (128.+grain*4.) as u8
                             });
                         }
                     }
