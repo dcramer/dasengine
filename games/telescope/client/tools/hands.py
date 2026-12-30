@@ -3,9 +3,9 @@
 Open a scratch copy of tools/hands/Arms.blend from telescope-simulator
 63e4c03 with its neighbouring Python scripts and actions.json in Blender 5.2.
 In the console, run runpy.run_path('/path/to/hands.py')['author']('/tmp/export')
-after importing runpy. Then run taskset -c 0-3 python3 hands.py /tmp/export from the shell.
+after importing runpy. Then run taskset -c 4-7 python3 hands.py /tmp/export from the shell.
 To reuse the original imported atlas and clips before this pass:
-  taskset -c 0-3 python3 -B hands.py --finish /tmp/original/arms.pack  # from b8a4f4fe
+  taskset -c 4-7 python3 -B hands.py --finish /tmp/original/arms.pack  # from b8a4f4fe
 """
 import json
 from pathlib import Path
@@ -612,6 +612,44 @@ fn glove(u: f32, v: f32, yarn: f32, detail: f32) -> ([u8;4],[u8;2]) {
     (color, slope)
 }
 
+// The strap sits below the lugs. Recess the enamel dial under
+// the applied markings. Leave the glass, indices and LED anchors alone.
+fn fit_watch(mesh: &mut das_asset::Packed) {
+    let normal = Vec3::new(-0.68434,0.71487,-0.14365);
+    let centre = Vec3::new(-0.5673,1.0340,-0.0733);
+    for v in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
+        let mut p = Vec3::from_array(std::array::from_fn(|k|
+            f32::from_le_bytes(v[4*k..4*k+4].try_into().unwrap())));
+        if v[31] == 0 {
+            let d = p-centre;
+            match v[24] {
+                25 => p -= normal * (0.00105 + 0.35*d.dot(normal)),
+                162 if d.dot(normal) < -0.001 => p -= normal * 0.0016,
+                33 => p -= normal * (0.0032 * ((d.dot(normal)+0.007)/0.005).clamp(0.,1.)),
+                _ => continue,
+            }
+        } else {continue;}
+        for (dst,x) in v[..12].chunks_exact_mut(4).zip(p.to_array()) {
+            dst.copy_from_slice(&x.to_le_bytes());
+        }
+    }
+}
+// Both returns of the original lining fold back over each other inside
+// the opaque welt. Trim the hidden layer only, before streaming the LOD.
+fn trim_lining(mesh: &mut das_asset::Packed) {
+    let points = mesh.points.as_chunks::<POINT_BYTES>().0;
+    let hidden = |tri:&[u32;3]| tri.iter().all(|&j| {
+        let v = points[j as usize];
+        let p = Vec3::from_array(std::array::from_fn(|k|
+            f32::from_le_bytes(v[4*k..4*k+4].try_into().unwrap())));
+        let axis = Vec3::new(p.x.signum()*0.633,-0.680,-0.369);
+        let d = p - Vec3::new(p.x.signum()*0.5553,0.9881,-0.0764);
+        v[31]==64 && v[32]%21==3 && v[36]==255 && (d.dot(axis)-0.009).abs()<0.0002
+            && d.along_plane(axis).length()<0.022
+    });
+    mesh.order = mesh.order.as_chunks::<3>().0.iter().filter(|tri| !hidden(tri))
+        .flatten().copied().collect();
+}
 fn main() {
     let mut bytes = vec![];
     std::io::stdin().read_to_end(&mut bytes).unwrap();
@@ -648,8 +686,8 @@ fn main() {
                             // continuous weave, including the shoulder fold.
                             let warp = detail*das_math::sin(1.57*1024.*(x+y));
                             let weft = detail*das_math::sin(1.57*1024.*(x-y));
-                            let base = 46.+(g-40.).clamp(-24.,24.)*0.12+yarn+1.8*warp;
-                            color[j] = [base*0.82, base, base*1.16, 111.+yarn*0.4].map(|v| v as u8);
+                            let base = 122.+(g-40.).clamp(-24.,24.)*0.18+yarn+2.4*warp;
+                            color[j] = [base*0.79, base, base*1.105, 101.+yarn*0.4].map(|v| v as u8);
                             slope[j] = std::array::from_fn(|k| {
                                 let grain = [warp+weft,warp-weft][k];
                                 (127.+(slope[j][k] as f32-128.)*0.18+grain*4.) as u8
@@ -692,6 +730,9 @@ fn main() {
                 tidy(mesh);
                 if *level <= 2 { round_palm(mesh, &bones); }
                 soften_joints(&mut mesh.points, &bones);
+                fit_watch(mesh);
+                trim_lining(mesh);
+                tidy(mesh);
             },
             _ => {}
         }
@@ -707,7 +748,12 @@ fn main() {
     parts.insert(first, Part::Level {shape, level: 1, mesh: jacket_panel(16)});
     parts.push(Part::Level {shape, level: 0, mesh: jacket_panel(32)});
     let packed = das_asset::write(&parts);
-    Arriving::default().more(&packed).unwrap();
+    for part in Arriving::default().more(&packed).unwrap() {
+        if let Part::Level { mesh, level, .. } = part {
+            assert!(mesh.coplanar_overlaps().is_empty(),
+                "Inspect watch and cuff clearances on the quantized arms level {level}.");
+        }
+    }
     std::io::stdout().write_all(&packed).unwrap();
 }
 """

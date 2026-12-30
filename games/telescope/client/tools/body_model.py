@@ -1,9 +1,14 @@
 # /// script
 # dependencies = ["numpy==2.4.6", "scipy==1.17.1", "pillow==13.0.0"]
 # ///
-"""Bake Microsoft Rocketbox Male_Adult_04 (see ../../ROCKETBOX-LICENSE.md).
+"""Style C on the Microsoft Rocketbox rig (see ../../ROCKETBOX-LICENSE.md).
 
-taskset -c 0-3 uv run --no-project body_model.py /tmp/telescope-ref/public/data
+In Blender 5.2 run astronomer_blender.project(Path('bust_fal.glb'), scratch)
+once in a disposable scene. Use an empty scratch directory. To preview, run
+the command below with --preview appended, then run
+astronomer_blender.review(scratch, astronomer_blender.VIEWS) in Blender.
+To pack after inspection, omit --preview.
+taskset -c 4-7 uv run --no-project body_model.py /tmp/telescope-ref/public/data scratch
 Inputs from telescope-simulator 9ea996b3. See src/game/body.ts and tools/build-moves.py.
 """
 import gzip
@@ -18,9 +23,11 @@ import sys
 import tempfile
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 from scipy.spatial import Delaunay
 from scipy.spatial.transform import Rotation
+
+from astronomer import tailor
 
 SIZE = .885
 CLIENT = Path(__file__).resolve().parents[1]
@@ -34,54 +41,30 @@ class Skeleton:
     axes: dict
 
 
-def portrait(picture):
-    sharp = picture.filter(ImageFilter.UnsharpMask(3.2, 140, 5))
-    pixels = np.array(sharp, dtype=float)
-    y, x = np.mgrid[:1024, :1024]
-    cheeks = np.exp(-((abs(x-512)-89)/51)**2-((y-342)/46)**2)
-    pixels[:, :, :3] += cheeks[:, :, None] * [12, 4, 1]
-    # Strengthen the scan's own hair, lid and lip contours at the
-    # spatial scale that survives reflection filtering. Leave pores alone.
-    u = abs(x-512)
-    brow = np.exp(-((u-74)/42)**4-((y-254)/11)**2)
-    lid = np.exp(-((u-74)/34)**4-((y-281)/12)**2)
-    nose = np.exp(-(u/38)**4-((y-359)/14)**2)
-    mouth = np.exp(-(u/55)**4-((y-413)/17)**2)
-    low = np.asarray(picture.filter(ImageFilter.GaussianBlur(6)), dtype=float)
-    contrast = .58*brow + .72*lid + .54*nose + .62*mouth
-    pixels += contrast[:, :, None] * np.clip(pixels-low, -32, 32)
-
-    # Follow the upper lash roots out from each tear duct, fading at
-    # both corners. Keep the fold above them and the lower lids soft.
-    t = (u-69)/31
-    lash = np.clip(1-t*t, 0, 1) * np.exp(-((y-(281+10*t*t+2*t))/2.1)**2)
-    pixels[:, :, :3] *= 1-.42*lash[:, :, None]
-
-    result = Image.fromarray(np.clip(pixels, 0, 255).astype('u1'))
-    # Both sclerae share the unused square below the hair. The cap
-    # replaces the centre of each globe, so leave no painted iris beneath it.
+def eyes(result):
+    # Reserve the lower right of the coat map for both eyes.
     dy, dx = np.mgrid[-160:160, -160:160] + .5
-    # The front rim projects to a radius of 71 texels. Continue the
+    # The iris cap projects to a radius of 71 texels. Continue the
     # curved lash shadow across the cap and globe, with a soft penumbra
     # over the upper 1.5 mm of the opening. The glint uses no texture.
     r = np.hypot(dx, dy)
-    lid = np.clip((.003*dx**2 - 22 - dy)/16, 0, 1)
+    lid = np.clip((.00165*dx**2 - 9 - dy)/24, 0, 1)
     lid = lid*lid*(3-2*lid)
     shade = np.clip((r-72)/75, 0, 1)**2
-    sclera = [172, 168, 157] - shade[:, :, None]*[54, 76, 77]
-    # Let warm inner fibres show through the blue-grey iris. Feather
+    sclera = [156, 149, 136] - shade[:, :, None]*[54, 76, 77]
+    # Let warm inner fibres show through the hazel iris. Feather
     # the value at its outer ring while retaining the dark limbal edge.
     angle = np.arctan2(dy, dx)
     grain = 6*np.sin(43*angle + .11*r) + 4*np.cos(71*angle - .14*r)
     inner = np.clip((46-r)/16, 0, 1)
     iris = [217, 221, 221] + inner[:, :, None]*[31, 14, -4] + grain[:, :, None]
     fade = np.clip((r-45)/12, 0, 1)[:, :, None]
-    eye = (iris*(1-fade) + sclera*fade) * (1-.22*lid[:, :, None])
+    eye = (iris*(1-fade) + sclera*fade) * (1-.38*lid[:, :, None])
     result.paste(Image.fromarray(np.clip(eye, 0, 255).astype('u1')), (704, 704))
     return result
 
 
-def convert(source, folder, for_rays=False):
+def convert(source, folder, bake, for_rays=False):
     glb = (source / 'body.glb').read_bytes()
     length, = struct.unpack_from('<I', glb, 12)
     scene = json.loads(glb[20:20+length])
@@ -96,29 +79,17 @@ def convert(source, folder, for_rays=False):
         offset = view['byteOffset'] + a.get('byteOffset', 0)
         return np.frombuffer(data, dtype, a['count'] * width, offset).reshape(-1, width)
 
-    # Expand WebP for the importer, retaining the opacity atlas for the hair.
+    # Preserve just the limb islands. Replace all the original head,
+    # hair, and torso primitives and their textures.
     del scene['extensionsRequired'], scene['extensionsUsed']
-    for texture in scene['textures']:
-        texture['source'] = texture.pop('extensions')['EXT_texture_webp']['source']
     for i, image in enumerate(scene['images']):
         view = views[image.pop('bufferView')]
-        start = view['byteOffset']
-        image['uri'] = f'{i}.png'
-        image['mimeType'] = 'image/png'
-        picture = Image.open(BytesIO(data[start:start+view['byteLength']]))
-        if i == 2:
-            picture = portrait(picture)
-        if i == 3:
-            strands = picture.convert('RGB').filter(ImageFilter.UnsharpMask(1.4, 95, 3))
-            strands.putalpha(picture.getchannel('A'))
-            picture = strands
-        picture.save(folder / image['uri'])
-    hair = scene['materials'][2]
-    hair['alphaMode'] = 'MASK'
-    # Duplicating the hair cards on every level prevents the importer from converging.
-    hair['doubleSided'] = False
-    hair['pbrMetallicRoughness']['roughnessFactor'] = .91
-    hair['pbrMetallicRoughness']['baseColorFactor'] = [(v / 255)**2.2 for v in (75, 62, 53)] + [1]
+        if i < 2:
+            start = view['byteOffset']
+            picture = Image.open(BytesIO(data[start:start+view['byteLength']]))
+            limbs(picture, i).save(folder / f'{i}.png')
+        image.update(uri=f'{i}.png', mimeType='image/png')
+        scene['textures'][i] = dict(source=i)
 
     skin = scene['skins'][0]
     nodes = scene['nodes']
@@ -168,7 +139,10 @@ def convert(source, folder, for_rays=False):
             w = (weights[sole] * (bones[sole] == kept.index(n))).sum(axis=1)
             soles[side][n] = (points[sole] - rest[n], w)
     idle = animate(source, folder, scene, rig, soles)
-    relax(scene, array, rig, kept, idle, folder, for_rays)
+    posed = relax(scene, array, rig, kept, idle)
+    iris = tailor(scene, array, folder, bake, posed, kept, eyes, for_rays)
+    parts = scene['meshes'][1]['primitives']
+    parts.extend(corneas(scene, kept.index('Head'), posed['Head'], folder, for_rays, iris))
     (folder / 'model.bin').write_bytes(data)
     (folder / 'body.gltf').write_text(json.dumps(scene, allow_nan=False))
 
@@ -219,7 +193,7 @@ def animate(source, folder, scene, rig, soles):
             turns['Head'] = Rotation.from_euler('xyz', look, degrees=True)
             # The take swivels the neck under the fixed gaze. A mirror skins
             # a whole triangle on one joint, so that counter-rotation opens
-            # cracks below the beard. Let the collar and neck sway together
+            # cracks above the collar. Let the collar and neck sway together
             # with the moving spine, preserving the first frame's orientation.
             for bone in ('Spine2', 'Neck'):
                 turns[bone] = Rotation.from_quat(np.tile(turns[bone][0].as_quat(), (count, 1)))
@@ -328,61 +302,27 @@ def iris_layout(segments, for_rays):
     return xy, triangles, band, fibre
 
 
-def corneas(scene, part, indices, eye, points, normals, head, folder, for_rays):
-    """Keep the textured sclera and replace its front fan with a skinned cap."""
-    face = scene['materials'][part['material']]
-    gloss = dict(face['pbrMetallicRoughness'], roughnessFactor=.24)
-    cornea = len(scene['materials'])
-    scene['materials'].append(dict(face, name='cornea', pbrMetallicRoughness=gloss))
-
-    face_triangles = indices.reshape(-1, 3)
-    mask = eye[face_triangles]
-    assert (mask == mask[:, :1]).all(), 'A triangle crosses the eye island. Check the eyeball UV seams.'
-    materials = np.where(mask[:, 0], cornea, part['material'])
-
-    segments = 18
-    xy, triangles, band, fibre = iris_layout(segments, for_rays)
-    x, y = xy.T
-    height = y - 1.4  # centre the iris in the opening below the lid
-    middle = points[eye, 0].mean()
+def corneas(scene, head, origin, folder, for_rays, texture):
+    xy, triangles, band, fibre = iris_layout(24, for_rays)
+    # Extend into the tear ducts. This is one convex surface with the
+    # iris, tucked behind the sculpted eyelids on all sides.
+    a = np.arange(32)*np.pi/16
+    ring = np.column_stack((16*np.cos(a), 9*np.sin(a)))
+    outer = Delaunay(np.vstack((xy[:24], ring))).simplices
+    outer = outer[(outer >= 24).any(axis=1)]
+    triangles = np.vstack((triangles, np.where(outer < 24, outer, outer+len(xy)-24)))
+    xy = np.vstack((xy, ring))
+    band = np.concatenate((band, ['sclera']*len(outer)))
+    fibre = np.concatenate((fibre, np.zeros(len(outer))))
     caps = []
+    x, y = xy.T
     for side in (-1, 1):
-        # Each globe ends in an 18-triangle fan. Replace it right up to
-        # the shared rim so there is no second surface behind the pupil.
-        candidates = np.flatnonzero(eye & ((points[:, 0]-middle)*side > 0))
-        pole = candidates[points[candidates, 2].argmax()]
-        fan = (face_triangles == pole).any(axis=1)
-        materials[fan] = -1
-        rim = np.setdiff1d(face_triangles[fan], pole)
-        assert len(rim) == segments, 'Check the Rocketbox eye fan before fitting the iris.'
-        delta = points[rim] - points[pole]
-        rim = rim[np.argsort(np.arctan2(delta[:, 1], delta[:, 0]))]
-        # Fit the scan's 15 mm globe and outward slope. Raise the pole
-        # 0.45 mm and use an 8 mm corneal radius for the glossy normals.
-        depth = .45 - (x*x + height*height)/30 - side*.104*x
-        gaze = eye_turn(side)
-        cap = points[pole] + gaze.apply(np.column_stack((x, height, depth))) / (1000*SIZE)
-        facing = gaze.apply(np.column_stack((x, y, np.full_like(x, 8))))
+        pole = origin + [side*.0339, .0989, .1039]
+        depth = .35 - (x*x+y*y)/36 - side*.115*x
+        cap = pole + np.column_stack((x, y, depth)) / (1000*SIZE)
+        facing = np.column_stack((x, y, 9+.45*np.hypot(x, y)))
         facing /= np.linalg.norm(facing, axis=1, keepdims=True)
-        points[rim], normals[rim] = cap[:segments], facing[:segments]
         caps.append((cap, facing))
-
-    # Keep the remaining face and sclera triangles in source order.
-    runs = np.flatnonzero(np.diff(materials)) + 1
-    accessors = scene['accessors']
-    source = accessors[part['indices']]
-    start = 0
-    for end in [*runs.tolist(), len(materials)]:
-        material = int(materials[start])
-        if material < 0:
-            start = end
-            continue
-        offset = source.get('byteOffset', 0) + start * 3 * indices.itemsize
-        accessors.append(dict(source, byteOffset=offset, count=(end-start)*3))
-        yield dict(part, indices=len(accessors)-1, material=material)
-        start = end
-
-    texture = gloss['baseColorTexture']
     yield from iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture)
 
 
@@ -391,8 +331,8 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
     # reducer from collapsing the concentric rings in the mirror level.
     white = [(255, 255, 255), (254, 254, 254)]
     bands = [
-        ('limbus', [(31, 43, 52), (40, 55, 64)]),
-        ('iris', [(87, 125, 149), (107, 146, 167)]),
+        ('limbus', [(47, 32, 26), (54, 41, 32)]),
+        ('iris', [(101, 70, 43), (119, 87, 60)]),
         ('pupil', [(0, 0, 0), (1, 1, 2)]),
         ('catchlight', white),
         ('sclera', [(247, 247, 247), (250, 250, 250)]),
@@ -423,10 +363,10 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
     shaded = dict(attrs, TEXCOORD_0=attribute(np.tile(uv, (2, 1)), 'VEC2'))
 
     def surface(name, color, order, strength=0):
-        pbr = dict(baseColorFactor=[(v/255)**2.2 for v in color]+[1], metallicFactor=0, roughnessFactor=.02)
+        pbr = dict(baseColorFactor=[(v/255)**2.2 for v in color]+[1], metallicFactor=0, roughnessFactor=.28)
         tint = name.startswith(('limbus', 'iris', 'sclera'))
         if tint:
-            pbr.update(baseColorTexture=texture, roughnessFactor=.24)
+            pbr.update(baseColorTexture=texture, roughnessFactor=.36)
         material = dict(name=name, pbrMetallicRoughness=pbr)
         if strength:
             material.update(emissiveFactor=[1, 1, 1],
@@ -446,11 +386,7 @@ def iris_mesh(scene, folder, head, caps, triangles, band, fibre, xy, texture):
     (folder / 'eyes.bin').write_bytes(buffer)
 
 
-def eye_turn(side):
-    return Rotation.from_euler('xy', [-1.2, 1.8-side*1.4], degrees=True)
-
-
-def relax(scene, array, rig, joints, idle, folder, for_rays):
+def relax(scene, array, rig, joints, idle):
     # Mirror rays attach each triangle to just one bone. Starting the arms
     # at rest by the sides keeps the shoulder seams together in reflection.
     # Rebind to the new rest pose. The recorded local tracks stay unchanged.
@@ -475,56 +411,34 @@ def relax(scene, array, rig, joints, idle, folder, for_rays):
         transforms.append(matrix @ bind[i].reshape(4, 4).T)
         bind[i] = np.linalg.inv(matrix).T.ravel()
 
-    for mesh in scene['meshes']:
-        parts = []
-        for part in mesh['primitives']:
-            attr = part['attributes']
-            indices = array(attr['JOINTS_0'])
-            weights = array(attr['WEIGHTS_0'])
-            skin = np.einsum('ij,ijkl->ikl', weights, np.array(transforms)[indices])
-            points = array(attr['POSITION'])
-            normals = array(attr['NORMAL'])
-            if part['material'] == 1:
-                # Feather a mild smile into the cheeks and lift one brow.
-                u, v = array(attr['TEXCOORD_0']).T
-                corner = np.exp(-((abs(u-.5)-.049)/.025)**2-((v-.404)/.026)**2)
-                brow = np.exp(-((u-.56)/.045)**2-((v-.246)/.018)**2)
-                lid = np.exp(-((abs(u-.5)-.065)/.025)**2-((v-.274)/.009)**2)
-                points[:, 1] += .0034*corner + .0019*brow - .0008*lid
-                # Both eyeballs share a mirrored island. Orient their window
-                # reflections alike, then turn the corneas slightly inward
-                # toward the viewer and a fraction to the observer's left.
-                eye = (v > .86) & (u > .20) & (u < .33) & (points[:, 1] > 1.66)
-                # Compress the outer sclera to fit the existing face atlas.
-                x, y = 270-u[eye]*1024, v[eye]*1024-955
-                radius = np.hypot(x, y)
-                scale = 2 + 2*np.minimum(1, 18/np.maximum(radius, 1))
-                u[eye] = (864 + x*scale)/1024
-                v[eye] = (864 + y*scale)/1024
-                for side in (-1, 1):
-                    mask = eye & (points[:, 0]*side > 0)
-                    pivot = np.array([side*.0339, 1.686, .096])
-                    gaze = eye_turn(side)
-                    points[mask] = pivot + gaze.apply(points[mask]-pivot)
-                    normals[mask] = gaze.apply(normals[mask])
-            # The original hair rises 16.1 cm above the pupils. Keep it
-            # under 1.70 m even at the top of the running stride. Blend
-            # into a 25% reduction above the brows on scalp and hair alike.
-            above = np.maximum(points[:, 1] - 1.715, 0.)
-            blend = np.minimum(above / .04, 1.)
-            points[:, 1] -= .25 * blend * (above - .02 * blend)
-            normals[:, 1] /= 1 - .25 * blend
-            points[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], points) + skin[:, :3, 3]
-            normals[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], normals)
-            normals[:] /= np.linalg.norm(normals, axis=1, keepdims=True)
-            if part['material'] == 1:
-                parts.extend(corneas(scene, part, array(part['indices']), eye, points, normals,
-                                     joints.index('Head'), folder, for_rays))
-            else:
-                parts.append(part)
-            scene['accessors'][attr['POSITION']].update(min=points.min(axis=0).tolist(),
-                                                        max=points.max(axis=0).tolist())
-        mesh['primitives'] = parts
+    attr = scene['meshes'][0]['primitives'][0]['attributes']
+    indices = array(attr['JOINTS_0'])
+    weights = array(attr['WEIGHTS_0'])
+    skin = np.einsum('ij,ijkl->ikl', weights, np.array(transforms)[indices])
+    points = array(attr['POSITION'])
+    normals = array(attr['NORMAL'])
+    points[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], points) + skin[:, :3, 3]
+    normals[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], normals)
+    normals[:] /= np.linalg.norm(normals, axis=1, keepdims=True)
+    return posed
+
+
+def limbs(image, index):
+    picture = image.convert('RGB').resize((1024, 1024), Image.Resampling.LANCZOS)
+    if index == 0:
+        return picture
+    y, x = np.mgrid[:1024, :1024]/1024
+    light = np.asarray(picture).mean(axis=2)
+    weave = 2*np.sin(1608*(x+y)) + 2*np.cos(1608*(x-y))
+    cloth = np.clip((light-34)*.74, -35, 48)+weave
+    color = [80, 101, 112]+cloth[:, :, None]
+    pant = y < .44
+    color[pant] = [66, 65, 65]+(light[pant, None]-51)*.78
+    boot = (y > .83) & (abs(x-.5) < .29)
+    color[boot] = [104, 69, 47]+(light[boot, None]-153)*.42
+    glove = (y > .836) & (abs(x-.5) > .27)
+    color[glove] = [39, 46, 52]+(weave[glove, None]+.095*(light[glove, None]-134))
+    return Image.fromarray(np.clip(color, 10, 255).astype('u1'))
 
 
 def tuck(points, uv, bones, weights, joints, rest):
@@ -598,13 +512,17 @@ def mirror_levels(pack, mirror):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        sys.exit('Pass the telescope-simulator public/data directory containing body.glb and moves.*')
+    if len(sys.argv) == 4 and sys.argv[3] == "--preview":
+        folder = Path(sys.argv[2])
+        convert(Path(sys.argv[1]), folder, folder)
+        sys.exit()
+    if len(sys.argv) != 3:
+        sys.exit('Pass the telescope-simulator public/data directory containing body.glb and moves.*, then the Blender bake directory.')
     with tempfile.TemporaryDirectory() as scratch:
         folder = Path(scratch)
         pack, mirror = folder / 'body.pack', folder / 'mirror.pack'
         for target in (pack, mirror):
-            convert(Path(sys.argv[1]), folder, for_rays=target == mirror)
+            convert(Path(sys.argv[1]), folder, Path(sys.argv[2]), for_rays=target == mirror)
             subprocess.run(['cargo', 'das', 'import', target, f'size={SIZE}', 'pixels=2250',
                             'most=29500', f'body={folder}/body.gltf'], cwd=CLIENT.parents[2], check=True)
         mirror_levels(pack, mirror)
