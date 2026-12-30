@@ -414,6 +414,26 @@ das_dark::DARK | const DARK: f32
 das_dark::Lights | struct Lights(Vec<One>)
 das_dark::Lights::at | fn at(&self, at: DVec3) -> f32
 das_dark::Lights::of | fn of(world: &World) -> Self
+das_desktop::AssetStore | struct AssetStore { }
+das_desktop::AssetStore::find | fn find(game: &str, asked: Option<&Path>) -> Result<Self, String>
+das_desktop::AssetStore::path | fn path(&self, file: &str) -> Result<PathBuf, String>
+das_desktop::AudioOut | trait AudioOut
+das_desktop::AudioOut::add | fn add(&mut self, sound: usize, samples: Vec<f32>)
+das_desktop::AudioOut::keep | fn keep(&mut self, voices: &[Voice])
+das_desktop::AudioOut::notes | fn notes(&mut self, notes: &[Note])
+das_desktop::AudioOut::play | fn play(&mut self, voices: &[Voice])
+das_desktop::AudioOut::rest | fn rest(&mut self, rests: bool)
+das_desktop::AudioOut::room | fn room(&mut self, mix: [f32; 4])
+das_desktop::AudioOut::volume | fn volume(&mut self, all: f32, music: f32)
+das_desktop::NoopUi | struct NoopUi
+das_desktop::Note | struct Note { pub sound: usize, pub loud: f32, pub pitch: f32, pub after: f32 }
+das_desktop::SilentAudio | struct SilentAudio
+das_desktop::UiLayer | trait UiLayer
+das_desktop::UiLayer::apply | fn apply(&mut self, changes: &[(String, String)])
+das_desktop::UiLayer::drain_commands | fn drain_commands(&mut self, commands: &mut Vec<String>)
+das_desktop::UiLayer::resize | fn resize(&mut self, width: u32, height: u32, scale: f64)
+das_desktop::UiLayer::set_interactive | fn set_interactive(&mut self, on: bool)
+das_desktop::Voice | struct Voice { pub id: u32, pub sound: usize, pub at: Vec3, pub loud: f32, pub pitch: f32, pub dull: f32 }
 das_doors::Door | struct Door: nearby { size: Vec3, open: f32, near: f32, seconds: f32, heavy: f32, waits: f32, powered: bool, locked: bool }
 das_doors::Leaf | struct Leaf: nearby { door: Entity, side: f32 }
 das_doors::advance | fn advance(world: &mut World, people: &[Entity], seconds: f32)
@@ -1667,6 +1687,7 @@ das_render::Renderer::keep_full_skins | fn keep_full_skins(&mut self, pictures: 
 das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)
 das_render::Renderer::new | fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self
 das_render::Renderer::prepared_at | fn prepared_at(&self) -> f64
+das_render::Renderer::read | fn read(&self, sheet: &Sheet) -> Result<Picture, String>
 das_render::Renderer::replace_mesh | fn replace_mesh(&mut self, id: MeshId, mesh: &Packed)
 das_render::Renderer::replace_shaped | fn replace_shaped(&mut self, id: MeshId, mesh: &Packed, shape: crate::RayShape)
 das_render::Renderer::resize | fn resize(&mut self, width: u32, height: u32)
@@ -1677,6 +1698,7 @@ das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
 das_render::Renderer::shape | fn shape(&mut self, id: MeshId, version: u32, shape: RayShape)
 das_render::Renderer::shape_elsewhere | fn shape_elsewhere(&mut self)
 das_render::Renderer::shared_id | fn shared_id(&mut self) -> Option<u64>
+das_render::Renderer::sheet | fn sheet(&self) -> Sheet
 das_render::Renderer::skip_hidden | fn skip_hidden(&mut self, skips: bool)
 das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshaped>
 das_render::Renderer::takes_full_skin | fn takes_full_skin(&self, material: (SkinNumber, bool)) -> bool
@@ -1684,6 +1706,7 @@ das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>
 das_render::Renderer::triangles | fn triangles(&self) -> u64
 das_render::Renderer::use_full_detail | fn use_full_detail(&mut self)
 das_render::Renderer::use_quick_detail | fn use_quick_detail(&mut self)
+das_render::Renderer::wait_for_card | fn wait_for_card(&self) -> Result<(), String>
 das_render::Renderer::wanted_skins | fn wanted_skins(&self) -> Vec<((SkinNumber, bool), usize)>
 das_render::Renderer::wear | fn wear(&mut self, look: Option<crate::Look>)
 das_render::Renderer::with_detail | fn with_detail(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32, detail: Detail) -> Self
@@ -1707,6 +1730,7 @@ das_render::Shape::make | fn make(&self, device: &Device, label: &str) -> Textur
 das_render::Shape::of | fn of(mesh: &Packed) -> Self
 das_render::Shape::to_words | fn to_words(&self) -> Vec<u32>
 das_render::Shape::view | fn view(&self, device: &Device, label: &str) -> TextureView
+das_render::Sheet | struct Sheet { pub view: TextureView }
 das_render::Shows | enum Shows { Picture, Heat, Lamps, Bounced, Mirrored, Air }
 das_render::SkinCount | struct SkinCount { pub worn: usize, pub full: usize, pub room: usize, pub soft: usize }
 das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32, pub turn: Quat, pub globe: Option<Globe> }
@@ -1841,6 +1865,12 @@ das_server::Host::take_in | fn take_in(&mut self, from: u64, parcel: Parcel)
 das_server::Host::usual_step | fn usual_step(&self) -> f64
 das_server::Host::with_clock | fn with_clock(mut self, clock: fn() -> f64) -> Self
 das_server::KeepNow | struct KeepNow
+das_server::Keeping | struct Keeping { }
+das_server::Keeping::finish | fn finish<R: Rules>(self, host: &mut Host<R>) -> Result<(), String>
+das_server::Keeping::is_settled | fn is_settled(&self) -> bool
+das_server::Keeping::look | fn look<R: Rules>(&mut self, host: &mut Host<R>, now: f64) -> Option<u64>
+das_server::Keeping::new | fn new(keeper: Keeper, now: f64) -> Self
+das_server::Keeping::written | fn written(&self) -> u64
 das_server::Leaving | struct Leaving { to: u64, number: u32, kind: u32, size: u32, since: u32 }
 das_server::Link | struct Link { }
 das_server::Link::next | fn next(&self) -> Result<Option<Vec<u8>>, ()>

@@ -1,0 +1,16 @@
+[package]
+name = "telescope_app"
+description = "Telescope: The game in a window of its own, with its server inside"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_desktop.workspace = true
+telescope_client = { path = "../client" }
+telescope_server = { path = "../server", default-features = false, features = ["keep"] }
+
+[lints]
+workspace = true

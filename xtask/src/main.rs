@@ -45,6 +45,8 @@ cargo das play rooms 7000               build a game and run it on that port. Wh
 cargo das play farreach 7000 keep       the same, and keep its world in worlds/, to go on with it next time
 cargo das play lowlight 7000 worlds=4    the same with several worlds, each with its own players
 cargo das play farreach 7000 near=sol,ember   one world over several servers, at ports 7000, 7001 and so on
+cargo das desktop telescope              the same in a window of its own, with its server inside and no browser
+cargo das desktop telescope -- --shot a.png --frames 120   without the window, for a picture and times. -- --help lists the rest
 cargo das release rooms                  put all that a server needs to run a game into releases/rooms
 cargo das worlds                         list them. To reach the second: cargo das @2 look
 cargo das look | ask | edit | time | help   look at the running game and change it. DAS_PORT picks another port
@@ -106,6 +108,7 @@ fn main() -> ExitCode {
                 word(2, "7000").parse().map_err(|_| "the second word is a port, such as 7000".to_owned());
             done(port.and_then(|port| play::play(&root(), word(1, "rooms"), port, word(3, ""))))
         }
+        Some("desktop") => done(play::desktop(&root(), word(1, ""), args.get(2..).unwrap_or_default())),
         Some("release") => done(play::release(&root(), word(1, ""))),
         Some("browser") => done(play::browser(
             &root(),

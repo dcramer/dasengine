@@ -71,6 +71,30 @@ fn bindgen(root: &Path) -> Result<PathBuf, String> {
     ))
 }
 
+/// Builds a game that runs in a window of its own, and starts it with these words.
+pub fn desktop(root: &Path, game: &str, words: &[String]) -> Result<(), String> {
+    if !root.join("games").join(game).join("app/Cargo.toml").is_file() {
+        let games = fs::read_dir(root.join("games")).into_iter().flatten().flatten();
+        let games = games.filter(|entry| entry.path().join("app/Cargo.toml").is_file());
+        let games: Vec<String> =
+            games.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        return Err(format!(
+            "no game called \"{game}\" has a window of its own. These do: {}. To give it one, copy games/telescope/app, see docs/guides/desktop.md",
+            games.join(", ")
+        ));
+    }
+    let name = format!("{game}_app");
+    run(crate::builder().args(["build", "-q", "--release", "-p", &name]).current_dir(root))?;
+    let mut program = Command::new(root.join("target/release").join(name + std::env::consts::EXE_SUFFIX));
+    // Between cargo and the program they stand once more.
+    program.args(words.iter().skip_while(|word| *word == "--"));
+    // It takes our place, so that Ctrl+C reaches it and somebody waits until its world is kept.
+    #[cfg(unix)]
+    return Err(format!("cannot start it: {}", std::os::unix::process::CommandExt::exec(&mut program)));
+    #[cfg(not(unix))]
+    run(&mut program)
+}
+
 /// Builds both sides. Returns the server program and the folder with the page.
 fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
     if !root.join("games").join(game).is_dir() {

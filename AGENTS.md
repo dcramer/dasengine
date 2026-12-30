@@ -7,6 +7,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 |---|---|
 | Everything a change needs | `cargo das check` |
 | Play a sample at localhost:7000. What you save comes into it | `cargo das play rooms` |
+| Play it in a window of its own, or take a picture without one | `cargo das desktop telescope`, `… -- --shot a.png --frames 120` |
 | Ask or change the running game | `cargo das look`, `edit`, `time`. `cargo das help` lists them |
 | See it without a browser | `cargo das shot e12` |
 | Test it in Chrome, of Windows or of a Linux | `cargo das browser rooms <name>` |

@@ -33,6 +33,9 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 | **5** Operation | Simple accounts, restart without losing anyone, deleting an account, several worlds on one server with invitations, people meet others who are about as good, updates without a break, one world over several servers with ships that go between them, busy servers that give parts of the world to others, what a player costs in an hour, a question about age before anything is sent | A week with real players. Servers that [share their work](guides/run-a-server.md#one-world-over-several-servers) by themselves were only tried with small worlds and made-up load |
 | **6** For others | A template for a new game, [guides](guides/README.md) whose code is checked against the samples, `cargo das release` for a folder that runs on a server | An interface that is fixed for good: until the first release names may change, but only with [a line that says what to do](changes.md), which the check asks for. An agent that had never seen the engine followed the guides and built a lava pit, a lift and a hidden trap with them. No person has |
 
+## Without a browser
+Telescope runs in [a window of its own](guides/desktop.md) with its server inside, and takes pictures without a window. Missing: menus, sound, packages to install, and a try on a Mac.
+
 ## Decisions that changed
 | Planned | Now | Why |
 |---|---|---|
