@@ -1,6 +1,6 @@
 //! Local playback only. Update before the optical-view early return so the night keeps going.
-use das_client::{Heard, Page};
-use das_math::{Random, Vec3, sin};
+use das_client::{Heard, Page, Room};
+use das_math::{Random, Vec3, exp, sin};
 
 /// World position of the glazed back doorway between the living room and the deck.
 pub const BACK_DOORWAY: Vec3 = Vec3::new(-1.0, 0.0, -10.0);
@@ -63,6 +63,37 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+fn smoothstep01(t: f32) -> f32 {
+    let x = clamp01(t);
+    x * x * (3.0 - 2.0 * x)
+}
+
+fn exp_alpha(dt: f32, tau: f32) -> f32 {
+    if !dt.is_finite() || dt <= 0.0 {
+        0.0
+    } else if tau <= 1e-5 {
+        1.0
+    } else {
+        1.0 - exp(-dt / tau)
+    }
+}
+
+/// Computes target physical room reverberation parameters for the listener's space,
+/// smoothly modulated by doorway openness.
+pub fn room_acoustics(surface: Surface, back_door_open: f32, shed_doors_open: f32) -> Room {
+    match surface {
+        Surface::Wood => {
+            let open = clamp01(back_door_open);
+            Room { size: 4.2, open: lerp(0.08, 0.24, open), soft: 0.72 }
+        }
+        Surface::Concrete => {
+            let open = clamp01(shed_doors_open);
+            Room { size: 2.6, open: lerp(0.12, 0.42, open), soft: 0.32 }
+        }
+        Surface::Grass | Surface::Stone | Surface::Deck => Room { size: 18.0, open: 0.96, soft: 0.55 },
+    }
+}
+
 /// Computes outdoor night-ambience loudness and low-pass dullness for the listener's room,
 /// modulated smoothly by back-door openness (with distance attenuation from [`BACK_DOORWAY`])
 /// and shed-door openness.
@@ -88,12 +119,32 @@ pub struct Soundscape {
     until_call: f32,
     last_call: &'static str,
     night: Random,
+    smooth_outside: Option<(f32, f32)>,
+    smooth_room: Option<Room>,
+    indoor_room_level: f32,
+    tube_hum_ramp: f32,
+    fridge_ramp: f32,
+    goto_ramp: f32,
+    smooth_mount_rel: Option<Vec3>,
 }
 
 impl Default for Soundscape {
     fn default() -> Self {
         let mut night = Random::new(0x57a2_1137);
-        Self { stride: 0.0, elapsed: 0.0, until_call: night.between(100.0, 240.0), last_call: "", night }
+        Self {
+            stride: 0.0,
+            elapsed: 0.0,
+            until_call: night.between(100.0, 240.0),
+            last_call: "",
+            night,
+            smooth_outside: None,
+            smooth_room: None,
+            indoor_room_level: 0.0,
+            tube_hum_ramp: 0.0,
+            fridge_ramp: 0.0,
+            goto_ramp: 0.0,
+            smooth_mount_rel: None,
+        }
     }
 }
 
@@ -133,7 +184,8 @@ impl Soundscape {
         dt: f32,
     ) {
         let surface = surface_at(pos);
-        let dt = dt.max(0.0);
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        let speed = if speed.is_finite() { speed.max(0.0) } else { 0.0 };
         if grounded && speed > 0.4 {
             // About 74 cm per step, lengthening the stride at a brisk walk.
             self.stride += (speed * 1.35).min(2.6) * dt;
@@ -144,35 +196,105 @@ impl Soundscape {
             }
         }
 
-        // The engine smooths changes in gain and cutoff and fades loops when we leave a room.
-        let outside = outdoor_ambience(surface, pos, back_door_open, shed_doors_open);
+        // Smooth doorway and room-boundary outdoor ambience transitions to prevent abrupt jumps.
+        let target_outside = outdoor_ambience(surface, pos, back_door_open, shed_doors_open);
+        let (outside_loud, outside_dull) = match self.smooth_outside {
+            Some((prev_loud, prev_dull)) => {
+                let a = exp_alpha(dt, 0.085);
+                (lerp(prev_loud, target_outside.loud, a), lerp(prev_dull, target_outside.dull, a))
+            }
+            None => (target_outside.loud, target_outside.dull),
+        };
+        self.smooth_outside = Some((outside_loud, outside_dull));
+        let outside = Heard { loud: outside_loud, dull: outside_dull, ..Heard::default() };
+
+        // Smoothly morph physical room acoustics (house / shed / open dark-sky backyard).
+        let target_room = room_acoustics(surface, back_door_open, shed_doors_open);
+        let room = match self.smooth_room {
+            Some(prev) => {
+                let a = exp_alpha(dt, 0.14);
+                Room {
+                    size: lerp(prev.size, target_room.size, a),
+                    open: lerp(prev.open, target_room.open, a),
+                    soft: lerp(prev.soft, target_room.soft, a),
+                }
+            }
+            None => target_room,
+        };
+        self.smooth_room = Some(room);
+        page.room(room);
+
         self.elapsed += dt;
         let drift = 0.72 + 0.2 * sin(self.elapsed * 0.19) + 0.14 * sin(self.elapsed * 0.083 + 2.0);
-        let calm = 0.9 + 0.1 * sin(self.elapsed * 0.05);
+        let calm_left = 0.90 + 0.10 * sin(self.elapsed * 0.05);
+        let calm_right = 0.92 + 0.08 * sin(self.elapsed * 0.037 + 1.4);
         // Spread the independent mono recordings across the listener's ears.
         let night =
             |gain, side| Heard { at: Some(Vec3::new(side, 0.0, -1.0)), loud: outside.loud * gain, ..outside };
-        page.keep_playing(1, "crickets", night(calm, -0.4));
-        page.keep_playing(2, "crickets2", night(1.0, 0.7));
+        page.keep_playing(1, "crickets", night(calm_left, -0.4));
+        page.keep_playing(2, "crickets2", night(calm_right, 0.7));
         page.keep_playing(3, "leaves", night(drift, 0.35));
         page.keep_playing(4, "gusts", night(drift * drift, -0.55));
+
+        // Click-free fade-in envelopes for indoor ambience loops (room tone, shed ballast hum, fridge).
+        let loop_ramp_step = if dt > 0.0 { (dt / 0.20).min(1.0) } else { 0.0 };
         if surface == Surface::Concrete {
-            page.keep_playing(5, "room", Heard { loud: 0.25, ..Heard::default() });
+            let target_room_loud = 0.25_f32;
+            self.indoor_room_level = if self.indoor_room_level <= 1e-4 {
+                target_room_loud * 0.35
+            } else {
+                lerp(self.indoor_room_level, target_room_loud, exp_alpha(dt, 0.09))
+            };
+            page.keep_playing(5, "room", Heard { loud: self.indoor_room_level, ..Heard::default() });
             if in_shed_white_light {
-                page.keep_playing(6, "tube_hum", Heard::default());
+                self.tube_hum_ramp = (self.tube_hum_ramp + loop_ramp_step).min(1.0);
+                let hum_loud = lerp(0.22, 1.0, smoothstep01(self.tube_hum_ramp));
+                page.keep_playing(6, "tube_hum", Heard { loud: hum_loud, ..Heard::default() });
+            } else {
+                self.tube_hum_ramp = 0.0;
             }
+            self.fridge_ramp = 0.0;
         } else if surface == Surface::Wood {
-            page.keep_playing(5, "room", Heard::default());
-            let distance = (pos.x - 5.9).abs() + (pos.z + 13.5).abs();
-            page.keep_playing(7, "fridge", Heard { loud: 1.0 / (1.0 + distance), ..Heard::default() });
+            let target_room_loud = 1.0_f32;
+            self.indoor_room_level = if self.indoor_room_level <= 1e-4 {
+                0.35
+            } else {
+                lerp(self.indoor_room_level, target_room_loud, exp_alpha(dt, 0.09))
+            };
+            page.keep_playing(5, "room", Heard { loud: self.indoor_room_level, ..Heard::default() });
+            self.fridge_ramp = (self.fridge_ramp + loop_ramp_step).min(1.0);
+            let distance = (pos.x - 5.9).hypot(pos.z + 13.5);
+            let fridge_loud = lerp(0.25, 1.0, smoothstep01(self.fridge_ramp)) / (1.0 + distance);
+            page.keep_playing(7, "fridge", Heard { loud: fridge_loud, ..Heard::default() });
+            self.tube_hum_ramp = 0.0;
+        } else {
+            self.indoor_room_level = 0.0;
+            self.tube_hum_ramp = 0.0;
+            self.fridge_ramp = 0.0;
         }
 
+        // Smooth click-free GoTo motor spin-up envelope + smoothed spatial panner position.
         if goto_slewing {
+            self.goto_ramp = (self.goto_ramp + dt / 0.32).clamp(0.0, 1.0);
+            let eased = smoothstep01(self.goto_ramp);
+            let motor_loud = lerp(0.22, 1.0, eased);
+            let motor_pitch = lerp(0.82, 1.0, eased) + 0.006 * sin(self.elapsed * 5.2);
+            let smoothed_at = match (self.smooth_mount_rel, mount_rel) {
+                (Some(prev), Some(curr)) => {
+                    let a = exp_alpha(dt, 0.06);
+                    Some(prev + (curr - prev) * a)
+                }
+                (_, curr) => curr,
+            };
+            self.smooth_mount_rel = smoothed_at;
             page.keep_playing(
                 8,
                 "goto_motor",
-                Heard { at: mount_rel, loud: 1.0, pitch: 1.0, dull: outside.dull * 0.5 },
+                Heard { at: smoothed_at, loud: motor_loud, pitch: motor_pitch, dull: outside.dull * 0.5 },
             );
+        } else {
+            self.goto_ramp = 0.0;
+            self.smooth_mount_rel = None;
         }
 
         self.until_call -= dt;
@@ -402,5 +524,35 @@ mod tests {
 
         sound.on_curtain(&mut page);
         assert!(page.heard().contains_key("curtain_slide"));
+    }
+
+    #[test]
+    fn smooth_goto_ramp_and_room_acoustics_transition_without_clicks() {
+        let mut sound = Soundscape::default();
+        let mut page = Page::default();
+        sound.start(&mut page).unwrap();
+
+        // GoTo motor ramps smoothly from a gentle onset up to steady cruising loudness over ~0.35s.
+        let mount = Some(Vec3::new(1.0, 0.0, -1.0));
+        sound.update_detailed(&mut page, Vec3::ZERO, 0.0, true, false, 0.0, 1.0, true, mount, 0.016);
+        let onset = page.heard()["goto_motor"];
+        let mut steady = onset;
+        for _ in 0..25 {
+            sound.update_detailed(&mut page, Vec3::ZERO, 0.0, true, false, 0.0, 1.0, true, mount, 0.016);
+            steady = page.heard()["goto_motor"];
+        }
+        assert!(
+            onset > 0.0 && onset < steady * 0.5,
+            "onset={onset:.4} should ramp cleanly to steady={steady:.4}"
+        );
+
+        // Room acoustics differentiate closed house, shed, and open night sky.
+        let house = room_acoustics(Surface::Wood, 0.0, 0.0);
+        let house_open = room_acoustics(Surface::Wood, 1.0, 0.0);
+        let shed = room_acoustics(Surface::Concrete, 0.0, 0.0);
+        let yard = room_acoustics(Surface::Grass, 0.0, 0.0);
+        assert!(house.open < house_open.open && house_open.open < yard.open);
+        assert!(shed.soft < house.soft, "concrete/wood shed should be crisper than furnished house");
+        assert!(yard.size > house.size && house.size > shed.size);
     }
 }
