@@ -70,7 +70,7 @@ const fn home(room: u32, at: [f32; 2], beside: [f32; 2], eye: [f32; 3]) -> Home 
 
 /// The first is for tests and quick matches: both homes are in the wheel, near each other. Matches begin at the others. Who
 /// knows their own home still has two places to look for the other one.
-pub const STARTS: [Start; 16] = [
+pub static STARTS: [Start; 16] = [
     Start {
         wardens: home(1, [-34.04, 35.25], [-33.51, 29.13], [-25.4, 2.5, 34.4]),
         brood: home(2, [37.0, -41.5], [42.4, -37.0], [28.4, 1.1, -35.4]),
