@@ -1,17 +1,20 @@
 //! Files of imported models, which arrive while the game is already running.
 
+#[path = "../packs.rs"]
+mod streaming;
+
 use super::{Fallible, complain, failed, now, scope};
 use crate::{
     allowance::Allowance,
     batches::{Batch, Wish, batches},
 };
-use das_asset::Piece;
-use das_render::{Finer, Pack, Renderer};
+use das_asset::{Of, Piece};
+use das_render::{Pack, Renderer};
 use das_sound::Clips;
 use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     rc::Rc,
 };
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
@@ -108,10 +111,22 @@ const AT_ONCE: usize = 4;
 /// The seconds before a question is asked again, which double with each failure up to the second.
 const RESTS: (i32, i32) = (1, 16);
 
+/// Each download waits with at most one inflated piece in the browser until a picture takes it.
+/// Keep the response in JS until then, so even the copy into Wasm is paced.
+struct Ready {
+    wish: Wish,
+    bytes: Uint8Array,
+    accept: Function,
+    reject: Function,
+}
+
+type Arrivals = Rc<RefCell<VecDeque<Ready>>>;
+
 /// All files of imported models of a game.
 #[derive(Default)]
 pub struct Packs {
     all: Vec<(String, Pack)>,
+    arrivals: Arrivals,
     /// Files whose finer parts are gone from the server.
     gone: Rc<RefCell<BTreeSet<usize>>>,
     /// How many questions for finer parts are on their way.
@@ -153,34 +168,29 @@ impl Packs {
 
     fn try_take_some(&self, renderer: &mut Renderer, allowance: &mut Allowance) -> Result<bool, String> {
         allowance.next_kind();
-        for (_, pack) in self.all.iter().filter(|(_, pack)| pack.has_waiting()) {
-            while allowance.allows(now() * 1000.0, PART) && pack.take_one(renderer)? {}
-        }
-        // Then the finest sizes of what is near, and most of all of what looks worst. Shapes come before them.
-        let shapes = self.all.iter().enumerate();
-        let shapes =
-            shapes.flat_map(|(file, (_, pack))| pack.wished().into_iter().map(move |one| (file, one)));
-        let mut wishes: Vec<(usize, usize)> = shapes.collect();
-        let (mut sharper, mut may) = (false, true);
-        for (material, there) in renderer.wanted_skins() {
-            for (file, (_, pack)) in self.all.iter().enumerate() {
-                match pack.finer(renderer, material, there) {
-                    Finer::No => continue,
-                    Finer::Comes => {}
-                    Finer::Lies(piece) => wishes.push((file, piece)),
-                    Finer::Here => {
-                        may = may && allowance.allows(now() * 1000.0, PART);
-                        sharper = true;
-                        if may {
-                            pack.sharpen(renderer, material, there)?;
-                        }
-                    }
-                }
-                break;
-            }
-        }
+        let (sharper, wishes) = streaming::take_some(
+            &self.all,
+            renderer,
+            &mut self.arrivals.borrow_mut(),
+            |ready| self.deliver(ready),
+            Renderer::wanted_skins,
+            || allowance.allows(now() * 1000.0, PART),
+        )?;
         self.ask_for(wishes);
         Ok(sharper)
+    }
+
+    /// Resume the download only after the pack has accepted the piece. On failure it retries from this piece.
+    fn deliver(&self, ready: Ready) -> Option<usize> {
+        let Wish { file, piece, .. } = ready.wish;
+        let (name, pack) = &self.all[file];
+        if let Err(problem) = pack.brought(piece, &ready.bytes.to_vec()) {
+            let message = failed(format!("{name}.later, piece {piece}: {problem}"));
+            let _ = ready.reject.call1(&JsValue::UNDEFINED, &message);
+            return None;
+        }
+        let _ = ready.accept.call0(&JsValue::UNDEFINED);
+        matches!(pack.piece(piece)?.1.of, Of::Level { .. }).then_some(file)
     }
 
     /// Fetches some of these pieces, each with the number of its file. The first are the most urgent.
@@ -201,10 +211,11 @@ impl Packs {
             self.asking.set(self.asking.get() + 1);
             let (from, to) = batch.ends();
             self.asked.set(self.asked.get() + to - from);
+            let arrivals = self.arrivals.clone();
             let (asking, gone) = (self.asking.clone(), self.gone.clone());
             spawn_local(async move {
                 // Others for the same file may be under way, and once is enough to say it.
-                if !bring(&name, &pack, &batch).await && gone.borrow_mut().insert(file) {
+                if !bring(&name, &pack, &batch, &arrivals).await && gone.borrow_mut().insert(file) {
                     complain(&format!(
                         "The finer models in {name} are gone from the server, because the game was built again. Load the page again to see them."
                     ));
@@ -216,11 +227,11 @@ impl Packs {
 }
 
 /// Fetches pieces that lie side by side, and tries again until they are here. Returns false if they are gone for good.
-async fn bring(name: &str, pack: &Pack, batch: &Batch) -> bool {
+async fn bring(name: &str, pack: &Pack, batch: &Batch, arrivals: &Arrivals) -> bool {
     let mut rest = RESTS.0;
     let mut left = &batch.0[..];
     loop {
-        match cut(name, pack, &mut left).await {
+        match cut(name, pack, &mut left, arrivals).await {
             Ok(true) => return true,
             Ok(false) => return false,
             Err(problem) => {
@@ -235,7 +246,7 @@ async fn bring(name: &str, pack: &Pack, batch: &Batch) -> bool {
 }
 
 /// `left` are the pieces that have not arrived. False means that the server no longer has the file.
-async fn cut(name: &str, pack: &Pack, left: &mut &[Wish]) -> Result<bool, JsValue> {
+async fn cut(name: &str, pack: &Pack, left: &mut &[Wish], arrivals: &Arrivals) -> Result<bool, JsValue> {
     let (from, to) = Batch(left.to_vec()).ends();
     let Some((sum, _)) = left.first().and_then(|wish| pack.piece(wish.piece)) else { return Ok(true) };
     let path = format!("/{name}.{sum:016x}.later");
@@ -260,19 +271,22 @@ async fn cut(name: &str, pack: &Pack, left: &mut &[Wish]) -> Result<bool, JsValu
     while let [first, rest @ ..] = *left {
         let start = first.at - from;
         let plain = unpacked(&bytes.subarray(start as u32, (start + first.length) as u32)).await?;
-        pack.brought(first.piece, &plain).map_err(|problem| failed(format!("{path}: {problem}")))?;
+        let delivered = js_sys::Promise::new(&mut |accept, reject| {
+            arrivals.borrow_mut().push_back(Ready { wish: *first, bytes: plain.clone(), accept, reject });
+        });
+        JsFuture::from(delivered).await?;
         *left = rest;
     }
     Ok(true)
 }
 
 /// The browser does this on another thread, so that no picture waits for it.
-async fn unpacked(bytes: &Uint8Array) -> Result<Vec<u8>, JsValue> {
+async fn unpacked(bytes: &Uint8Array) -> Result<Uint8Array, JsValue> {
     let packed = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(bytes))?.stream();
     let through: Function = Reflect::get(&packed, &"pipeThrough".into())?.dyn_into()?;
     let plain = through.call1(&packed, &DecompressionStream::new("gzip")?.into())?;
     let answer = Response::new_with_opt_readable_stream(Some(&plain.dyn_into()?))?;
-    Ok(Uint8Array::new(&JsFuture::from(answer.array_buffer()?).await?).to_vec())
+    Ok(Uint8Array::new(&JsFuture::from(answer.array_buffer()?).await?))
 }
 
 #[wasm_bindgen]
