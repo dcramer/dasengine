@@ -359,6 +359,13 @@ pub struct Unshaped {
     pub mesh: Packed,
 }
 
+/// A picture in memory. Draw to its `view`, and then [`read`](Renderer::read) it.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct Sheet {
+    pub view: TextureView,
+    texture: wgpu::Texture,
+}
+
 /// Turns a [`Scene`] into a picture.
 pub struct Renderer {
     gpu: Gpu,
@@ -3380,8 +3387,24 @@ impl Renderer {
         settle: u32,
         mut change: impl FnMut(u32, &mut Scene, &mut Self),
     ) -> Result<Picture, String> {
+        let sheet = self.sheet();
+        let mut scene = scene.clone();
+        self.forget();
+        scene.seconds = 0.0;
+        for i in 0..=settle {
+            scene.seconds += 0.25;
+            change(i, &mut scene, self);
+            self.draw(&scene, &sheet.view);
+            self.wait_for_card()?;
+        }
+        self.read(&sheet)
+    }
+
+    /// Something to draw on that is as large as this renderer's pictures, where there is no window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sheet(&self) -> Sheet {
         let (width, height) = self.size;
-        let target = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             mip_level_count: 1,
@@ -3392,18 +3415,27 @@ impl Renderer {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let view = target.create_view(&Default::default());
-        let mut scene = scene.clone();
-        self.forget();
-        scene.seconds = 0.0;
-        for i in 0..=settle {
-            scene.seconds += 0.25;
-            change(i, &mut scene, self);
-            self.draw(&scene, &view);
-            self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
-        }
-        let pixels = self.read_pixels(&target, 4)?;
-        Ok(Picture { width, height, pixels })
+        Sheet { view: texture.create_view(&Default::default()), texture }
+    }
+
+    /// What was drawn on it.
+    ///
+    /// # Errors
+    /// If the graphics card is gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn read(&self, sheet: &Sheet) -> Result<Picture, String> {
+        let pixels = self.read_pixels(&sheet.texture, 4)?;
+        Ok(Picture { width: sheet.texture.width(), height: sheet.texture.height(), pixels })
+    }
+
+    /// Returns once the graphics card has done all it was given.
+    ///
+    /// # Errors
+    /// If the graphics card is gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_for_card(&self) -> Result<(), String> {
+        self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
+        Ok(())
     }
 
     #[cfg(not(target_arch = "wasm32"))]

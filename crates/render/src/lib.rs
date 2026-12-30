@@ -38,6 +38,8 @@ pub use mesh::{GROUND, GROUND_REPEATS, MeshId};
 pub use pack::{Card, Finer, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
+#[cfg(not(target_arch = "wasm32"))]
+pub use renderer::Sheet;
 pub use renderer::{Detail, Renderer, Unshaped};
 #[cfg(not(target_arch = "wasm32"))]
 pub use screen::{Frame, Screen};
