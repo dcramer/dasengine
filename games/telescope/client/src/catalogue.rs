@@ -642,7 +642,10 @@ impl Globular {
         const KNEE: f32 = 0.1;
         let haze = if visual && light < KNEE {
             let seen = KNEE * powf(light / KNEE, 0.42);
-            light + (seen - light) * (1. - smooth(split / 0.8))
+            // Start alongside the broad envelope, but fade over the
+            // longer 400× interval of the compact population. Otherwise
+            // the 9 mm + 2× SCT view goes dark as the plate disappears.
+            light + (seen - light) * (1. - smooth((power - 240.) / 400.))
         } else {
             light
         };
@@ -6268,7 +6271,8 @@ mod tests {
                 // Above the renderer's 0.0033 black point, even with the
                 // lights on. At extreme power check resolved stars instead.
                 if eyepiece != PART_EYEPIECE_6 || optic.power() <= 400. {
-                    assert!(patch + core > 0.0033, "{optic:?} lamps {lamps} plate {patch} core {core}");
+                    let threshold = if eyepiece == PART_EYEPIECE_9 { 0.015 } else { 0.0033 };
+                    assert!(patch + core > threshold, "{optic:?} lamps {lamps} plate {patch} core {core}");
                 } else {
                     assert!(scene.puffs.iter().any(|p| {
                         p.at.distance(dir * STAR_DISTANCE) < ARCMIN * STAR_DISTANCE && peak_y(p) > 0.01
