@@ -136,6 +136,7 @@ struct PreviousAudio {
     watch_open: bool,
     eq_level: (f32, f32),
     eq_polar: (f32, f32),
+    observation_sequence: u8,
     pad_notice: u8,
     pad_screen: u8,
     curtain_bits: u8,
@@ -354,6 +355,7 @@ pub struct TelescopeView {
     crouch_t: f32,
     grab_t: f32,
     zoom_t: f32,
+    aspect: f32,
     zoom_held: bool,
     pending_buttons: u32,
     pending_uses: u32,
@@ -438,6 +440,7 @@ impl Default for TelescopeView {
             crouch_t: 0.0,
             grab_t: 0.0,
             zoom_t: 0.0,
+            aspect: 16. / 9.,
             zoom_held: false,
             pending_buttons: 0,
             pending_uses: 0,
@@ -494,6 +497,10 @@ fn wrap_deg_180(deg: f32) -> f32 {
 }
 
 impl TelescopeView {
+    pub fn deep_pack(&self) -> Pack {
+        self.catalogue.deep.clone()
+    }
+
     pub fn gear_pack(&self) -> Pack {
         self.gear.pack()
     }
@@ -1852,8 +1859,11 @@ fn format_obs_mini_readout(
             let stack_part = if obs_prog.sub_count > 0 {
                 let live_tag = if obs_prog.stacking_active { " · stacking" } else { "" };
                 format!(
-                    "{} subs ({:.0}s) · SNR {:.1} · {temp}{live_tag}",
-                    obs_prog.sub_count, obs_prog.sub_exposure_s, obs_prog.stack_snr
+                    "{} subs ({}s total) · {:.0}s preset · SNR {:.1} · {temp}{live_tag}",
+                    obs_prog.sub_count,
+                    obs_prog.total_exposure_s,
+                    obs_prog.sub_exposure_s,
+                    obs_prog.stack_snr
                 )
             } else if obs_prog.stacking_active {
                 format!("{:.0}s stacking · {temp}", obs_prog.sub_exposure_s)
@@ -2489,15 +2499,7 @@ fn populate_astro_cam_overlay(page: &mut Page, obs: &ObservatoryProgress) {
         format!("{:.2} e⁻/s ({:.1}× cut)", obs.dark_current_e_per_s(), obs.thermal_noise_reduction_factor()),
     );
     page.set("cam_mode_label", mode.label());
-    page.set(
-        "cam_subs",
-        format!(
-            "{} × {:.0}s ({:.0}s total)",
-            obs.sub_count,
-            obs.sub_exposure_s,
-            obs.sub_exposure_s * (obs.sub_count as f32)
-        ),
-    );
+    page.set("cam_subs", format!("{} subs ({}s total)", obs.sub_count, obs.total_exposure_s));
     page.set("cam_snr", format!("{:.1}", obs.stack_snr));
     page.set("cam_trail", format!("{:.2}\" · elong {:.2}×", obs.stack_fwhm_arcsec, obs.stack_elongation));
     page.set("cam_mag", format!("Mag {:.2}", obs.stack_mag_limit));
@@ -2922,6 +2924,7 @@ impl TelescopeView {
         house_life: &HouseLife,
         field_tools: FieldTools,
         target: TargetInfo,
+        blocker: Option<u32>,
         show: bool,
         top: bool,
     ) {
@@ -2930,6 +2933,7 @@ impl TelescopeView {
             return;
         }
         let mut hasher = DefaultHasher::new();
+        blocker.hash(&mut hasher);
         top.hash(&mut hasher);
         lights.mask.hash(&mut hasher);
         lights.shed_mode.hash(&mut hasher);
@@ -2947,7 +2951,21 @@ impl TelescopeView {
         if self.hud.prompt_key == Some(key) {
             return;
         }
-        let parts = build_prompt(world, lights, doors, toys, house_life, field_tools, target);
+        let parts = if let Some(kind) = blocker {
+            let instruction = if kind == PART_STAR_DIAGONAL {
+                "Remove the diagonal first"
+            } else {
+                "Remove the camera first"
+            };
+            PromptParts {
+                flat: format!("{instruction} · Q drop in front"),
+                key: "Q".into(),
+                verb: format!("Drop in front · {instruction}"),
+                ..Default::default()
+            }
+        } else {
+            build_prompt(world, lights, doors, toys, house_life, field_tools, target)
+        };
         apply_prompt(page, Some(&parts), top);
         self.hud.prompt_cleared = parts.is_empty();
         self.hud.prompt_key = Some(key);
@@ -3146,8 +3164,9 @@ impl TelescopeView {
             // Active aiming direction (optical tube if observing/mounted, else camera forward).
             let (aim_dir, aim_az_rad, aim_alt_rad) =
                 if matches!(aim.view, 1 | 2 | 3 | VIEW_GRAB | VIEW_BINOS | VIEW_CAMERA) {
-                    let dir = aim.tube().forward();
-                    (dir, aim.az, aim.alt)
+                    let dir = scene.eye.turn.forward();
+                    let (az, alt) = sky::angles(dir);
+                    (dir, az, alt)
                 } else if let Some(t) = active_tube
                     && let Some(g) = world.get::<GearItem>(t)
                 {
@@ -3205,7 +3224,16 @@ impl TelescopeView {
                 } else {
                     format!("{} {}", spec.id, spec.name)
                 };
-                let line = if sep_arcmin <= 300.0 {
+                let radius = tfov_arcmin * 0.5;
+                let in_field = if diag_optic.is_camera() && aim.is_camera() {
+                    let dir = guide::target_direction(spec, sky);
+                    let half = dir.dot(aim_dir) * tan(diag_optic.fov() * 0.5);
+                    dir.dot(scene.eye.turn.up()).abs() <= half
+                        && dir.dot(scene.eye.turn.right()).abs() <= half * self.aspect
+                } else {
+                    sep_arcmin <= radius
+                };
+                let line = if in_field {
                     format!(
                         "{label} · {:.1}′ off · {} · mag {:.1}{sb_str}",
                         clean_zero_1(sep_arcmin),
@@ -3213,9 +3241,10 @@ impl TelescopeView {
                         spec.mag
                     )
                 } else {
-                    format!("None <5° (nearest {label} · {:.1}°)", sep_arcmin / 60.0)
+                    let edge = if diag_optic.is_camera() { "half-height" } else { "radius" };
+                    format!("Outside field ({edge} {radius:.2}′) · nearest {label} · {sep_arcmin:.1}′ off")
                 };
-                (line, spec.id, sep_arcmin)
+                (line, if in_field { spec.id } else { "" }, sep_arcmin)
             } else {
                 ("None".to_owned(), "", 9999.0)
             };
@@ -3515,6 +3544,9 @@ impl View for TelescopeView {
     }
 
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
+        if controls.aspect > 0. {
+            self.aspect = controls.aspect;
+        }
         let aim = world.get_or_default::<Aim>(me);
         let view = aim.view;
         self.pad_open = view == VIEW_PAD;
@@ -4114,6 +4146,7 @@ impl View for TelescopeView {
         } else {
             1.0
         };
+        let gain = if view == VIEW_GRAB { gain * self.yard_fov() / YARD_FOV } else { gain };
         let eq_mouse_locked = (aim.is_eq_mounted() && matches!(view, 1 | 2 | VIEW_CAMERA))
             || (view == VIEW_GRAB && aim.is_eq_mounted() && aim.is_eq_locked());
         if !eq_mouse_locked && !(self.debug_open && !controls.locked) {
@@ -4481,6 +4514,7 @@ impl View for TelescopeView {
         let compass_owned = tools_compass_owned(&field_tools);
         let compass_held = tools_compass_held(&field_tools);
         let aim = world.get_or_default::<Aim>(me);
+        let observation_notice = world.get_or_default::<telescope_shared::ObservationNotice>(me);
         self.pad_open = aim.view == VIEW_PAD;
         self.workbench_open = aim.view == VIEW_WORKBENCH;
         self.cam_open = aim.view == VIEW_CAMERA;
@@ -4695,7 +4729,11 @@ impl View for TelescopeView {
 
         // Smooth 60 FPS Right-Click inspect zoom transition (1.152 rad <-> 0.384 rad) across all outside views.
         let zoom_target =
-            if outside_view && !self.guide_open && !self.title_open && self.zoom_held { 1.0 } else { 0.0 };
+            if outside_view && !self.guide_open && !self.title_open && !self.debug_open && self.zoom_held {
+                1.0
+            } else {
+                0.0
+            };
         let zoom_alpha = 1.0 - exp(-dt * 14.0);
         self.zoom_t += (zoom_target - self.zoom_t) * zoom_alpha;
         if (self.zoom_t - zoom_target).abs() < 1e-4 {
@@ -4862,6 +4900,14 @@ impl View for TelescopeView {
         } else {
             0.0
         };
+        let visible_stack = if aim.is_camera() && obs_prog.sub_count > 0 {
+            let tube = world.get_or_default::<Observing>(root).tube;
+            let clear = telescope_shared::clear_view(world, me, tube, aim, &optics);
+            obs_prog.stack_for_view(aim, &sky, clear)
+        } else {
+            None
+        };
+        let visible_subs = visible_stack.map_or(0, |stack| stack.sub_count);
         if cap_blocked {
             scene.sky.strength = 0.0;
             scene.bodies.clear();
@@ -4892,11 +4938,7 @@ impl View for TelescopeView {
             };
             let in_camera = aim.view == VIEW_CAMERA;
             let sensor_mode = if in_camera { obs_prog.sensor_mode } else { 0 };
-            let stack_depth = if in_camera && obs_prog.sub_count > 0 {
-                das_math::ln(1.0 + obs_prog.sub_count as f32)
-            } else {
-                0.0
-            };
+            let stack_depth = das_math::ln(1. + visible_subs as f32);
             let site_milky_way = ((site_spec.milky_way_vividness - 0.45) / 0.55).clamp(0.0, 1.0);
             let params = catalogue::SkyRenderParams {
                 optic_design: if aim.view == 2 || aim.view == VIEW_CAMERA {
@@ -4919,7 +4961,9 @@ impl View for TelescopeView {
                 sensor_mode,
                 stack_depth,
                 site_milky_way,
-                star_elongation: if in_camera { obs_prog.stack_elongation } else { 1.0 },
+                star_elongation: visible_stack.map_or(1., |stack| stack.elongation),
+                aspect: self.aspect,
+                preview: in_camera.then_some(&obs_prog),
             };
             self.catalogue.draw_extended(
                 scene,
@@ -4978,6 +5022,7 @@ impl View for TelescopeView {
                 obs_prog.cooler_enabled,
                 obs_prog.stacking_active,
                 obs_prog.sub_count,
+                obs_prog.total_exposure_s,
                 (obs_prog.sub_exposure_s * 10.0).round() as i32,
                 (obs_prog.sensor_temp_c * 10.0).round() as i32,
                 (obs_prog.stack_snr * 10.0).round() as i32,
@@ -5048,7 +5093,7 @@ impl View for TelescopeView {
             scene.sky.strength *= 0.22;
             if aim.view == VIEW_CAMERA {
                 if !cap_blocked {
-                    scene.look.grain = cmos_camera_grain(obs_prog.sensor_temp_c, obs_prog.sub_count);
+                    scene.look.grain = cmos_camera_grain(obs_prog.sensor_temp_c, visible_subs);
                 }
                 // Physical narrowband / IR passband filter in front of the CMOS sensor:
                 // tints linear HDR light (including deep-sky survey textures) before tone mapping.
@@ -5386,10 +5431,17 @@ impl View for TelescopeView {
                 self.audio.on_goto_obstructed(page);
                 self.set_toast("UNBALANCED! Add/slide counterweight", 4.2, "warn");
             }
+            if observation_notice.sequence != prev.observation_sequence
+                && let Some(issue) =
+                    telescope_shared::astro_cam::ObservationIssue::from_code(observation_notice.reason)
+            {
+                self.set_toast(issue.message(), 3.8, "warn");
+            }
             if pad.notice != prev.pad_notice && pad.notice() != PadNotice::None {
                 let notice = pad.notice();
                 match notice {
                     PadNotice::AlignRequired
+                    | PadNotice::CenterStar
                     | PadNotice::BelowHorizon
                     | PadNotice::StarsTooClose
                     | PadNotice::MeridianLimitHit => {
@@ -5524,8 +5576,8 @@ impl View for TelescopeView {
         }
 
         // Update auto-fading eyepiece micro-vernier focus strip timer.
-        if aim.view == 2 && !cap_blocked {
-            if self.previous.is_some_and(|p| p.view == 2 && (aim.focus_mm - p.focus_mm).abs() > 1e-3) {
+        if matches!(aim.view, 2 | VIEW_CAMERA) && !cap_blocked {
+            if self.previous.is_some_and(|p| p.view == aim.view && (aim.focus_mm - p.focus_mm).abs() > 1e-3) {
                 self.focus_hud_timer = 1.6;
             } else if self.focus_hud_timer > 0.0 {
                 self.focus_hud_timer = (self.focus_hud_timer - dt).max(0.0);
@@ -5551,7 +5603,7 @@ impl View for TelescopeView {
             }
         }
 
-        let focus_vernier_mount = aim.view == 2 && !cap_blocked && !menu_open;
+        let focus_vernier_mount = !cap_blocked && (show_cam || (aim.view == 2 && !menu_open));
         if self.hud.focus_vernier_mounted != Some(focus_vernier_mount) {
             self.hud.focus_vernier_mounted = Some(focus_vernier_mount);
             page.show("focus_vernier", focus_vernier_mount);
@@ -5561,24 +5613,40 @@ impl View for TelescopeView {
             }
         }
         if focus_vernier_mount {
-            let focus_vernier_alpha =
-                if self.focus_hud_timer > 0.0 { (self.focus_hud_timer / 0.45).clamp(0.0, 1.0) } else { 0.0 };
+            let focus_vernier_alpha = if aim.is_camera() && aim_defocus > 1.5 {
+                1.
+            } else if self.focus_hud_timer > 0.0 {
+                (self.focus_hud_timer / 0.45).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let focus_pct = ((display_focus_mm - items::FOCUS_MIN_MM)
                 / (items::FOCUS_MAX_MM - items::FOCUS_MIN_MM))
                 .clamp(0.0, 1.0)
                 * 100.0;
             let fv_ok = defocus <= 1.5;
+            let error_mm = display_focus_mm - filter_shift - items::best_focus_mm(ep_kind);
             let fv_key = (
                 (focus_vernier_alpha * 100.0).round() as i32,
                 (focus_pct * 10.0).round() as i32,
-                (display_focus_mm * 10.0).round() as i32,
+                (error_mm * 100.0).round() as i32,
                 fv_ok,
             );
             if self.hud.focus_vernier_key != fv_key {
                 self.hud.focus_vernier_key = fv_key;
                 page.set("focus_vernier_alpha", format!("{focus_vernier_alpha:.3}"));
                 page.set("focus_vernier_pos", format!("{focus_pct:.2}%"));
-                page.set("focus_vernier_mm", format!("{display_focus_mm:.1} mm"));
+                let direction = if fv_ok {
+                    "Sharp"
+                } else if error_mm > 0. {
+                    "Focus in"
+                } else {
+                    "Focus out"
+                };
+                page.set(
+                    "focus_vernier_mm",
+                    format!("{display_focus_mm:.2} mm · {error_mm:+.2} · {direction}"),
+                );
                 page.set("focus_vernier_ok", if fv_ok { "ok" } else { "" });
             }
         }
@@ -5609,6 +5677,7 @@ impl View for TelescopeView {
             watch_open: self.watch_open,
             eq_level,
             eq_polar,
+            observation_sequence: observation_notice.sequence,
             pad_notice: pad.notice,
             pad_screen: pad.screen,
             curtain_bits: house_life.curtain_target_bits,
@@ -5686,6 +5755,7 @@ impl View for TelescopeView {
                     (self.red_dot_brightness * 100.0).round() as u32,
                     obs_prog.sensor_mode,
                     obs_prog.sub_count,
+                    obs_prog.total_exposure_s,
                     (obs_prog.sub_exposure_s).round() as i32,
                 ),
                 (
@@ -7233,6 +7303,11 @@ impl View for TelescopeView {
             &house_life,
             field_tools,
             target,
+            if target.primary.is_none() && target.drop.is_some() {
+                standing.and_then(|eye| items::visual_back_blocker(world, me, eye))
+            } else {
+                None
+            },
             !menu_open,
             top_prompt,
         );
@@ -7538,6 +7613,7 @@ mod wave16_art_direction_tests {
         );
         obs.sensor_mode = SensorMode::HAlpha.as_u8();
         obs.sub_count = 12;
+        obs.total_exposure_s = 90;
         obs.sub_exposure_s = 15.0;
         obs.stack_snr = 14.2;
         obs.sensor_temp_c = -10.0;
@@ -7552,6 +7628,7 @@ mod wave16_art_direction_tests {
         );
         assert!(
             cam_mini.contains("12 subs")
+                && cam_mini.contains("90s total")
                 && cam_mini.contains("15s")
                 && cam_mini.contains("SNR 14.2")
                 && cam_mini.contains("-10°C")

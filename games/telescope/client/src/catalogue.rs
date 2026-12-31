@@ -22,7 +22,7 @@ pub const OPTIC_CATADIOPTRIC: u8 = 3;
 
 /// Optical conditions for a single view. Defaults give the live, unfiltered sky.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct SkyRenderParams {
+pub struct SkyRenderParams<'a> {
     /// 0 leaves the design unspecified. Eyepiece choice alone does not identify the tube.
     pub optic_design: u8,
     pub defocus_arcsec: f32,
@@ -42,13 +42,16 @@ pub struct SkyRenderParams {
     pub sensor_mode: u8,
     /// Accumulated live-stack depth (`ln(1 + sub_count)`, `0.0` for live visual / single frame).
     pub stack_depth: f32,
+    /// Width / height of the live sensor viewport.
+    pub aspect: f32,
+    pub preview: Option<&'a telescope_shared::astro_cam::ObservatoryProgress>,
     /// Additional Milky Way vividness boost for dark-sky observing sites (`0.0` Backyard → `1.0` Bortle 1).
     pub site_milky_way: f32,
     /// Measured camera stack elongation. Zero and unity both mean round stars.
     pub star_elongation: f32,
 }
 
-impl SkyRenderParams {
+impl SkyRenderParams<'_> {
     // Only add tube signatures when the view supplies a design or seeing.
     fn simulate_optics(self) -> bool {
         matches!(self.optic_design, OPTIC_NEWTONIAN | OPTIC_ACHROMAT | OPTIC_CATADIOPTRIC)
@@ -112,7 +115,7 @@ pub struct Catalogue {
     globes: [(MeshId, Quat); 3],
     phase_globe: MeshId,
     ice_giant: MeshId,
-    deep: Pack,
+    pub(super) deep: Pack,
     atlas: Vec<Deep>,
     gaia: Vec<GaiaField>,
     doubles: Vec<Star>,
@@ -784,7 +787,7 @@ const DOME_RADIUS: f32 = 135.;
 // catalogue coordinates and the dot product at the field stop as well.
 const MARGIN: f32 = 0.012;
 
-struct Field {
+struct Field<'a> {
     optic: Optic,
     sensor: SensorMode,
     pole: Vec3,
@@ -793,16 +796,16 @@ struct Field {
     up: Vec3,
     slope: f32,
     edge: f32,
-    params: SkyRenderParams,
+    params: SkyRenderParams<'a>,
 }
 
-impl Field {
+impl<'a> Field<'a> {
     #[cfg(test)]
     fn new(eye: Eye, optic: Optic, defocus_arcsec: f32) -> Self {
         Self::with_params(eye, optic, SkyRenderParams { defocus_arcsec, ..Default::default() })
     }
 
-    fn with_params(eye: Eye, optic: Optic, mut params: SkyRenderParams) -> Self {
+    fn with_params(eye: Eye, optic: Optic, mut params: SkyRenderParams<'a>) -> Self {
         use telescope_shared::items::{PART_BURROW_127, PART_MERIDIAN_8};
         if let Optic::Custom { tube_kind, .. } | Optic::Camera { tube_kind, .. } = optic
             && matches!(tube_kind, PART_BURROW_127 | PART_MERIDIAN_8)
@@ -881,8 +884,21 @@ impl Field {
         }
     }
 
+    fn aspect(&self) -> f32 {
+        if self.params.aspect > 0. { self.params.aspect } else { 16. / 9. }
+    }
+
     fn contains(&self, dir: Vec3, margin: f32) -> bool {
         let depth = dir.dot(self.forward);
+        if self.optic.is_camera() {
+            // Project onto the sensor plane. Include the limb or at least two pixels
+            // of the stellar PSF, including at the corners of a wide sensor.
+            let pad = margin.max(4. * self.slope / HEIGHT);
+            let height = (depth + pad) * self.slope;
+            return depth > 0.
+                && dir.dot(self.up).abs() <= height + pad
+                && dir.dot(self.right).abs() <= height * self.aspect() + pad;
+        }
         if !self.optic.is_naked_eye() {
             return depth >= self.edge;
         }
@@ -894,7 +910,7 @@ impl Field {
     }
 
     fn overlaps(&self, dir: Vec3, radius: f32) -> bool {
-        if self.optic.is_naked_eye() {
+        if self.optic.is_naked_eye() || self.optic.is_camera() {
             self.contains(dir, radius)
         } else {
             dir.dot(self.forward) >= cos(self.optic.field() * 0.5 + radius)
@@ -2571,7 +2587,11 @@ impl Catalogue {
             self.bright.iter().copied().take_while(|s| s.magnitude < faintest).for_each(visit);
             return;
         }
-        let radius = field.optic.field() * 0.51 + MARGIN;
+        let radius = if field.optic.is_camera() {
+            field.slope * field.aspect().hypot(1.)
+        } else {
+            field.optic.field() * 0.51
+        } + MARGIN;
         let mut nearby = Vec::new();
         let members = trapezium();
         // Keep the same component positions in the binoculars, finder
@@ -2947,7 +2967,29 @@ impl Catalogue {
                 * calibration
                 * spectral_boost
                 * stack_lift;
+            // Preview only. Normalize against white and preserve HDR highlights.
+            let glow = if let Some(obs_prog) = field.params.preview
+                && glow < 1.
+            {
+                obs_prog.preview_stretch(glow)
+            } else {
+                glow
+            };
             let glow = field.diffuse_glow(glow);
+            // Compact nuclei, lobes and shells already include sky brightness, air
+            // and adaptation in glow. The extra broad-halo stray-light suppression
+            // used to extinguish their high-power profiles in the illuminated yard.
+            let compact = !field.optic.is_camera()
+                && field.optic.is_eyepiece()
+                && matches!(object.name, "M31" | "M27" | "M57");
+            // Recover some contrast as the exit pupil darkens the background.
+            // Combined with the scotopic term, the recovered light still falls
+            // as pupil area to the power 0.10 (0.42 - 0.32).
+            let structure_gain = if compact {
+                structure_gain + (1. - structure_gain) * 0.32 * powf(field.pupil_area(), -0.32)
+            } else {
+                structure_gain
+            };
             let radius = DEEP_DISTANCE * tan(object.half);
             let neutral = Vec3::new(0.92, 0.98, 1.);
             let ivory = Vec3::new(1., 0.93, 0.79);
@@ -2982,6 +3024,7 @@ impl Catalogue {
                 }
             }
             let glow = glow * (1. - split);
+            let dark = if compact && object.name == "M57" { dark.max(0.85) } else { dark };
             let mut cloud = |centre: Vec3, arcmin: f32, color, fraction: f32| {
                 let radius = arcmin * ARCMIN;
                 if dark > 0. && field.overlaps(centre, radius) {
@@ -3120,14 +3163,15 @@ impl Catalogue {
         for (i, bv) in [0.9, 0.65, 1.45, 0.85, 1., 0.1, 0.].into_iter().enumerate() {
             let index = i + 1;
             let (dir, mag) = sky.body(index);
-            if dir.y <= 0. || !field.contains(dir, 0.) || dir.dot(sky.moon) > cos(sky.radius(0)) {
+            let angular = sky.body_radius(index);
+            let limb = if index == 5 { 2.4 * angular } else { angular };
+            if dir.y <= 0. || !field.overlaps(dir, limb) || dir.dot(sky.moon) > cos(sky.radius(0)) {
                 continue;
             }
             let stops = limit - mag - extinction(dir.y);
             if stops <= -0.75 {
                 continue;
             }
-            let angular = sky.body_radius(index);
             let radius = tan(angular);
             let pixels = radius * HEIGHT / field.slope;
             let core = field.point(dir * BODY_DISTANCE, bv, mag, stops);
@@ -3732,6 +3776,53 @@ mod tests {
                 assert!(a.0 > b.0 && a.1 > b.1);
                 assert!((b.0 / a.0 - ratio * ratio).abs() < 1e-5);
                 assert!((b.1 / a.1 - ratio * ratio).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn default_yard_compact_profiles_survive_9mm_barlow_and_dim_with_pupil() {
+        use telescope_shared::{astro_cam::SiteId, house_state::HouseLights, items::*, seasons::NightConfig};
+        let lights = HouseLights::default();
+        let sky = SkyState::at_site(
+            0.,
+            lights.stray_lamps(true),
+            lights.adapt,
+            NightConfig::default(),
+            SiteId::BackyardPatio,
+        );
+        let catalogue = deep_catalogue();
+        for name in ["M31", "M27", "M57"] {
+            let dir = sky.to_world(object_data(name).eq);
+            let north = sky.axes[2].along_plane(dir).direction().unwrap();
+            let east = north.cross(dir);
+            for tube in [PART_BIG_TUB_8, PART_LARKSPUR_80, PART_BURROW_127, PART_MERIDIAN_8] {
+                let values = [
+                    (PART_EYEPIECE_32, false),
+                    (PART_EYEPIECE_32, true),
+                    (PART_EYEPIECE_9, false),
+                    (PART_EYEPIECE_9, true),
+                ]
+                .map(|(ep, barlow)| {
+                    let optic = eyepiece(tube, ep, barlow);
+                    let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+                    let field = Field::new(scene.eye, optic, 0.);
+                    catalogue.deep_sky(&mut scene, &sky, &field, field.limit(&sky));
+                    let sample = |offset| profile(&scene.puffs, (dir + offset * ARCSEC) * DEEP_DISTANCE);
+                    match name {
+                        "M27" => sample((north * 0.97 + east * 0.24) * 111.),
+                        "M57" => (0..64)
+                            .map(|i| {
+                                let (s, c) = sin_cos(TAU * i as f32 / 64.);
+                                sample((north * c + east * s) * 23.)
+                            })
+                            .fold(0., f32::max),
+                        _ => sample(Vec3::ZERO),
+                    }
+                });
+                println!("yard {name} tube {tube} profile {values:?}");
+                assert!(values.windows(2).all(|y| y[0] > y[1]));
+                assert!(values[3] > 0.0033);
             }
         }
     }

@@ -75,6 +75,13 @@ component! {
         tube: Entity = Entity::NONE,
     }
 
+    /// Per-observer command feedback. Sequence allows repeated identical rejections.
+    pub struct ObservationNotice: nearby {
+        sequence: u8 = 0,
+        reason: u8 = 0,
+        interruption: u8 = 0,
+    }
+
     pub struct Aim: nearby predicted {
         az: f32 = 0.0,
         alt: f32 = 0.0,
@@ -94,6 +101,8 @@ pub const AIM_CAP_ON: u32 = 4;
 pub const AIM_BAHTINOV: u32 = 8;
 pub const AIM_TRACKING: u32 = 16;
 pub const AIM_CROUCHED: u32 = 32;
+const AIM_FROM_TERMINAL: u32 = 1 << 14;
+const SIGHT_ORIGIN: u32 = AIM_FROM_GRAB | AIM_FROM_TERMINAL;
 pub const AIM_FROM_GRAB: u32 = 64;
 pub const AIM_RED_DOT: u32 = 128;
 pub const AIM_BURROW: u32 = 1 << 8;
@@ -769,6 +778,27 @@ pub struct TargetInfo {
     pub drop: Option<items::ItemAction>,
 }
 
+/// Trace the optical axis through yard solids, excluding the observing rig itself.
+pub fn clear_view(
+    world: &World,
+    player: Entity,
+    tube: Entity,
+    aim: Aim,
+    optics: &optics_sim::RigOptics,
+) -> bool {
+    let Some(mut origin) = world.get::<Spot>(tube).copied() else { return false };
+    let axis = if aim.view == 1 { optics.apply_finder_offset(aim.tube()) } else { aim.tube() };
+    if aim.view == VIEW_BINOS {
+        origin.at.y += f64::from(world.get_or_default::<Legs>(player).eyes);
+    } else if aim.is_eq_mounted() && optics.goto_obstructed() {
+        return false;
+    }
+    let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(player);
+    world
+        .derived_before::<Space>()
+        .is_some_and(|space| space.ray(world, &origin, axis.forward() * 60., what).is_none())
+}
+
 fn ray_obb(origin: Vec3, dir: Vec3, solid: &Solid, pad: f32) -> Option<f32> {
     items::ray_obb(origin, dir, solid.middle, solid.turn, solid.size, pad, 1.85)
 }
@@ -1298,6 +1328,7 @@ impl Game for Telescope {
         world.register::<Rig>();
         world.register::<SkyClock>();
         world.register::<Aim>();
+        world.register::<ObservationNotice>();
     }
 
     fn prepare(world: &mut World) {
@@ -1362,12 +1393,12 @@ impl Game for Telescope {
             }
         } else if aim.is_pad() {
             if aim.pressed & LEAVE != 0 || command == GuideCommand::ClosePad {
-                aim.flags &= !AIM_FROM_GRAB;
+                aim.flags &= !SIGHT_ORIGIN;
                 aim.view = 0;
             }
         } else if aim.is_workbench() {
             if aim.pressed & LEAVE != 0 || command == GuideCommand::CloseWorkbench {
-                aim.flags &= !AIM_FROM_GRAB;
+                aim.flags &= !SIGHT_ORIGIN;
                 aim.view = 0;
             }
         } else if aim.is_eq_setup() {
@@ -1381,7 +1412,7 @@ impl Game for Telescope {
                 seconds,
             });
             if aim.pressed & LEAVE != 0 {
-                aim.flags &= !AIM_FROM_GRAB;
+                aim.flags &= !SIGHT_ORIGIN;
                 aim.view = 0;
             }
         } else {
@@ -1435,9 +1466,11 @@ impl Game for Telescope {
             }
             if aim.pressed & WIDE != 0 {
                 if aim.view == 3 {
-                    let from_grab = (aim.flags & AIM_FROM_GRAB) != 0;
-                    aim.flags &= !AIM_FROM_GRAB;
-                    aim.view = if from_grab {
+                    let origin = aim.flags & SIGHT_ORIGIN;
+                    aim.flags &= !SIGHT_ORIGIN;
+                    aim.view = if origin == AIM_FROM_TERMINAL {
+                        if aim.has_cmos() { VIEW_CAMERA } else { 2 }
+                    } else if origin == AIM_FROM_GRAB {
                         VIEW_GRAB
                     } else if aim.has_finder != 0 {
                         1
@@ -1449,16 +1482,17 @@ impl Game for Telescope {
                         VIEW_GRAB
                     };
                 } else {
-                    if aim.view == VIEW_GRAB {
-                        aim.flags |= AIM_FROM_GRAB;
-                    } else {
-                        aim.flags &= !AIM_FROM_GRAB;
-                    }
+                    aim.flags &= !SIGHT_ORIGIN;
+                    aim.flags |= match aim.view {
+                        VIEW_GRAB => AIM_FROM_GRAB,
+                        2 | VIEW_CAMERA => AIM_FROM_TERMINAL,
+                        _ => 0,
+                    };
                     aim.view = 3;
                 }
             }
             if aim.pressed & USE != 0 {
-                aim.flags &= !AIM_FROM_GRAB;
+                aim.flags &= !SIGHT_ORIGIN;
                 aim.view = match aim.view {
                     1 => {
                         if aim.has_cmos() {
@@ -1501,7 +1535,7 @@ impl Game for Telescope {
                 };
             }
             if aim.pressed & LEAVE != 0 {
-                aim.flags &= !AIM_FROM_GRAB;
+                aim.flags &= !SIGHT_ORIGIN;
                 aim.view = 0;
             }
         }

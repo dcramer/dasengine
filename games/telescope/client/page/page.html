@@ -429,6 +429,7 @@
 
   /* Sleek Cooled CMOS/IR Observatory Instrument Strip (VIEW_CAMERA) */
   #astro_cam {
+    anchor-name:--camera-strip;
     position:fixed; left:50%; bottom:18px; transform:translateX(-50%);
     width:min(768px, calc(100vw - 44px));
     padding:10px 16px 11px; box-sizing:border-box; border-radius:14px;
@@ -527,7 +528,7 @@
     border-left-color:var(--mark); background:color-mix(in srgb, var(--sel) 78%, transparent)
   }
 
-  /* Auto-fading translucent eyepiece micro-vernier drawtube focus strip */
+  /* Drawtube focus strip, shared by the eyepiece and the live sensor. */
   #focus-vernier {
     position:fixed; left:50%; bottom:68px; transform:translateX(-50%);
     display:flex; align-items:center; gap:10px;
@@ -538,6 +539,11 @@
     opacity:var(--fv-alpha, 0); transition:opacity 120ms linear;
     font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums; color:var(--hud); z-index:11
+  }
+  /* Keep the vernier clear of the console even when its controls wrap. */
+  #astro_cam:not([hidden]) ~ #focus-vernier {
+    bottom:240px;
+    bottom:calc(anchor(--camera-strip top) + 10px)
   }
   #focus-vernier .fv-scale { display:flex; align-items:center; gap:6px }
   #focus-vernier .fv-end { font-size:10px; color:var(--hud2); opacity:0.78 }

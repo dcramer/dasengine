@@ -156,21 +156,75 @@ pub fn target_hash(target_id: &str) -> u32 {
     if h == 0 { 1 } else { h }
 }
 
+/// Reasons the server can refuse an observation or a pointing command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ObservationIssue {
+    BelowHorizon = 1,
+    NoCamera,
+    Capped,
+    Obstructed,
+    LowAltitude,
+    Defocused,
+    OffTarget,
+}
+
+impl ObservationIssue {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::BelowHorizon => "Target is below the horizon. Choose a visible target or advance time.",
+            Self::NoCamera => "Fit the CMOS camera and open its live view",
+            Self::Capped => "Remove the objective cap before exposing",
+            Self::Obstructed => "View obstructed. Move to a clear line of sight",
+            Self::LowAltitude => "Point the camera above the horizon",
+            Self::Defocused => "Focus the camera until stars are sharp",
+            Self::OffTarget => "Center a guide target on the sensor",
+        }
+    }
+
+    pub fn from_code(code: u8) -> Option<Self> {
+        use ObservationIssue::*;
+        [BelowHorizon, NoCamera, Capped, Obstructed, LowAltitude, Defocused, OffTarget]
+            .into_iter()
+            .find(|issue| *issue as u8 == code)
+    }
+}
+
 /// Actionable error type explaining what went wrong and how to fix it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ObservatoryError {
+    Observation(ObservationIssue),
     /// Attempted to travel to an observing site that has not been unlocked yet.
-    SiteLocked { site: SiteId, required_quest: Option<QuestId>, credit_option: Option<u32> },
+    SiteLocked {
+        site: SiteId,
+        required_quest: Option<QuestId>,
+        credit_option: Option<u32>,
+    },
     /// Attempted to buy a credit-unlockable site without enough credits.
-    InsufficientCredits { site: SiteId, have: u32, need: u32 },
+    InsufficientCredits {
+        site: SiteId,
+        have: u32,
+        need: u32,
+    },
     /// Attempted to buy a quest-only site with credits.
-    SiteRequiresQuest { site: SiteId, quest: QuestId },
+    SiteRequiresQuest {
+        site: SiteId,
+        quest: QuestId,
+    },
     /// Attempted to purchase a site that is already unlocked.
-    AlreadyUnlocked { site: SiteId },
+    AlreadyUnlocked {
+        site: SiteId,
+    },
     /// Tried to log the Double-Double split at insufficient magnification.
-    InsufficientPowerForDoubleDouble { power: f32, min_power: f32 },
+    InsufficientPowerForDoubleDouble {
+        power: f32,
+        min_power: f32,
+    },
     /// Tried to log the Double-Double split in unsteady seeing too poor to separate 2.3″ pairs.
-    PoorSeeingForDoubleDouble { seeing_arcsec: f32, max_seeing_arcsec: f32 },
+    PoorSeeingForDoubleDouble {
+        seeing_arcsec: f32,
+        max_seeing_arcsec: f32,
+    },
     /// Supplied a non-finite or non-positive simulation parameter.
     InvalidInput(&'static str),
 }
@@ -178,6 +232,7 @@ pub enum ObservatoryError {
 impl fmt::Display for ObservatoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            Self::Observation(issue) => f.write_str(issue.message()),
             Self::SiteLocked { site, required_quest, credit_option } => {
                 write!(f, "{} is still locked.", site.spec().name)?;
                 match (required_quest, credit_option) {
@@ -704,28 +759,28 @@ pub fn validate_capture(
     sky: &SkyState,
     unobstructed: bool,
 ) -> Result<&'static guide::TargetSpec, ObservatoryError> {
-    use ObservatoryError::InvalidInput;
+    use ObservatoryError::Observation;
     let optic = aim.optic();
     if !optic.is_camera() || !aim.has_cmos() {
-        return Err(InvalidInput("fit the CMOS camera and open its live view"));
+        return Err(Observation(ObservationIssue::NoCamera));
     }
     if aim.cap_blocked() {
-        return Err(InvalidInput("remove the objective cap before exposing"));
-    }
-    if !unobstructed {
-        return Err(InvalidInput("move to a clear line of sight"));
+        return Err(Observation(ObservationIssue::Capped));
     }
     if !aim.alt.is_finite() || aim.alt <= 0. || aim.alt > PI * 0.5 {
-        return Err(InvalidInput("point the camera above the horizon"));
+        return Err(Observation(ObservationIssue::LowAltitude));
+    }
+    if !unobstructed {
+        return Err(Observation(ObservationIssue::Obstructed));
     }
     let blur = items::tube_defocus_arcsec(aim.tube_kind(), items::PART_CMOS_CAMERA, aim.focus_mm);
     if !blur.is_finite() || blur > guide::MAX_LOG_DEFOCUS_ARCSEC {
-        return Err(InvalidInput("focus the camera until stars are sharp"));
+        return Err(Observation(ObservationIssue::Defocused));
     }
     let radius = optic.field() * 0.5;
     guide::nearest_visible_target(aim.tube().forward(), sky, 0., |_, _| radius)
         .map(|idx| &guide::TARGETS[idx])
-        .ok_or(InvalidInput("center a guide target on the sensor"))
+        .ok_or(Observation(ObservationIssue::OffTarget))
 }
 
 /// Detailed physical radiometry report produced by capturing a single live-stack sub-frame.

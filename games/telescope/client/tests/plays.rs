@@ -3,14 +3,12 @@ use das_asset::POINT_BYTES;
 use das_forces::Moving;
 use das_game::Lamp;
 use das_math::{Vec3, acos, asin, atan2, cos, sin};
-use das_movement::{Legs, Walker};
+use das_movement::Legs;
 use das_physics::{Collider, Form, Placed, Space, What, gap, layer};
 use das_place::Spot;
-use das_render::{Card, MeshId, Packed, PuffKind, SkinNumber, named};
-use das_try::Play;
-use std::{collections::BTreeMap, io::Read, sync::Arc};
+use das_render::{MeshId, PuffKind, named};
+use std::io::Read;
 use telescope_client::TelescopeView;
-use telescope_server::TelescopeRules;
 use telescope_shared::{
     AIM_BURROW, AIM_DIAGONAL, AIM_LARKSPUR, AIM_TRACKING, Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand,
     Observing, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE,
@@ -25,8 +23,8 @@ use telescope_shared::{
         RUBBER_DUCK_POS, SeatId,
     },
     house_state::{
-        DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
-        LIGHT_BED, LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
+        DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseLights, HouseToys, LIGHT_ALL, LIGHT_BED,
+        LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
     },
     inspect_target,
     items::{
@@ -59,29 +57,8 @@ use telescope_shared::{
     },
 };
 
-type Game = Play<TelescopeView, TelescopeRules>;
-
-struct TestCard<'a> {
-    skins: usize,
-    next: u32,
-    made: &'a mut BTreeMap<MeshId, Arc<Packed>>,
-}
-
-impl Card for TestCard<'_> {
-    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
-        self.skins += 1;
-        Ok(SkinNumber::new(self.skins - 1))
-    }
-
-    fn fill_skin(&mut self, _: (SkinNumber, bool), _: usize, _: &das_asset::Size) {}
-
-    fn add_packed(&mut self, mesh: &Packed) -> MeshId {
-        let id = MeshId::made(100 + self.next);
-        self.next += 1;
-        self.made.insert(id, Arc::new(mesh.clone()));
-        id
-    }
-}
+mod support;
+use support::*;
 
 fn load_gear_meshes(game: &mut Game) {
     let mut bytes = Vec::new();
@@ -215,13 +192,11 @@ fn workshop_state(game: &Game) -> WorkshopState {
     items::workshop_state(&game.host.world).expect("WorkshopState must be spawned on root")
 }
 
-fn observatory_progress(game: &Game) -> ObservatoryProgress {
-    items::observatory_progress(&game.host.world).expect("ObservatoryProgress must be spawned on root")
-}
-
-fn ask_ui(game: &mut Game, action: &str) {
-    game.seats[0].controls.asked.push(action.to_owned());
+fn focus_camera_on(game: &mut Game, id: &str) {
+    game.seats[0].controls.wheel = (items::best_focus_mm(PART_CMOS_CAMERA) - aim(game).focus_mm) * 2.;
     game.steps(12);
+    ask_ui(game, &format!("dbg_slew {}", guide::find_target(id).unwrap().0));
+    assert!((aim(game).focus_mm - items::best_focus_mm(PART_CMOS_CAMERA)).abs() < 0.01);
 }
 
 fn house_life(game: &Game) -> HouseLife {
@@ -229,25 +204,8 @@ fn house_life(game: &Game) -> HouseLife {
     *game.host.world.get::<HouseLife>(root).unwrap()
 }
 
-fn rig_optics(game: &Game) -> RigOptics {
-    items::rig_optics(&game.host.world).expect("RigOptics missing on server root")
-}
-
 fn rig_fasteners(game: &Game) -> RigFasteners {
     items::rig_fasteners(&game.host.world).expect("RigFasteners missing on server root")
-}
-
-fn goto_pad(game: &Game) -> GotoPad {
-    items::goto_pad(&game.host.world).expect("GotoPad missing on server root")
-}
-
-fn night_config(game: &Game) -> NightConfig {
-    items::night_config(&game.host.world).expect("NightConfig missing on server root")
-}
-
-fn pad_click(game: &mut Game, cmd: &str) {
-    game.seats[0].controls.asked.push(cmd.to_owned());
-    game.steps(14);
 }
 
 /// Completes a real 1-Star alignment via the interactive GoTo hand controller (`VIEW_PAD`)
@@ -275,25 +233,7 @@ fn quick_one_star_align(game: &mut Game) {
     }
     game.until("1-Star align rough slew finishes", 1800, |g| !rig_optics(g).goto_active);
     game.steps(4);
-    // Center the alignment star in the eyepiece before pressing Enter so 1-Star calibrates real home error!
-    let star_idx = goto_pad(game).target_index as usize;
-    if let Some(star) = telescope_shared::goto_pad::ALIGN_STARS.get(star_idx) {
-        let sky = SkyState::at_site(
-            f64::from(lights(game).elapsed),
-            0.0,
-            lights(game).adapt,
-            night_config(game),
-            observatory_progress(game).site(),
-        );
-        let (true_az, true_alt) = angles(star.world_dir(&sky));
-        let lark = gear_entity(game, PART_LARKSPUR_80);
-        if let Some(mut tg) = game.host.world.get_mut::<GearItem>(lark) {
-            tg.az = true_az;
-            tg.alt = true_alt;
-        }
-        items::sync_fitted_transforms(&mut game.host.world);
-        game.steps(4);
-    }
+    center_alignment_star(game);
     pad_click(game, "pad_enter"); // confirm star alignment -> 1-STAR OK
     assert_eq!(goto_pad(game).alignment_mode(), AlignmentMode::OneStar);
     pad_click(game, "pad_close");
@@ -487,61 +427,6 @@ fn walk(game: &mut Game, key: &str, ticks: u32) {
     hold(game, &[key], ticks);
 }
 
-fn face(game: &mut Game, at: Vec3) {
-    let me = &game.seats[0];
-    let body = me.spot();
-    let eye_h = me.world().get::<Legs>(me.session.me).map_or(STAND_EYES, |l| l.eyes);
-    let delta = at - body.at.narrow() - Vec3::Y * eye_h;
-    let local = body.turn.inverse().turn(delta);
-    let left = atan2(-local.x, -local.z);
-    let up = atan2(local.y, local.along_plane(Vec3::Y).length())
-        - me.world().get_or_default::<Walker>(me.session.me).pitch;
-    for _ in 0..8 {
-        game.seats[0].turn(left / 8.0, up / 8.0);
-        game.steps(2);
-    }
-}
-
-fn walk_to(game: &mut Game, goal: Vec3) {
-    for _ in 0..540 {
-        let feet = game.seats[0].spot().at.narrow();
-        let delta = (goal - feet).along_plane(Vec3::Y);
-        if delta.length() < 0.22 {
-            break;
-        }
-        let body = game.seats[0].spot();
-        let local = body.turn.inverse().turn(delta);
-        let left = atan2(-local.x, -local.z);
-        let pitch = game.seats[0].world().get_or_default::<Walker>(game.seats[0].session.me).pitch;
-        game.seats[0].turn(left.clamp(-0.2, 0.2), (-0.06 - pitch).clamp(-0.1, 0.1));
-        if left.abs() < 0.35 {
-            game.seats[0].hold(&["KeyW"]);
-        } else {
-            game.seats[0].hold(&[]);
-        }
-        game.step();
-    }
-    game.seats[0].hold(&[]);
-    game.steps(10);
-    let feet = game.seats[0].spot().at.narrow();
-    assert!(
-        (goal - feet).along_plane(Vec3::Y).length() < 0.35,
-        "did not reach {goal:?}, stopped at {feet:?}"
-    );
-}
-
-fn press_e_at(game: &mut Game, at: Vec3, expect: &str) {
-    face(game, at);
-    let prompt = game.seats[0].page.value("prompt");
-    assert!(
-        prompt.contains(expect),
-        "expected prompt containing '{expect}', got '{prompt}' at {:?}",
-        game.seats[0].spot()
-    );
-    game.seats[0].press("KeyE");
-    game.steps(12);
-}
-
 fn press_x_at(game: &mut Game, at: Vec3, expect: &str) {
     face(game, at);
     let prompt = game.seats[0].page.value("prompt");
@@ -554,16 +439,6 @@ fn press_x_at(game: &mut Game, at: Vec3, expect: &str) {
     game.steps(12);
 }
 
-fn lights(game: &Game) -> HouseLights {
-    let w = &game.host.world;
-    w.get_or_default::<HouseLights>(w.only::<HouseLights>().unwrap())
-}
-
-fn doors(game: &Game) -> HouseDoors {
-    let w = &game.host.world;
-    w.get_or_default::<HouseDoors>(w.only::<HouseDoors>().unwrap())
-}
-
 fn toys(game: &Game) -> HouseToys {
     let w = &game.host.world;
     w.get_or_default::<HouseToys>(w.only::<HouseToys>().unwrap())
@@ -572,35 +447,6 @@ fn toys(game: &Game) -> HouseToys {
 fn field_tools(game: &Game) -> FieldTools {
     let w = &game.host.world;
     w.get_or_default::<FieldTools>(w.only::<FieldTools>().unwrap())
-}
-
-fn aim(game: &Game) -> Aim {
-    let seat = &game.seats[0];
-    seat.world().get_or_default::<Aim>(seat.session.me)
-}
-
-fn gear_entity(game: &Game, kind: u32) -> das_entity::Entity {
-    items::find_kind(&game.host.world, kind).expect("missing gear entity")
-}
-
-fn gear_state(game: &Game, kind: u32) -> (GearItem, Spot) {
-    let e = gear_entity(game, kind);
-    (*game.host.world.get::<GearItem>(e).unwrap(), *game.host.world.get::<Spot>(e).unwrap())
-}
-
-/// Open both glazed back double doors from inside the living room and walk to the stone patio.
-fn exit_house_to_patio(game: &mut Game) {
-    walk_to(game, Vec3::new(-1.0, 0.36, -11.2));
-    press_e_at(game, door_solid(DOOR_BACK_L, 0.0).middle, "open left back door");
-    press_e_at(game, door_solid(DOOR_BACK_R, 0.0).middle, "open right back door");
-    game.until("back double doors open", 60, |g| {
-        let d = doors(g);
-        d.open_at(DOOR_BACK_L) > 0.98 && d.open_at(DOOR_BACK_R) > 0.98
-    });
-    walk_to(game, Vec3::new(-1.0, 0.36, -8.5));
-    walk_to(game, Vec3::new(-1.0, 0.36, -6.65));
-    walk_to(game, Vec3::new(-0.64, 0.02, -5.5));
-    walk_to(game, Vec3::new(0.0, 0.035, -0.7));
 }
 
 fn walk_patio_to_shed(game: &mut Game) {
@@ -5302,6 +5148,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
         game.seats[0].page.value("pad_lcd_2"),
         game.seats[0].page.value("pad_lcd_3"),
     );
+    center_alignment_star(&mut game);
     pad_click(&mut game, "pad_enter"); // confirm star alignment!
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::OneStar);
     assert!(game.seats[0].page.value("pad_lcd_0").contains("1-STAR OK"));
@@ -5318,6 +5165,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     }
     game.until("2-Star align Star 1 slew finishes", 1800, |g| !rig_optics(g).goto_active);
     game.steps(10);
+    center_alignment_star(&mut game);
     pad_click(&mut game, "pad_enter"); // confirm Star 1 -> PICK STAR 2/2
     assert!(game.seats[0].page.value("pad_lcd_0").contains("ALIGN STAR 2/2"));
     pad_click(&mut game, "pad_down"); // pick a well-separated 2nd bright star
@@ -5327,6 +5175,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     }
     game.until("2-Star align Star 2 slew finishes", 1800, |g| !rig_optics(g).goto_active);
     game.steps(10);
+    center_alignment_star(&mut game);
     pad_click(&mut game, "pad_enter"); // confirm Star 2 -> 2-STAR OK!
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::TwoStar);
     assert!(game.seats[0].page.value("pad_lcd_0").contains("2-STAR OK"));
@@ -6456,6 +6305,8 @@ fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
     let m42_idx = guide::find_target("M42").unwrap().0;
     ask_ui(&mut game, &format!("target {m42_idx}"));
     ask_ui(&mut game, "moon_new");
+    ask_ui(&mut game, "night_winter");
+    focus_camera_on(&mut game, "M42");
     for _ in 0..14 {
         ask_ui(&mut game, "cam_sub");
     }
@@ -6743,6 +6594,7 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     game.until("clear alignment star arrives", 1800, |g| !rig_optics(g).goto_active);
     game.steps(4);
     assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+    center_alignment_star(&mut game);
     pad_click(&mut game, "pad_enter");
     assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::OneStar);
 }
@@ -7432,6 +7284,7 @@ fn wave14d_cmos_camera_grain_denoising_with_tec_and_stacking() {
         "regulated -10°C sensor must drop grain further: {g_cooled_0} vs {g_cooling}"
     );
 
+    focus_camera_on(&mut game, "M13");
     // Stack subframes (1 -> 4 -> 12): grain drops monotonically by 1 / sqrt(1 + sub_count)!
     ask_ui(&mut game, "cam_sub");
     let g_sub1 = game.seats[0].scene.as_ref().unwrap().look.grain;
@@ -9853,38 +9706,57 @@ fn wave25c_big_tub_close_place_drop_zero_shove_and_f9_trapezium_68_of_68() {
         game.seats[0].controls.asked.push(cmd.to_owned());
         game.steps(16);
 
-        let root = game.host.world.only::<HouseLights>().unwrap();
-        let lights = *game.host.world.get::<HouseLights>(root).unwrap();
-        let night_cfg = items::night_config(&game.host.world).unwrap_or_default();
-        let sky = SkyState::at_night(f64::from(lights.elapsed), 0.0, lights.adapt, night_cfg);
+        // Interior planets can rise only shortly before dawn.
+        for minutes in [0, 270, 270] {
+            if minutes > 0 {
+                ask_ui(&mut game, &format!("wait {minutes}"));
+            }
+            let root = game.host.world.only::<HouseLights>().unwrap();
+            let lights = *game.host.world.get::<HouseLights>(root).unwrap();
+            let night_cfg = items::night_config(&game.host.world).unwrap_or_default();
+            let sky = SkyState::at_night(f64::from(lights.elapsed), 0.0, lights.adapt, night_cfg);
 
-        for idx in 0..guide::debug_target_count() {
-            let spec = guide::debug_target(idx).expect("target in bounds");
-            if verified_ids.contains(spec.id) {
-                continue;
+            for idx in 0..guide::debug_target_count() {
+                let spec = guide::debug_target(idx).expect("target in bounds");
+                if verified_ids.contains(spec.id) {
+                    continue;
+                }
+                let (alt_deg, _) = guide::alt_az_deg(guide::target_direction(spec, &sky));
+                // A Point below the horizon must warn and leave the telescope still.
+                // Visit that target again above the horizon in a later season.
+                if alt_deg <= 0. {
+                    if alt_deg >= -3. {
+                        let before = aim(&game).tube();
+                        ask_ui(&mut game, &format!("dbg_slew {idx}"));
+                        assert_eq!(aim(&game).tube(), before);
+                        assert!(game.seats[0].page.value("toast_text").contains("below the horizon"));
+                    }
+                    continue;
+                }
+                game.seats[0].controls.asked.push(format!("dbg_slew {idx}"));
+                game.steps(16);
+                let crosshair = game.seats[0].page.value("dbg_crosshair").to_owned();
+                let json = game.seats[0].page.value("debug_telemetry_json").to_owned();
+                let expected_id = format!("\"id\":\"{}\"", spec.id);
+                assert!(
+                    crosshair.contains(spec.id) || crosshair.contains(spec.name),
+                    "jump {idx} ({}) in {preset:?} (alt={alt_deg:.1}°) failed crosshair match: {crosshair:?}",
+                    spec.id
+                );
+                assert!(
+                    json.contains(&expected_id),
+                    "jump {idx} ({}) in {preset:?} failed telemetry JSON id match: {json}",
+                    spec.id
+                );
+                verified_ids.insert(spec.id);
             }
-            let (alt_deg, _) = guide::alt_az_deg(guide::target_direction(spec, &sky));
-            if alt_deg < -3.0 {
-                continue;
-            }
-            game.seats[0].controls.asked.push(format!("dbg_slew {idx}"));
-            game.steps(16);
-            let crosshair = game.seats[0].page.value("dbg_crosshair").to_owned();
-            let json = game.seats[0].page.value("debug_telemetry_json").to_owned();
-            let expected_id = format!("\"id\":\"{}\"", spec.id);
-            assert!(
-                crosshair.contains(spec.id) || crosshair.contains(spec.name),
-                "jump {idx} ({}) in {preset:?} (alt={alt_deg:.1}°) failed crosshair match: {crosshair:?}",
-                spec.id
-            );
-            assert!(
-                json.contains(&expected_id),
-                "jump {idx} ({}) in {preset:?} failed telemetry JSON id match: {json}",
-                spec.id
-            );
-            verified_ids.insert(spec.id);
         }
     }
+    for idx in 0..guide::debug_target_count() {
+        let id = guide::debug_target(idx).unwrap().id;
+        assert!(verified_ids.contains(id), "missing {id}");
+    }
+    assert_eq!(verified_ids.len(), guide::debug_target_count());
     println!("E2E verified {}/{} catalog debug jumps", verified_ids.len(), guide::debug_target_count());
     for must in ["Trapezium", "M42", "NGC869", "Castor", "Almach"] {
         assert!(verified_ids.contains(must), "expected E2E jump verification for {must}");
@@ -10212,25 +10084,6 @@ fn alignment_rig(head: u32, residual: f32, ep: u32) -> Game {
     game
 }
 
-fn alignment_sky(game: &Game) -> SkyState {
-    SkyState::at_site(
-        f64::from(lights(game).elapsed),
-        0.,
-        1.,
-        night_config(game),
-        observatory_progress(game).site(),
-    )
-}
-
-fn finish_pad_slew(game: &mut Game) {
-    if goto_pad(game).screen() == PadScreen::MeridianFlipPrompt {
-        game.steps(90); // Read the prompt before accepting the pier change.
-        pad_click(game, "pad_enter");
-    }
-    game.until("slew complete", 1800, |g| !rig_optics(g).goto_active);
-    assert_eq!(rig_optics(game).goto_status, GOTO_ARRIVED);
-}
-
 #[test]
 fn two_star_pad_live_eyepiece_error_on_eq5_and_hm5() {
     use telescope_shared::goto_pad::{self, CatalogCategory};
@@ -10243,7 +10096,7 @@ fn two_star_pad_live_eyepiece_error_on_eq5_and_hm5() {
                 pad_click(&mut game, cmd);
             }
             for name in ["Vega", "Alpheratz"] {
-                let (idx, star) = goto_pad::find_align_star(name).unwrap();
+                let (idx, _) = goto_pad::find_align_star(name).unwrap();
                 let visible = goto_pad::visible_align_stars_excluding(
                     &alignment_sky(&game),
                     (name == "Alpheratz").then_some(0),
@@ -10255,42 +10108,7 @@ fn two_star_pad_live_eyepiece_error_on_eq5_and_hm5() {
                 assert_eq!(goto_pad(&game).target_index as usize, idx);
                 finish_pad_slew(&mut game);
                 game.steps(360);
-                // Center via handset taps, choosing the largest step that won't overshoot.
-                for _ in 0..300 {
-                    let (az, alt) = angles(star.world_dir(&alignment_sky(&game)));
-                    let (tube, _) = gear_state(&game, PART_LARKSPUR_80);
-                    let dx = optics_sim::shortest_angle_diff(tube.az, az) * cos(tube.alt);
-                    let dy = alt - tube.alt;
-                    let error = dx.abs().max(dy.abs());
-                    if error < 0.005 * DEG {
-                        break;
-                    }
-                    let mut rate = goto_pad(&game).slew_rate();
-                    let mut best = 0.;
-                    let mut candidate = rate;
-                    for _ in 0..4 {
-                        let step = candidate.rad_per_sec() * goto_pad::MANUAL_TAP_DT_S;
-                        if step <= 2. * error && step > best {
-                            rate = candidate;
-                            best = step;
-                        }
-                        candidate = candidate.next();
-                    }
-                    let cmd = if rate != goto_pad(&game).slew_rate() {
-                        "pad_rate"
-                    } else if dx.abs() > dy.abs() {
-                        if dx > 0. { "pad_right" } else { "pad_left" }
-                    } else if dy > 0. {
-                        "pad_up"
-                    } else {
-                        "pad_down"
-                    };
-                    pad_click(&mut game, cmd);
-                }
-                let axis = gear_state(&game, PART_LARKSPUR_80).1.turn.forward();
-                let star_dir = star.world_dir(&alignment_sky(&game));
-                let err = atan2(axis.cross(star_dir).length(), axis.dot(star_dir)) * 60. / DEG;
-                assert!(err < 1., "{name} centering {err} arcmin");
+                center_alignment_star(&mut game);
                 pad_click(&mut game, "pad_enter");
             }
             assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::TwoStar);

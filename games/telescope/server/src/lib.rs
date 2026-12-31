@@ -14,13 +14,13 @@ use telescope_shared::{
     AIM_BAHTINOV, AIM_BARLOW, AIM_BURROW, AIM_CAP_ON, AIM_CMOS, AIM_CROUCHED, AIM_DIAGONAL, AIM_EQ_LOCKED,
     AIM_EQ_MOUNTED, AIM_LARKSPUR, AIM_MERIDIAN, AIM_RED_DOT, AIM_TRACKING, Aim, CLUTCH, CROUCH_EYES,
     CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
-    IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, PressedButtons, REMOVE, STAND_EYES,
-    STAND_HEIGHT, Telescope, USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL,
-    VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
+    IssuedCommand, LASER, LEAVE, ObservationNotice, Observing, OpticsAdjustInput, PressedButtons, REMOVE,
+    STAND_EYES, STAND_HEIGHT, Telescope, USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE,
+    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
     astro_cam::{
-        CaptureInput, ExposurePreset, ObservatoryProgress, SensorMode, SiteId, TargetSpectralClass,
-        target_hash,
+        ExposurePreset, ObservationIssue, ObservatoryError, ObservatoryProgress, SensorMode, SiteId,
     },
+    clear_view,
     eq_sim::{self, EqSetup},
     fasteners::{FastenerId, RigFasteners},
     goto_pad::{self, GotoPad, PadAction, PadKey, PadScreen, PierSide},
@@ -130,42 +130,18 @@ fn sync_quest_credits(
     obs_prog.credits = workshop.credits;
 }
 
-fn build_camera_capture_input(
-    world: &World,
-    aim: Aim,
-    field_tools: &FieldTools,
-    sky: &SkyState,
-    obs_prog: &ObservatoryProgress,
-) -> CaptureInput {
-    let dir = aim.tube().forward();
-    // Match nearest Field Guide target within 2.5°, or fall back to selected target, or generic DSO.
-    let mut best_target: Option<(f32, &guide::TargetSpec)> = None;
-    for spec in &guide::TARGETS {
-        let tdir = guide::target_direction(spec, sky);
-        let cos_sep = dir.dot(tdir).clamp(-1.0, 1.0);
-        if cos_sep > das_math::cos(2.5 * DEG) && best_target.is_none_or(|(bc, _)| cos_sep > bc) {
-            best_target = Some((cos_sep, spec));
+fn report_observation(world: &mut World, player: Entity, issue: ObservationIssue, live: bool) {
+    let mut notice = world.get_or_default::<ObservationNotice>(player);
+    if live {
+        // Report an interrupted continuous exposure once, even across many bad ticks.
+        if notice.interruption == issue as u8 {
+            return;
         }
+        notice.interruption = issue as u8;
     }
-    let chosen_id =
-        best_target.map(|(_, s)| s.id).or_else(|| field_tools.selected_spec().map(|s| s.id)).unwrap_or("M31");
-    let eq_err = items::eq_setup(world).map_or(0.08, |eq| eq.polar_error_deg());
-    let aperture_mm = items::tube_aperture_mm(aim.tube_kind());
-    let moon_phase = if sky.moon_visible() { sky.phase } else { 0.0 };
-    let altitude_deg = (aim.alt / DEG).clamp(10.0, 90.0);
-    let _ = obs_prog;
-    CaptureInput {
-        target_hash: target_hash(chosen_id),
-        target_class: TargetSpectralClass::from_target_id(chosen_id),
-        aperture_mm,
-        target_flux_scale: 1.0,
-        polar_err_deg: eq_err,
-        tracking_enabled: aim.is_tracking(),
-        unguided_drift_arcsec_s: 0.0,
-        wind_drift_arcsec_s: 0.0,
-        moon_phase,
-        altitude_deg,
-    }
+    notice.sequence = notice.sequence.wrapping_add(1);
+    notice.reason = issue as u8;
+    world.insert(player, notice);
 }
 
 fn lock_eq_clutches_for_slew(world: &mut World) {
@@ -1149,9 +1125,15 @@ impl Rules for TelescopeRules {
                         obs_prog.site(),
                     );
                     let aim_now = world.get_or_default::<Aim>(player);
-                    let input = build_camera_capture_input(world, aim_now, &field_tools, &sky, &obs_prog);
+                    let unobstructed =
+                        player == obs.player && clear_view(world, player, obs.tube, aim_now, &optics);
+                    let eq_err = items::eq_setup(world).map_or(0.08, |eq| eq.polar_error_deg());
                     let before = obs_prog.credits;
-                    let _ = obs_prog.capture_subframe(input);
+                    if let Err(ObservatoryError::Observation(issue)) =
+                        obs_prog.accept_sub(aim_now, &sky, unobstructed, eq_err)
+                    {
+                        report_observation(world, player, issue, false);
+                    }
                     sync_quest_credits(&mut workshop, &mut obs_prog, before);
                 }
                 GuideCommand::TravelToSite(raw) => {
@@ -1179,7 +1161,11 @@ impl Rules for TelescopeRules {
                         );
                         let dir = guide::target_direction(spec, &sky);
                         let (az, raw_alt) = sky::angles(dir);
-                        let alt = raw_alt.clamp(-4.0 * DEG, 89.5 * DEG);
+                        if raw_alt <= 0. {
+                            report_observation(world, player, ObservationIssue::BelowHorizon, false);
+                            continue;
+                        }
+                        let alt = raw_alt.min(89.5 * DEG);
 
                         let target_tube = (!obs.tube.is_none()
                             && world.get::<GearItem>(obs.tube).is_some_and(|g| items::is_tube(g.kind)))
@@ -1352,6 +1338,7 @@ impl Rules for TelescopeRules {
 
         // Update active EQ setup session or optical observation / grab-aiming, sidereal tracking,
         // and auto-logging of focused targets.
+        let mut camera_ticked = false;
         let mut larkspur_tracked_by_obs = false;
         if !obs.player.is_none() {
             if let Some(mut aim) = world.get::<Aim>(obs.player).copied() {
@@ -1521,7 +1508,9 @@ impl Rules for TelescopeRules {
                         night_cfg,
                         obs_prog.site(),
                     );
-                    if guide::is_magnified_optic(aim.optic()) && !aim.cap_blocked() {
+                    let unobstructed = guide::is_magnified_optic(aim.optic())
+                        && clear_view(world, obs.player, obs.tube, aim, &optics);
+                    if unobstructed && !aim.cap_blocked() {
                         let tube_kind = aim.tube_kind();
                         let ep_kind = if items::is_eyepiece(aim.eyepiece) {
                             aim.eyepiece
@@ -1538,7 +1527,7 @@ impl Rules for TelescopeRules {
                             0.0
                         };
                         let before_mask = field_tools.logged_mask();
-                        let _ = field_tools.check_and_log(aim.tube().forward(), defocus, &sky);
+                        let _ = field_tools.check_and_log_view(aim, &optics, defocus, &sky, unobstructed);
                         let newly_logged = field_tools.logged_mask() & !before_mask;
                         if newly_logged != 0 {
                             let before_cr = obs_prog.credits;
@@ -1591,11 +1580,21 @@ impl Rules for TelescopeRules {
                             );
                         }
                     }
-                    // Gap #11: Tick live CMOS/IR subframe stacking when actively exposing in `VIEW_CAMERA`.
-                    if aim.view == VIEW_CAMERA && obs_prog.stacking_active && !aim.cap_blocked() {
-                        let input = build_camera_capture_input(world, aim, &field_tools, &sky, &obs_prog);
+                    if obs_prog.stacking_active {
+                        let eq_err = eq.map_or(0.08, |eq| eq.polar_error_deg());
                         let before_cr = obs_prog.credits;
-                        let _ = obs_prog.tick_stacking(seconds, input);
+                        camera_ticked = true;
+                        match obs_prog.tick_capture(seconds, aim, &sky, unobstructed, eq_err) {
+                            Err(ObservatoryError::Observation(issue)) if aim.view == VIEW_CAMERA => {
+                                report_observation(world, obs.player, issue, true)
+                            }
+                            Ok(_) => {
+                                if let Some(mut notice) = world.get_mut::<ObservationNotice>(obs.player) {
+                                    notice.interruption = 0;
+                                }
+                            }
+                            _ => {}
+                        }
                         sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
                     }
                     if aim.view == 0 {
@@ -1915,8 +1914,15 @@ impl Rules for TelescopeRules {
             if aim.view == VIEW_BINOS {
                 let lamps = lights.stray_lamps_with_life(doors.shed_closed(), &house_life)
                     + field_tools.headlamp_stray();
-                let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
-                let _ = field_tools.check_and_log(aim.tube().forward(), 0.0, &sky);
+                let sky = SkyState::at_site(
+                    f64::from(lights.elapsed),
+                    lamps,
+                    lights.adapt,
+                    night_cfg,
+                    obs_prog.site(),
+                );
+                let clear = clear_view(world, player, player, aim, &optics);
+                let _ = field_tools.check_and_log_view(aim, &optics, 0., &sky, clear);
             }
 
             // Process every rising-edge button press emitted by `Telescope::act` for this player
@@ -2311,11 +2317,9 @@ impl Rules for TelescopeRules {
             optics.tick_environment_with_weather(seconds, outdoors, cap_on, night_cfg.weather);
         }
 
-        // Tick Peltier TEC cooler smoothly whenever not already ticked by active `VIEW_CAMERA` stacking.
-        let camera_stacking_ticked = !obs.player.is_none()
-            && obs_prog.stacking_active
-            && world.get::<Aim>(obs.player).is_some_and(|a| a.view == VIEW_CAMERA && !a.cap_blocked());
-        if !camera_stacking_ticked {
+        // No observing session also interrupts a partial sub. Cool exactly once per tick.
+        if !camera_ticked {
+            obs_prog.sub_elapsed_s = 0.;
             obs_prog.tick_cooler(seconds);
         }
 
