@@ -10165,3 +10165,261 @@ fn fridge_counts_each_use_during_swing_and_at_rest() {
         assert!(game.seats[0].page.value("prompt").contains("Open fridge door"));
     }
 }
+
+fn alignment_rig(head: u32, residual: f32, ep: u32) -> Game {
+    let mut game = Game::new(1);
+    game.steps(20);
+    let player = game.seats[0].session.me;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let tube = gear_entity(&game, PART_LARKSPUR_80);
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.8, 0.035, 0.4), 0.));
+    for (kind, parent) in [
+        (head, PART_TRIPOD),
+        (PART_CW5, head),
+        (PART_LARKSPUR_80, head),
+        (PART_BARLOW_2X, PART_LARKSPUR_80),
+        (ep, PART_LARKSPUR_80),
+        (PART_HAND_PAD, PART_TRIPOD),
+    ] {
+        if kind == PART_CW5 && head == PART_HARMONIC_HEAD {
+            continue;
+        }
+        let child = gear_entity(&game, kind);
+        let parent = gear_entity(&game, parent);
+        assert!(items::pick_up(&mut game.host.world, player, child));
+        assert!(items::fit_item(&mut game.host.world, player, child, parent));
+    }
+    let mass = items::tube_total_mass_kg(&game.host.world, tube);
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.;
+        eq.level_z_deg = 0.;
+        eq.set_rough_unaligned();
+        let az = eq.azimuth_deg();
+        eq.adjust_rough_az_deg(1. - az);
+        eq.set_latitude_deg(eq_sim::SITE_LAT_DEG + 0.5);
+        eq.adjust_polar_bolt_deg(residual - 1., -0.5 * (1. + residual));
+        assert_eq!(eq.is_polar_aligned(), residual == 0.);
+        eq.set_cw_pos(EqSetup::ideal_cw_pos(mass, 1));
+        eq.lock_clutches();
+    }
+    items::sync_fitted_transforms(&mut game.host.world);
+    game.steps(16);
+    game.seats[0].press("KeyG");
+    game.steps(14);
+    assert_eq!(aim(&game).view, VIEW_PAD);
+    game
+}
+
+fn alignment_sky(game: &Game) -> SkyState {
+    SkyState::at_site(
+        f64::from(lights(game).elapsed),
+        0.,
+        1.,
+        night_config(game),
+        observatory_progress(game).site(),
+    )
+}
+
+fn finish_pad_slew(game: &mut Game) {
+    if goto_pad(game).screen() == PadScreen::MeridianFlipPrompt {
+        game.steps(90); // Read the prompt before accepting the pier change.
+        pad_click(game, "pad_enter");
+    }
+    game.until("slew complete", 1800, |g| !rig_optics(g).goto_active);
+    assert_eq!(rig_optics(game).goto_status, GOTO_ARRIVED);
+}
+
+#[test]
+fn two_star_pad_live_eyepiece_error_on_eq5_and_hm5() {
+    use telescope_shared::goto_pad::{self, CatalogCategory};
+    let mut worst = 0.0_f32;
+    for head in [PART_EQ_HEAD, PART_HARMONIC_HEAD] {
+        for residual in [0., 1.5] {
+            let ep = if head == PART_EQ_HEAD { PART_EYEPIECE_9 } else { PART_EYEPIECE_32 };
+            let mut game = alignment_rig(head, residual, ep);
+            for cmd in ["pad_menu", "pad_enter", "pad_down", "pad_enter"] {
+                pad_click(&mut game, cmd);
+            }
+            for name in ["Vega", "Alpheratz"] {
+                let (idx, star) = goto_pad::find_align_star(name).unwrap();
+                let visible = goto_pad::visible_align_stars_excluding(
+                    &alignment_sky(&game),
+                    (name == "Alpheratz").then_some(0),
+                );
+                for _ in 0..visible.as_slice().iter().position(|&i| i as usize == idx).unwrap() {
+                    pad_click(&mut game, "pad_down");
+                }
+                pad_click(&mut game, "pad_enter");
+                assert_eq!(goto_pad(&game).target_index as usize, idx);
+                finish_pad_slew(&mut game);
+                game.steps(360);
+                // Center via handset taps, choosing the largest step that won't overshoot.
+                for _ in 0..300 {
+                    let (az, alt) = angles(star.world_dir(&alignment_sky(&game)));
+                    let (tube, _) = gear_state(&game, PART_LARKSPUR_80);
+                    let dx = optics_sim::shortest_angle_diff(tube.az, az) * cos(tube.alt);
+                    let dy = alt - tube.alt;
+                    let error = dx.abs().max(dy.abs());
+                    if error < 0.005 * DEG {
+                        break;
+                    }
+                    let mut rate = goto_pad(&game).slew_rate();
+                    let mut best = 0.;
+                    let mut candidate = rate;
+                    for _ in 0..4 {
+                        let step = candidate.rad_per_sec() * goto_pad::MANUAL_TAP_DT_S;
+                        if step <= 2. * error && step > best {
+                            rate = candidate;
+                            best = step;
+                        }
+                        candidate = candidate.next();
+                    }
+                    let cmd = if rate != goto_pad(&game).slew_rate() {
+                        "pad_rate"
+                    } else if dx.abs() > dy.abs() {
+                        if dx > 0. { "pad_right" } else { "pad_left" }
+                    } else if dy > 0. {
+                        "pad_up"
+                    } else {
+                        "pad_down"
+                    };
+                    pad_click(&mut game, cmd);
+                }
+                let axis = gear_state(&game, PART_LARKSPUR_80).1.turn.forward();
+                let star_dir = star.world_dir(&alignment_sky(&game));
+                let err = atan2(axis.cross(star_dir).length(), axis.dot(star_dir)) * 60. / DEG;
+                assert!(err < 1., "{name} centering {err} arcmin");
+                pad_click(&mut game, "pad_enter");
+            }
+            assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::TwoStar);
+            for name in ["Vega", "Alpheratz", "Deneb", "M13", "Saturn", "M31"] {
+                let star = goto_pad::find_align_star(name);
+                if let Some((idx, _)) = star {
+                    for cmd in ["pad_menu", "pad_down", "pad_enter"] {
+                        pad_click(&mut game, cmd);
+                    }
+                    for _ in goto_pad(&game).cursor..CatalogCategory::NamedStars.as_u8() {
+                        pad_click(&mut game, "pad_down");
+                    }
+                    pad_click(&mut game, "pad_enter");
+                    for _ in 0..idx {
+                        pad_click(&mut game, "pad_down");
+                    }
+                    pad_click(&mut game, "pad_enter");
+                } else {
+                    pad_click(&mut game, "pad_close");
+                    game.seats[0].press("Tab");
+                    game.steps(6);
+                    pad_click(&mut game, &format!("target {}", guide::find_target(name).unwrap().0));
+                    game.seats[0].press("Escape");
+                    game.steps(6);
+                    game.seats[0].press("KeyG");
+                    game.steps(12);
+                }
+                finish_pad_slew(&mut game);
+                for ticks in [0, 300] {
+                    game.steps(ticks);
+                    let sky = alignment_sky(&game);
+                    let target = if let Some((_, star)) = star {
+                        star.world_dir(&sky)
+                    } else {
+                        guide::target_direction(guide::find_target(name).unwrap().1, &sky)
+                    };
+                    let (gear, spot) = gear_state(&game, PART_LARKSPUR_80);
+                    let axis = spot.turn.forward();
+                    assert!(axis.distance(sky::pointing(gear.az, gear.alt).forward()) < 1e-4);
+                    let err = atan2(axis.cross(target).length(), axis.dot(target)) * 60. / DEG;
+                    eprintln!("head={head} residual={residual} {name} +{ticks} {err:.4} arcmin");
+                    worst = worst.max(err);
+                }
+                if name == "M31" && residual == 0. {
+                    // Follow the physical slew into the high-power client view.
+                    pad_click(&mut game, "pad_close");
+                    exit_house_to_patio(&mut game);
+                    let point = gear_state(&game, ep).1.at.narrow();
+                    let rear = (point - gear_state(&game, PART_LARKSPUR_80).1.at.narrow())
+                        .along_plane(Vec3::Y)
+                        .direction_or(Vec3::Z);
+                    walk_to(&mut game, Vec3::new(point.x + rear.x * 0.8, 0.035, point.z + rear.z * 0.8));
+                    let point = gear_state(&game, ep).1.at.narrow();
+                    press_e_at(&mut game, point, "look through eyepiece");
+                    assert_eq!(aim(&game).view, 2);
+                    assert!(aim(&game).is_tracking() && aim(&game).has_barlow());
+                    game.steps(600);
+                    let seat = &game.seats[0];
+                    let sky = SkyState::at_site(
+                        seat.view.smooth_elapsed().unwrap(),
+                        0.,
+                        1.,
+                        night_config(&game),
+                        observatory_progress(&game).site(),
+                    );
+                    let axis = seat.scene.as_ref().unwrap().eye.turn.forward();
+                    let target = guide::target_direction(guide::find_target(name).unwrap().1, &sky);
+                    let err = atan2(axis.cross(target).length(), axis.dot(target)) * 60. / DEG;
+                    assert!(err < 2., "{name} 2× eyepiece error {err:.4} arcmin");
+                }
+            }
+        }
+    }
+    assert!(worst < 2., "worst GoTo error {worst:.4} arcmin");
+}
+
+#[test]
+fn mount_rates_cycle_on_pad_and_eyepiece_without_stealing_search_keys() {
+    use telescope_shared::goto_pad::SlewRate::{Center, Fast, Find, Fine};
+    let mut game = alignment_rig(PART_EQ_HEAD, 0., PART_EYEPIECE_9);
+    assert_eq!(goto_pad(&game).slew_rate(), Find);
+    let press = |game: &mut Game, key: &str| {
+        game.seats[0].press(key);
+        game.steps(12);
+    };
+    for (key, rate) in [
+        ("Minus", Center),
+        ("Minus", Fine),
+        ("Minus", Fast),
+        ("Equal", Fine),
+        ("Equal", Center),
+        ("KeyR", Find),
+    ] {
+        press(&mut game, key);
+        assert_eq!(goto_pad(&game).slew_rate(), rate);
+        assert!(game.seats[0].page.value("pad_hint").contains(rate.description()));
+    }
+    pad_click(&mut game, "pad_rate");
+    assert_eq!(goto_pad(&game).slew_rate(), Fast);
+    pad_click(&mut game, "pad_close");
+    exit_house_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.95, 0.035, 0.4));
+    let ep = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    press_e_at(&mut game, ep, "look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+    press(&mut game, "Equal");
+    assert_eq!(goto_pad(&game).slew_rate(), Fine);
+    game.until("quiet HUD available after warning toasts", 360, |g| {
+        g.seats[0].page.value("obs_mini_show") == "1"
+    });
+    assert!(game.seats[0].page.value("obs_mini_text").contains(Fine.description()));
+    for overlay in ["F9", "Tab"] {
+        press(&mut game, overlay);
+        assert!(
+            game.seats[0].view.is_debug_open()
+                || game.host.world.view::<&FieldTools>().any(|(_, tools)| tools.guide_open)
+        );
+        for key in ["Minus", "Equal"] {
+            press(&mut game, key);
+            assert_eq!(goto_pad(&game).slew_rate(), Fine);
+        }
+        press(&mut game, overlay);
+    }
+    for rate in [Fine, Center, Find, Fast] {
+        assert_eq!(goto_pad(&game).slew_rate(), rate);
+        let start = aim(&game).alt;
+        hold(&mut game, &["ArrowUp"], 60);
+        let moved = (aim(&game).alt - start).abs() / DEG;
+        assert!((moved - rate.deg_per_sec()).abs() < 0.05, "{rate:?} moved {moved}° in one second");
+        press(&mut game, "Equal");
+    }
+}

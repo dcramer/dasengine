@@ -33,7 +33,7 @@ pub const MIN_TWO_STAR_SEP_DEG: f32 = 10.0;
 pub const MAX_TWO_STAR_SEP_DEG: f32 = 170.0;
 /// German-equatorial hour-angle allowance past the meridian before requiring a meridian flip.
 pub const MERIDIAN_LIMIT_DEG: f32 = 10.0;
-/// Maximum angular separation (degrees) from the alignment star or completed rough-slew point
+/// Maximum angular separation (degrees) from the apparent alignment star
 /// allowed when confirming alignment via `Enter` / `ConfirmAlign`.
 pub const ALIGN_CONFIRM_MAX_ERR_DEG: f32 = 6.0;
 
@@ -56,7 +56,7 @@ pub const SLEW_RATE_64X_DEG_S: f32 = SIDEREAL_DEG_PER_S * 64.0;
 pub const SLEW_RATE_MAX_DEG_S: f32 = optics_sim::GOTO_SLEW_RATE_DEG_S;
 
 /// Default manual button-tap duration (seconds) when nudging via discrete `press_key` events.
-pub const MANUAL_TAP_DT_S: f32 = 0.25;
+pub const MANUAL_TAP_DT_S: f32 = 0.1;
 
 /// Sentinel index for unset star/target slots inside the fixed-size `GotoPad` component.
 pub const NO_INDEX: u8 = u8::MAX;
@@ -89,6 +89,8 @@ pub const RATE_1X: u8 = 0;
 pub const RATE_8X: u8 = 1;
 pub const RATE_64X: u8 = 2;
 pub const RATE_MAX: u8 = 3;
+/// Until the first rate selection, keep unrestricted rough aiming by hand.
+pub const RATE_AUTO: u8 = 8;
 
 pub const PIER_EAST: u8 = 0;
 pub const PIER_WEST: u8 = 1;
@@ -319,24 +321,24 @@ impl CatalogCategory {
     }
 }
 
-/// Selectable hand-controller slew speed preset (`1×`, `8×`, `64×` sidereal, or `MAX`).
+/// The original sidereal handset codes and the shared observing presets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
 pub enum SlewRate {
     Rate1x,
     Rate8x,
     Rate64x,
     #[default]
     RateMax,
+    Fine,
+    Center,
+    Find,
+    Fast,
 }
 
 impl SlewRate {
     pub const fn as_u8(self) -> u8 {
-        match self {
-            Self::Rate1x => RATE_1X,
-            Self::Rate8x => RATE_8X,
-            Self::Rate64x => RATE_64X,
-            Self::RateMax => RATE_MAX,
-        }
+        self as u8
     }
 
     pub const fn from_u8(raw: u8) -> Self {
@@ -344,16 +346,32 @@ impl SlewRate {
             RATE_1X => Self::Rate1x,
             RATE_8X => Self::Rate8x,
             RATE_64X => Self::Rate64x,
+            RATE_MAX => Self::RateMax,
+            4 => Self::Fine,
+            5 => Self::Center,
+            6 | RATE_AUTO => Self::Find,
+            7 => Self::Fast,
             _ => Self::RateMax,
         }
     }
 
+    // The standalone sidereal handset and the observing presets each
+    // occupy four consecutive wire codes. Stay in the selected group.
     pub const fn next(self) -> Self {
+        Self::from_u8((self.as_u8() & 4) | ((self.as_u8() + 1) & 3))
+    }
+
+    pub const fn previous(self) -> Self {
+        Self::from_u8((self.as_u8() & 4) | ((self.as_u8() + 3) & 3))
+    }
+
+    pub const fn description(self) -> &'static str {
         match self {
-            Self::Rate1x => Self::Rate8x,
-            Self::Rate8x => Self::Rate64x,
-            Self::Rate64x => Self::RateMax,
-            Self::RateMax => Self::Rate1x,
+            Self::Fine => "Fine 0.1°/s",
+            Self::Center => "Center 0.5°/s",
+            Self::Find => "Find 2°/s",
+            Self::Fast => "Fast 7.5°/s",
+            _ => self.label(),
         }
     }
 
@@ -363,6 +381,10 @@ impl SlewRate {
             Self::Rate8x => SLEW_RATE_8X_DEG_S,
             Self::Rate64x => SLEW_RATE_64X_DEG_S,
             Self::RateMax => SLEW_RATE_MAX_DEG_S,
+            Self::Fine => 0.1,
+            Self::Center => 0.5,
+            Self::Find => 2.,
+            Self::Fast => 7.5,
         }
     }
 
@@ -376,6 +398,10 @@ impl SlewRate {
             Self::Rate8x => "8×",
             Self::Rate64x => "64×",
             Self::RateMax => "MAX",
+            Self::Fine => "Fine",
+            Self::Center => "Center",
+            Self::Find => "Find",
+            Self::Fast => "Fast",
         }
     }
 }
@@ -566,9 +592,9 @@ component! {
         sync_ra_rad: f32 = 0.0,
         /// Local Dec sync residual trim in radians.
         sync_dec_rad: f32 = 0.0,
-        /// Saved Star 1 true J2000 RA (rad) during 2-star calibration.
+        /// Saved Star 1 apparent local longitude (rad) during 2-star calibration.
         star1_true_ra: f32 = 0.0,
-        /// Saved Star 1 true J2000 Dec (rad) during 2-star calibration.
+        /// Saved Star 1 apparent local Dec (rad) during 2-star calibration.
         star1_true_dec: f32 = 0.0,
         /// Saved Star 1 measured mount encoder RA (rad) during 2-star calibration.
         star1_mount_ra: f32 = 0.0,
@@ -601,7 +627,7 @@ component! {
         cursor: u8 = 0,
         catalog_step: u8 = CATALOG_STEP_CATEGORY,
         catalog_cat: u8 = CAT_SOLAR_SYSTEM,
-        slew_rate: u8 = RATE_MAX,
+        slew_rate: u8 = RATE_AUTO,
         pier_side: u8 = PIER_EAST,
         pending_pier_side: u8 = PIER_EAST,
         target_kind: u8 = TARGET_NONE,
@@ -639,16 +665,29 @@ pub fn vec_to_ra_dec(v: Vec3) -> (f32, f32) {
     (if ra >= TAU { 0.0 } else { ra }, dec)
 }
 
-/// Rigid rotation from J2000 equatorial unit vector into world coordinates without refraction.
-fn rigid_to_world(sky: &SkyState, eq: Vec3) -> Vec3 {
-    (sky.axes[0] * eq.x + sky.axes[1] * eq.y + sky.axes[2] * eq.z).direction_or(Vec3::Y)
+/// Unrefracted J2000 direction for geometric encoder calibration.
+fn rigid_to_world(sky: &SkyState, v: Vec3) -> Vec3 {
+    (sky.axes[0] * v.x + sky.axes[1] * v.y + sky.axes[2] * v.z).direction_or(Vec3::Y)
+}
+
+/// A fixed equatorial basis at the mount. Longitude is -HA, so the polar
+/// tilt and encoder zeroes stay fixed as the sky turns between observations.
+fn local_equatorial(world: Vec3) -> (f32, f32) {
+    let pole = EqSetup::true_ncp();
+    vec_to_ra_dec(Vec3::new(world.dot(Vec3::X.cross(pole)), world.x, world.dot(pole)))
+}
+
+fn local_to_world(longitude: f32, dec: f32) -> Vec3 {
+    let pole = EqSetup::true_ncp();
+    let v = equatorial(longitude, dec);
+    Vec3::X.cross(pole) * v.x + Vec3::X * v.y + pole * v.z
 }
 
 /// Angular separation in degrees between two direction vectors.
 pub fn angular_separation_deg(a: Vec3, b: Vec3) -> f32 {
     let ua = a.direction_or(Vec3::Y);
     let ub = b.direction_or(Vec3::Y);
-    acos(ua.dot(ub).clamp(-1.0, 1.0)) * RAD_TO_DEG
+    atan2(ua.cross(ub).length(), ua.dot(ub)) * RAD_TO_DEG
 }
 
 /// Local Sidereal Time (LST) in radians `[0, 2π)` extracted directly from `SkyState`.
@@ -749,8 +788,14 @@ pub fn catalog_entries(category: CatalogCategory) -> ([u8; 36], usize) {
 pub fn guide_target_ra_dec(guide_idx: usize, sky: &SkyState) -> Option<(f32, f32)> {
     let spec = guide::TARGETS.get(guide_idx)?;
     if spec.body_index.is_some() {
-        let world_dir = guide::target_direction(spec, sky);
-        let eq = sky.to_equatorial(world_dir);
+        // body() already includes refraction. Undo it before converting to
+        // catalogue coordinates, since to_world will apply it at slew time.
+        let (az, apparent) = angles(guide::target_direction(spec, sky));
+        let mut alt = apparent;
+        for _ in 0..5 {
+            alt = apparent - crate::sky::refraction(alt, 1600.);
+        }
+        let eq = sky.to_equatorial(world_from_az_alt(az, alt));
         Some(vec_to_ra_dec(eq))
     } else {
         Some(((spec.ra_deg * DEG).rem_euclid(TAU), spec.dec_deg * DEG))
@@ -863,8 +908,10 @@ fn solve_two_star_model(
 
     // Closed-form exact declination-index invariant:
     // cos(dec1_e + dec2_e - 2*ddec) = [(1 + cos_dra)*cos(dec1_e - dec2_e) - 2*(u1·u2)] / (1 - cos_dra)
-    let mut candidates = [0.0_f32; 3];
-    let mut n_cand = 1usize; // Always keep 0.0 as a safe fallback candidate.
+    // Almost equal hour angles cannot constrain the Dec zero. Include
+    // the nominal factory index instead of silently dropping the full offset.
+    let mut candidates = [0., UNALIGNED_ERR_DEC_RAD, 0., 0.];
+    let mut n_cand = 2usize;
     if denom.abs() > 0.03 {
         let k = ((1.0 + cos_dra) * cos(enc1.1 - enc2.1) - 2.0 * cos_true) / denom;
         if k.abs() <= 1.0 + 1e-4 {
@@ -893,7 +940,7 @@ fn solve_two_star_model(
         // Evaluate star fit residual + physical polar axis tilt.
         let fit_err = angular_separation_deg(q.turn(u1), m1) + angular_separation_deg(q.turn(u2), m2);
         let pole_est = q.inverse().turn(Vec3::Z);
-        let polar_err_deg = acos(pole_est.z.clamp(-1.0, 1.0)) * RAD_TO_DEG;
+        let polar_err_deg = angular_separation_deg(pole_est, Vec3::Z);
         let dec_prior = (ddec - avg_dec_off).abs() * RAD_TO_DEG;
         // Strongly prefer solutions that fit both stars exactly, then smallest physical polar tilt.
         let score = fit_err * 50.0 + polar_err_deg + 0.15 * dec_prior;
@@ -941,9 +988,9 @@ pub fn format_dec_deg(dec_rad: f32) -> String {
 // ---- GotoPad Implementation --------------------------------------------------------------------
 
 impl GotoPad {
-    /// Creates a powered-on hand controller plugged into an equatorial mount.
+    /// Standalone powered handset using the original sidereal rate presets.
     pub fn new_plugged() -> Self {
-        Self { plugged_in: true, ..Self::default() }
+        Self { plugged_in: true, slew_rate: RATE_MAX, ..Self::default() }
     }
 
     /// Plugs or unplugs the coiled RJ-12 hand controller cable.
@@ -1011,7 +1058,7 @@ impl GotoPad {
         CatalogCategory::from_u8(self.catalog_cat)
     }
 
-    /// Cycles the hand-controller slew speed `1× -> 8× -> 64× -> MAX -> 1×`.
+    /// Cycle the active hand-controller slew presets.
     pub fn cycle_slew_rate(&mut self) -> SlewRate {
         let next = self.slew_rate().next();
         self.slew_rate = next.as_u8();
@@ -1032,16 +1079,10 @@ impl GotoPad {
 
     /// Reads the mount's mechanical encoder `(enc_ra_rad, enc_dec_rad)` corresponding to a tube
     /// physically aimed at `actual_world_dir` on an EQ mount with `eq`'s polar axis tilt.
-    pub fn actual_world_to_mount_enc(
-        &self,
-        actual_world_dir: Vec3,
-        eq: &EqSetup,
-        sky: &SkyState,
-    ) -> (f32, f32) {
+    pub fn actual_world_to_mount_enc(&self, actual_world_dir: Vec3, eq: &EqSetup) -> (f32, f32) {
         let q_polar = Quat::between(EqSetup::true_ncp(), eq.polar_axis());
         let un_tilted = q_polar.inverse().turn(actual_world_dir.direction_or(Vec3::Y));
-        let v_mech = sky.to_equatorial(un_tilted);
-        let (mech_ra, mech_dec) = vec_to_ra_dec(v_mech);
+        let (mech_ra, mech_dec) = local_equatorial(un_tilted);
         let enc_ra = (mech_ra + self.home_err_ra_rad).rem_euclid(TAU);
         let enc_dec = (mech_dec + self.home_err_dec_rad).clamp(-FRAC_PI_2, FRAC_PI_2);
         (enc_ra, enc_dec)
@@ -1049,22 +1090,16 @@ impl GotoPad {
 
     /// Physical world direction the optical tube actually points when the mount moves its
     /// encoders to `(enc_ra_rad, enc_dec_rad)` under `eq`'s polar axis tilt and home index error.
-    pub fn mount_enc_to_actual_world(
-        &self,
-        enc_ra_rad: f32,
-        enc_dec_rad: f32,
-        eq: &EqSetup,
-        sky: &SkyState,
-    ) -> Vec3 {
+    pub fn mount_enc_to_actual_world(&self, enc_ra_rad: f32, enc_dec_rad: f32, eq: &EqSetup) -> Vec3 {
         let mech_ra = (enc_ra_rad - self.home_err_ra_rad).rem_euclid(TAU);
         let mech_dec = (enc_dec_rad - self.home_err_dec_rad).clamp(-FRAC_PI_2, FRAC_PI_2);
-        let w_ideal = rigid_to_world(sky, equatorial(mech_ra, mech_dec));
+        let w_ideal = local_to_world(mech_ra, mech_dec);
         let q_polar = Quat::between(EqSetup::true_ncp(), eq.polar_axis());
         q_polar.turn(w_ideal).direction_or(w_ideal)
     }
 
     /// Applies the active alignment model (`Unaligned`, `OneStar`, or `TwoStar` + Sync trim)
-    /// to convert true J2000 `(true_ra, true_dec)` into commanded mount encoder coordinates.
+    /// to convert apparent local `(true_ra, true_dec)` into commanded mount encoder coordinates.
     pub fn predict_mount_enc(&self, true_ra: f32, true_dec: f32) -> (f32, f32) {
         match self.alignment_mode() {
             AlignmentMode::Unaligned => (true_ra.rem_euclid(TAU), true_dec.clamp(-FRAC_PI_2, FRAC_PI_2)),
@@ -1086,22 +1121,69 @@ impl GotoPad {
     /// Computes the actual world direction where the physical mount lands when GoTo commands
     /// true J2000 `(true_ra, true_dec)` under the active alignment model.
     pub fn commanded_goto_world(&self, true_ra: f32, true_dec: f32, eq: &EqSetup, sky: &SkyState) -> Vec3 {
-        let (enc_ra, enc_dec) = self.predict_mount_enc(true_ra, true_dec);
-        self.mount_enc_to_actual_world(enc_ra, enc_dec, eq, sky)
+        self.command_direction(sky.to_world(equatorial(true_ra, true_dec)), eq)
     }
 
-    /// Sky pointing error in degrees between the physical GoTo landing direction and the true
+    fn command_direction(&self, world: Vec3, eq: &EqSetup) -> Vec3 {
+        let (lon, dec) = local_equatorial(world);
+        let (enc_ra, enc_dec) = self.predict_mount_enc(lon, dec);
+        self.mount_enc_to_actual_world(enc_ra, enc_dec, eq)
+    }
+
+    /// Apply the nominal factory index when acquiring the first star. Polar
+    /// tilt and deviations from the factory zero still need manual centering.
+    fn acquisition_world(&self, ra: f32, dec: f32, eq: &EqSetup, sky: &SkyState) -> Vec3 {
+        if self.is_aligned() {
+            return self.commanded_goto_world(ra, dec, eq, sky);
+        }
+        // Coarse compass and latitude scale readings get an unaligned
+        // head into finder range without knowing its precise polar error.
+        let rough = EqSetup {
+            level_x_deg: 0.,
+            level_z_deg: 0.,
+            polar_az_err_deg: (eq.azimuth_deg() / 5.).round() * 5.,
+            polar_alt_err_deg: (eq.polar_alt_err_deg / 5.).round() * 5.,
+            ..EqSetup::default()
+        };
+        let tilt = Quat::between(EqSetup::true_ncp(), rough.polar_axis());
+        let (lon, lat) = local_equatorial(tilt.inverse().turn(sky.to_world(equatorial(ra, dec))));
+        self.mount_enc_to_actual_world(lon + UNALIGNED_ERR_RA_RAD, lat + UNALIGNED_ERR_DEC_RAD, eq)
+    }
+
+    /// Resolve a celestial destination at the instant the axes will reach it.
+    /// Park and mechanical flips have fixed horizontal endpoints.
+    pub fn refresh_destination(&mut self, eq: &EqSetup, sky: &SkyState) -> bool {
+        let ra = self.target_ra_rad;
+        let dec = self.target_dec_rad;
+        let world = match self.target_kind {
+            TARGET_GUIDE => {
+                let Some(spec) = guide::TARGETS.get(self.target_index as usize) else { return false };
+                self.command_direction(guide::target_direction(spec, sky), eq)
+            }
+            TARGET_ALIGN_STAR if self.align_step == ALIGN_STEP_CENTER => {
+                self.acquisition_world(ra, dec, eq, sky)
+            }
+            TARGET_ALIGN_STAR => self.commanded_goto_world(ra, dec, eq, sky),
+            _ => return false,
+        };
+        let (az, alt) = angles(world);
+        self.slew_cmd_az_rad = az;
+        self.slew_cmd_alt_rad = alt.clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
+        true
+    }
+
+    /// Geometric pointing error in degrees between the physical GoTo landing direction and the true
     /// sky direction of `(true_ra, true_dec)` under the current alignment model.
     pub fn pointing_error_deg(&self, true_ra: f32, true_dec: f32, eq: &EqSetup, sky: &SkyState) -> f32 {
-        let landed = self.commanded_goto_world(true_ra, true_dec, eq, sky);
         let true_world = rigid_to_world(sky, equatorial(true_ra, true_dec));
+        let landed = self.command_direction(true_world, eq);
         angular_separation_deg(landed, true_world)
     }
 
     // ---- 1-Star / 2-Star Alignment & Sync ------------------------------------------------------
 
     /// Confirms centering an alignment star (`star_idx` in `ALIGN_STARS`) when the tube is
-    /// physically aimed at `actual_world_dir`.
+    /// aimed at an unrefracted geometric direction. Live keypad observations use the apparent star.
     /// - For the 1st star: computes the exact RA/Dec index offset (`AlignmentMode::OneStar`).
     /// - For the 2nd star (in 2-Star plan or upgrading from 1-Star): solves the full 2-Star
     ///   3D sky model (`model_quat` + Dec index) and estimates polar alignment error.
@@ -1115,9 +1197,26 @@ impl GotoPad {
         let Some(star) = ALIGN_STARS.get(star_idx) else {
             return Err(PadNotice::AlignRequired);
         };
-        let true_ra = (star.ra_deg * DEG).rem_euclid(TAU);
-        let true_dec = star.dec_deg * DEG;
-        let (enc_ra, enc_dec) = self.actual_world_to_mount_enc(actual_world_dir, eq, sky);
+        self.confirm_direction(
+            star_idx,
+            rigid_to_world(sky, star.equatorial_vec()),
+            actual_world_dir,
+            eq,
+            sky,
+        )
+    }
+
+    fn confirm_direction(
+        &mut self,
+        star_idx: usize,
+        reference: Vec3,
+        actual_world_dir: Vec3,
+        eq: &EqSetup,
+        sky: &SkyState,
+    ) -> Result<AlignmentMode, PadNotice> {
+        let star = ALIGN_STARS[star_idx];
+        let (true_ra, true_dec) = local_equatorial(reference);
+        let (enc_ra, enc_dec) = self.actual_world_to_mount_enc(actual_world_dir, eq);
 
         // First alignment star (or 1-star calibration).
         if self.align_stars_done == 0 || self.align_plan <= 1 {
@@ -1135,7 +1234,7 @@ impl GotoPad {
             self.polar_error_est_deg = 0.0;
             self.align_stars_done = 1;
             self.align_mode = ALIGN_ONE_STAR;
-            self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
+            self.pier_side = nominal_pier_side(star.ra_deg * DEG, sky).as_u8();
             self.notice = NOTICE_ONE_STAR_OK;
             return Ok(AlignmentMode::OneStar);
         }
@@ -1159,7 +1258,7 @@ impl GotoPad {
         self.align_star_2 = star_idx as u8;
         self.align_stars_done = 2;
         self.align_mode = ALIGN_TWO_STAR;
-        self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
+        self.pier_side = nominal_pier_side(star.ra_deg * DEG, sky).as_u8();
         self.notice = NOTICE_TWO_STAR_OK;
         Ok(AlignmentMode::TwoStar)
     }
@@ -1174,7 +1273,12 @@ impl GotoPad {
         eq: &EqSetup,
         sky: &SkyState,
     ) -> PadNotice {
-        let (enc_ra, enc_dec) = self.actual_world_to_mount_enc(actual_world_dir, eq, sky);
+        self.sync_direction(rigid_to_world(sky, equatorial(true_ra, true_dec)), actual_world_dir, eq)
+    }
+
+    fn sync_direction(&mut self, reference: Vec3, actual_world_dir: Vec3, eq: &EqSetup) -> PadNotice {
+        let (true_ra, true_dec) = local_equatorial(reference);
+        let (enc_ra, enc_dec) = self.actual_world_to_mount_enc(actual_world_dir, eq);
         match self.alignment_mode() {
             AlignmentMode::Unaligned => {
                 self.star1_true_ra = true_ra.rem_euclid(TAU);
@@ -1318,9 +1422,8 @@ impl GotoPad {
         self.notice = NOTICE_UNBALANCED;
     }
 
-    /// Completes a continuous joint-space meridian flip slew, updating LCD screen and notice
-    /// identically to `tick_slew` arrival.
-    pub fn finish_meridian_flip_slew(&mut self) {
+    /// Both types of slew return to the centering prompt during alignment.
+    pub fn finish_slew(&mut self) {
         self.slewing = false;
         self.slew_remaining_deg = 0.0;
         if self.screen == SCREEN_SLEWING {
@@ -1337,6 +1440,10 @@ impl GotoPad {
     pub fn confirm_meridian_flip(&mut self, current_az: f32, current_alt: f32) -> PadAction {
         if self.screen != SCREEN_MERIDIAN_FLIP {
             return PadAction::None;
+        }
+        // A manual pier change has no new catalogue target.
+        if self.flip_reason == FLIP_NONE {
+            self.target_kind = TARGET_NONE;
         }
         let new_pier = PierSide::from_u8(self.pending_pier_side);
         self.pier_side = new_pier.as_u8();
@@ -1363,19 +1470,12 @@ impl GotoPad {
         let d_az = shortest_angle_diff(az, self.slew_cmd_az_rad);
         let d_alt = self.slew_cmd_alt_rad - current_alt;
         let dist = (d_az * d_az + d_alt * d_alt).sqrt();
-        let max_step = max_rate_deg_s.max(0.1) * DEG * dt;
+        // Brake through the last fraction of a second without coasting
+        // asymptotically behind a moving star.
+        let cruise = max_rate_deg_s.max(0.1) * DEG;
+        let max_step = cruise.min((2. * cruise * dist / 0.3).sqrt()) * dt;
         if dist <= max_step || dist <= GOTO_ARRIVE_TOL_RAD {
-            self.slewing = false;
-            self.slew_remaining_deg = 0.0;
-            if self.screen == SCREEN_SLEWING {
-                self.screen = if self.target_kind == TARGET_ALIGN_STAR && self.align_step == ALIGN_STEP_CENTER
-                {
-                    SCREEN_ALIGN_SELECT
-                } else {
-                    SCREEN_HOME
-                };
-            }
-            self.notice = if self.target_kind == TARGET_PARK { NOTICE_PARKED } else { NOTICE_SLEW_ARRIVED };
+            self.finish_slew();
             return (self.slew_cmd_az_rad, self.slew_cmd_alt_rad, true);
         }
         let frac = max_step / dist;
@@ -1484,6 +1584,7 @@ impl GotoPad {
                 let was_slewing = self.slewing;
                 self.slewing = false;
                 self.screen = SCREEN_HOME;
+                self.align_step = ALIGN_STEP_MODE;
                 self.cursor = 0;
                 self.notice = NOTICE_NONE;
                 return if was_slewing { PadAction::StopSlew } else { PadAction::None };
@@ -1621,7 +1722,7 @@ impl GotoPad {
                         let star = ALIGN_STARS[idx as usize];
                         let true_ra = (star.ra_deg * DEG).rem_euclid(TAU);
                         let true_dec = star.dec_deg * DEG;
-                        let cmd_world = self.commanded_goto_world(true_ra, true_dec, eq, sky);
+                        let cmd_world = self.acquisition_world(true_ra, true_dec, eq, sky);
                         let (cmd_az, cmd_alt) = angles(cmd_world);
                         let cmd_alt = cmd_alt.clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
                         self.target_kind = TARGET_ALIGN_STAR;
@@ -1642,6 +1743,7 @@ impl GotoPad {
                         }
                         self.pier_side = nominal_pier_side(true_ra, sky).as_u8();
                         self.align_step = ALIGN_STEP_CENTER;
+                        self.slewing = true;
                         self.notice = NOTICE_NONE;
                         PadAction::StartSlew { az_rad: self.slew_cmd_az_rad, alt_rad: self.slew_cmd_alt_rad }
                     }
@@ -1666,23 +1768,22 @@ impl GotoPad {
                         }
                         let star_idx = self.target_index as usize;
                         let actual_world = world_from_az_alt(current_az, current_alt);
-                        if let Some(star) = ALIGN_STARS.get(star_idx) {
-                            let star_world = rigid_to_world(sky, star.equatorial_vec());
-                            let cmd_world = world_from_az_alt(self.slew_cmd_az_rad, self.slew_cmd_alt_rad);
-                            let err_true = angular_separation_deg(actual_world, star_world);
-                            let err_cmd = angular_separation_deg(actual_world, cmd_world);
-                            if err_true > ALIGN_CONFIRM_MAX_ERR_DEG && err_cmd > ALIGN_CONFIRM_MAX_ERR_DEG {
-                                self.notice = NOTICE_MOUNT_OBSTRUCTED;
-                                return PadAction::Warning(PadNotice::MountObstructed);
-                            }
+                        let Some(star) = ALIGN_STARS.get(star_idx) else {
+                            return PadAction::Warning(PadNotice::AlignRequired);
+                        };
+                        let reference = star.world_dir(sky);
+                        if angular_separation_deg(actual_world, reference) > ALIGN_CONFIRM_MAX_ERR_DEG {
+                            self.notice = NOTICE_MOUNT_OBSTRUCTED;
+                            return PadAction::Warning(PadNotice::MountObstructed);
                         }
-                        match self.confirm_align_star(star_idx, actual_world, eq, sky) {
+                        match self.confirm_direction(star_idx, reference, actual_world, eq, sky) {
                             Ok(mode) => {
                                 if self.align_plan >= 2 && self.align_stars_done < 2 {
                                     self.align_step = ALIGN_STEP_PICK_STAR;
                                     self.cursor = 0;
                                 } else {
                                     self.screen = SCREEN_HOME;
+                                    self.align_step = ALIGN_STEP_MODE;
                                     self.cursor = 1; // Ready to browse Catalog next!
                                     self.tracking = true;
                                 }
@@ -1832,7 +1933,7 @@ impl GotoPad {
                         _ => (self.target_ra_rad, self.target_dec_rad),
                     };
                     let world = world_from_az_alt(current_az, current_alt);
-                    self.sync_to_star(ra, dec, world, eq, sky);
+                    self.sync_direction(sky.to_world(equatorial(ra, dec)), world, eq);
                     self.screen = SCREEN_HOME;
                     PadAction::Synced
                 }
@@ -1870,7 +1971,7 @@ impl GotoPad {
                     format!("{c0}1:ALIGN  {c1}2:CATALOG")
                 };
                 let c2 = if self.cursor == 2 { '>' } else { ' ' };
-                let l3 = format!("{c2}3:UTILITY  SPD:{:<3}", self.slew_rate().label());
+                let l3 = format!("{c2}3:UTILITY {:>8}", self.slew_rate().label());
                 [lcd_line(&l0), lcd_line(&l1), lcd_line(&l2), lcd_line(&l3)]
             }
 
@@ -1928,7 +2029,7 @@ impl GotoPad {
                     } else {
                         let name = self.active_target_name().to_ascii_uppercase();
                         let l0 = format!("SLEW TO {name}");
-                        let l3 = format!("SPD:{:<3}   [BCK]ABORT", self.slew_rate().label());
+                        let l3 = format!("{:<8} [BCK]ABORT", self.slew_rate().label());
                         [
                             lcd_line(&l0),
                             lcd_line("CENTER IN EYEPIECE"),

@@ -534,3 +534,105 @@ fn second_order_ra_and_dec_pendulum_inertia_stiction_cushioned_stops_and_lock_ze
     assert_eq!(moving.ra_vel_rad_s, 0.0);
     assert_eq!(moving.dec_vel_rad_s, 0.0);
 }
+
+#[test]
+fn two_star_pointing_tracks_the_apparent_sky_in_both_rigs() {
+    use das_math::{Quat, atan2};
+    use telescope_shared::{
+        eq_sim::EqSetup as Mount,
+        goto_pad::{self, AlignmentMode, GotoPad, PadAction, PadKey},
+        guide, items,
+        sky::{self, DEG, SkyState},
+    };
+    let mut worst = 0.0_f32;
+    for harmonic in [false, true] {
+        for residual in [0.0, 1.5] {
+            let mut eq = Mount::on_patio();
+            eq.level_x_deg = 0.0;
+            eq.level_z_deg = 0.0;
+            eq.polar_az_err_deg = residual;
+            eq.polar_alt_err_deg = -0.5 * residual;
+            eq.lock_clutches();
+            let pose = if harmonic { items::harmonic_rig_pose } else { items::eq_rig_pose };
+            let cradle = pose(Vec3::ZERO, Quat::NONE, eq, 0.0).cradle_turn;
+            let mut pad = GotoPad::new_plugged();
+            pad.align_plan = 2;
+            // Confirm precisely centered, refracted stars six sky minutes apart.
+            for (t, name, mode) in
+                [(60., "Vega", AlignmentMode::OneStar), (420., "Alpheratz", AlignmentMode::TwoStar)]
+            {
+                let sky = SkyState::at(t, 0., 1.);
+                let (idx, star) = goto_pad::find_align_star(name).unwrap();
+                pad.screen = goto_pad::SCREEN_ALIGN_SELECT;
+                pad.align_step = goto_pad::ALIGN_STEP_CENTER;
+                pad.target_index = idx as u8;
+                let (az, alt) = sky::angles(star.world_dir(&sky));
+                assert_eq!(pad.press_key(PadKey::Enter, az, alt, &eq, &sky), PadAction::Aligned(mode));
+            }
+            for (i, name) in
+                ["Vega", "Alpheratz", "Deneb", "M13", "Albireo", "Saturn", "M31"].into_iter().enumerate()
+            {
+                let sky = SkyState::at(480. + i as f64 * 360., 0., 1.);
+                let (ra, dec, target) = if let Some((_, star)) = goto_pad::find_align_star(name) {
+                    (star.ra_deg * DEG, star.dec_deg * DEG, star.world_dir(&sky))
+                } else {
+                    let (idx, spec) = guide::find_target(name).unwrap();
+                    let (ra, dec) = goto_pad::guide_target_ra_dec(idx, &sky).unwrap();
+                    (ra, dec, guide::target_direction(spec, &sky))
+                };
+                assert!(target.y > 0.);
+                let cmd = pad.commanded_goto_world(ra, dec, &eq, &sky);
+                let east = goto_pad::nominal_pier_side(ra, &sky) == goto_pad::PierSide::East;
+                (eq.ra_angle_rad, eq.dec_angle_rad) =
+                    items::solve_eq_angles_for_pier(cradle, cmd, east, eq.ra_angle_rad);
+                let tube = pose(Vec3::ZERO, Quat::NONE, eq, 0.).tube_turn.forward();
+                let arcmin = atan2(tube.cross(target).length(), tube.dot(target)) * 60. / DEG;
+                eprintln!("harmonic={harmonic} residual={residual} {name} {arcmin:.4} arcmin");
+                worst = worst.max(arcmin);
+            }
+        }
+    }
+    assert!(worst < 2., "worst live pointing error {worst:.4} arcmin");
+}
+
+#[test]
+fn pad_and_direction_keys_share_angular_rates_at_high_power() {
+    use das_game::{Game, new_world};
+    use telescope_shared::{
+        AIM_BARLOW, AIM_EQ_LOCKED, AIM_EQ_MOUNTED, AIM_MERIDIAN, Aim, FINE, Input, Telescope,
+        goto_pad::{GotoPad, PadKey, SlewRate},
+        items,
+        sky::DEG,
+    };
+    let mut world = new_world::<Telescope>();
+    let root = world.spawn((GotoPad::default(),));
+    let player = world.spawn((Aim::default(),));
+    for (rate, expected) in
+        [(SlewRate::Fine, 0.1), (SlewRate::Center, 0.5), (SlewRate::Find, 2.0), (SlewRate::Fast, 7.5)]
+    {
+        assert_eq!(rate.next().previous(), rate);
+        assert_eq!(rate.previous().next(), rate);
+        let pad = GotoPad { slew_rate: rate.as_u8(), ..GotoPad::default() };
+        world.insert(root, pad);
+        let (_, dy) = pad.manual_nudge(PadKey::Up, 0.5, 1.);
+        assert!((dy / DEG - expected).abs() < 1e-4);
+        for flags in [0, AIM_MERIDIAN, AIM_MERIDIAN | AIM_EQ_MOUNTED | AIM_EQ_LOCKED] {
+            let start = Aim {
+                flags: flags | AIM_BARLOW,
+                view: 2,
+                eyepiece: items::PART_EYEPIECE_6,
+                alt: 0.5,
+                ..Aim::default()
+            };
+            for (buttons, dps) in [(0, expected), (FINE, 0.08)] {
+                world.insert(player, start);
+                Telescope::act(&mut world, player, &Input { ahead: 1., buttons, ..Input::default() }, 1.);
+                let after = world.get::<Aim>(player).unwrap();
+                assert!(
+                    ((after.alt - start.alt).abs() / DEG - dps).abs() < 0.001,
+                    "{rate:?} {flags} expected {dps}°/s"
+                );
+            }
+        }
+    }
+}

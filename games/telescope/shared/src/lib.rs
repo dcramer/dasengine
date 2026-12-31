@@ -107,8 +107,8 @@ pub const AIM_EQ_MOUNTED: u32 = 1 << 12;
 /// (always set for self-locking `PART_HARMONIC_HEAD`).
 pub const AIM_EQ_LOCKED: u32 = 1 << 13;
 
-/// Motorized EQ handset slew rate in optics views (`0.6°/s` normal, `0.08°/s` Shift-fine).
-pub const EQ_MOTOR_SLEW_DEG_S: f32 = 0.6;
+/// Default optical slew and momentary Shift override in degrees per second.
+pub const EQ_MOTOR_SLEW_DEG_S: f32 = goto_pad::SlewRate::Find.deg_per_sec();
 pub const EQ_MOTOR_FINE_DEG_S: f32 = 0.08;
 
 /// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
@@ -255,6 +255,8 @@ pub enum GuideCommand {
     ConfirmAlign,
     StandUp,
     PadKey(u8),
+    SlewSlower,
+    SlewFaster,
     SetNightPreset(u8),
     SetMoonMode(u8),
     SetWeather(u8),
@@ -345,6 +347,8 @@ impl GuideCommand {
             Self::ToggleBinoculars => 79,
             Self::SetLesson(kind) if kind <= 2 => 80 + kind,
             Self::SetLesson(_) => 0,
+            Self::SlewSlower => 83,
+            Self::SlewFaster => 84,
             Self::OpenPad => 85,
             Self::ClosePad => 86,
             Self::ConfirmAlign => 87,
@@ -431,6 +435,8 @@ impl GuideCommand {
             78 => Self::ToggleCompass,
             79 => Self::ToggleBinoculars,
             80..=82 => Self::SetLesson(raw - 80),
+            83 => Self::SlewSlower,
+            84 => Self::SlewFaster,
             85 => Self::OpenPad,
             86 => Self::ClosePad,
             87 => Self::ConfirmAlign,
@@ -690,25 +696,11 @@ impl Aim {
     /// Move the centre towards the indicated part of the image. Inverted optics reverse both axes;
     /// 90° star-diagonal mirror-flipped optics stay upright vertically while reversing left/right.
     pub fn nudge(&mut self, right: f32, up: f32) {
-        let optic = self.optic();
-        let (sx, sy) = if optic.is_inverted() {
-            (-1.0, -1.0)
-        } else if optic.is_mirror_flipped() {
-            (-1.0, 1.0)
-        } else {
-            (1.0, 1.0)
-        };
-        let gain = 1.0 / optic.power();
-        self.az = (self.az + right * sx * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
-        self.alt = (self.alt + up * sy * gain).clamp(-4.0 * DEG, 90.0 * DEG);
+        let gain = 1.0 / self.optic().power();
+        self.nudge_sky(right * gain, up * gain);
     }
 
-    /// Motorized EQ handset slew (`0.6°/s` normal, `0.08°/s` Shift-fine) driven by directional
-    /// keys in EQ optics views when RA/Dec clutches are locked.
-    pub fn motor_slew(&mut self, right: f32, up: f32, fine: bool, seconds: f32) {
-        if seconds <= 0.0 {
-            return;
-        }
+    fn nudge_sky(&mut self, right: f32, up: f32) {
         let optic = self.optic();
         let (sx, sy) = if optic.is_inverted() {
             (-1.0, -1.0)
@@ -717,10 +709,23 @@ impl Aim {
         } else {
             (1.0, 1.0)
         };
-        let rate = if fine { EQ_MOTOR_FINE_DEG_S } else { EQ_MOTOR_SLEW_DEG_S } * DEG;
-        let step = rate * seconds;
-        self.az = (self.az + right * sx * step / cos(self.alt).max(0.1)).rem_euclid(TAU);
-        self.alt = (self.alt + up * sy * step).clamp(-4.0 * DEG, 90.0 * DEG);
+        self.az = (self.az + right * sx / cos(self.alt).max(0.1)).rem_euclid(TAU);
+        self.alt = (self.alt + up * sy).clamp(-4.0 * DEG, 90.0 * DEG);
+    }
+
+    pub const fn controls_mount(self) -> bool {
+        matches!(self.view, 1 | 2 | 3 | VIEW_CAMERA | VIEW_GRAB | VIEW_PAD)
+    }
+
+    /// Direction keys move at a true angular rate, independent of magnification.
+    pub fn motor_slew(&mut self, right: f32, up: f32, fine: bool, seconds: f32) {
+        self.slew_at(right, up, if fine { EQ_MOTOR_FINE_DEG_S } else { EQ_MOTOR_SLEW_DEG_S }, seconds);
+    }
+
+    fn slew_at(&mut self, right: f32, up: f32, rate_deg_s: f32, seconds: f32) {
+        let length = (right * right + up * up).sqrt().max(1.);
+        let step = rate_deg_s * DEG * seconds.max(0.) / length;
+        self.nudge_sky(right * step, up * step);
     }
 }
 
@@ -1391,25 +1396,37 @@ impl Game for Telescope {
                     fine: aim.held & FINE != 0,
                     seconds,
                 });
-            } else if aim.is_eq_mounted() {
-                if aim.view == 1 || aim.view == 2 || aim.view == VIEW_CAMERA {
-                    // Motorized EQ optics views: NEVER allow mouse-drag to manually shove the OTA!
-                    // Electronic motorized slew via WASD/Arrow keys ONLY while clutches are locked.
-                    if aim.is_eq_locked() && (input.right.abs() > 1e-4 || input.ahead.abs() > 1e-4) {
-                        aim.motor_slew(input.right, input.ahead, aim.held & FINE != 0, seconds);
-                    }
-                } else if !aim.is_eq_locked() {
-                    // VIEW_GRAB (or sky glance from grab) on EQ mount: allow manual hand-slewing
-                    // ONLY when RA/Dec clutches are unlocked!
-                    let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
-                    let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
-                    aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
-                }
             } else {
-                // Manual mounts (Big Tub 8 Dobsonian & ANY tube on Alt-Az head): full manual panning.
-                let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
-                let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
-                aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+                let optical = matches!(aim.view, 1 | 2 | VIEW_CAMERA);
+                let manual = !aim.is_eq_mounted() || (!optical && !aim.is_eq_locked());
+                let electronic = aim.is_eq_locked()
+                    && (optical
+                        || items::active_equatorial_head(world)
+                            .is_some_and(|(_, head)| items::is_harmonic_mount(head.kind)));
+                if (manual || electronic) && (input.right.abs() > 1e-4 || input.ahead.abs() > 1e-4) {
+                    let pad = items::goto_pad(world).unwrap_or_default();
+                    let fine = aim.held & FINE != 0;
+                    let rate = if manual && !optical && pad.slew_rate == goto_pad::RATE_AUTO {
+                        if !fine {
+                            36.
+                        } else if aim.is_grabbing() {
+                            6.
+                        } else {
+                            3.
+                        }
+                    } else if manual && fine && pad.slew_rate == goto_pad::RATE_AUTO {
+                        // Preserve the manual mount's 12:1 fine drive until a preset is chosen.
+                        EQ_MOTOR_SLEW_DEG_S / 12.
+                    } else if fine {
+                        EQ_MOTOR_FINE_DEG_S
+                    } else {
+                        pad.slew_rate().deg_per_sec()
+                    };
+                    aim.slew_at(input.right, input.ahead, rate, seconds);
+                }
+                if manual && (input.look_left != 0. || input.look_up != 0.) {
+                    aim.nudge(-input.look_left, input.look_up);
+                }
             }
             if (aim.view == 2 || aim.view == VIEW_CAMERA) && input.focus_delta != 0.0 {
                 let scale = if aim.held & FINE != 0 { 0.2 } else { 1.0 };

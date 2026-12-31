@@ -873,6 +873,15 @@ impl Rules for TelescopeRules {
                         }
                     }
                 }
+                GuideCommand::SlewSlower | GuideCommand::SlewFaster => {
+                    if !field_tools.guide_open && world.get::<Aim>(player).is_some_and(|a| a.controls_mount())
+                    {
+                        let rate = pad.slew_rate();
+                        pad.slew_rate =
+                            if command == GuideCommand::SlewSlower { rate.previous() } else { rate.next() }
+                                .as_u8();
+                    }
+                }
                 GuideCommand::PadKey(raw) => {
                     if let Some(key) = pad_key_from_u8(raw)
                         && pad.plugged_in
@@ -1662,6 +1671,43 @@ impl Rules for TelescopeRules {
             let being_grabbed = obs.tube == eq_tube && obs_view == VIEW_GRAB;
             let in_eq_balance = obs_view == VIEW_EQ_BALANCE;
 
+            // Follow the live sky on ordinary slews. For a flip, solve the
+            // destination once at predicted arrival, after the player accepts
+            // the prompt, so the entire ramp stays on one continuous branch.
+            let flipping = track_anchor.flip_slew != 0;
+            if optics.goto_active && pad.slewing && (!flipping || track_anchor.flip_elapsed_s == 0.) {
+                let elapsed = if !has_player {
+                    lights.elapsed
+                } else if flipping {
+                    (lights.elapsed + sky_rate * track_anchor.flip_duration_s).min(tools::MAX_NIGHT_ELAPSED_S)
+                } else {
+                    next_elapsed
+                };
+                let sky = SkyState::at_site(f64::from(elapsed), 0., lights.adapt, night_cfg, obs_prog.site());
+                if pad.refresh_destination(&eq, &sky) {
+                    optics.goto_target_az = pad.slew_cmd_az_rad;
+                    optics.goto_target_alt = pad.slew_cmd_alt_rad;
+                    if flipping {
+                        let target = sky::pointing(pad.slew_cmd_az_rad, pad.slew_cmd_alt_rad).forward();
+                        let (ra, dec) = items::solve_eq_angles_for_pier(
+                            rig_pose_for(eq, 0.).cradle_turn,
+                            target,
+                            pad.pier_side() == PierSide::East,
+                            eq.ra_angle_rad,
+                        );
+                        track_anchor.flip_target_ra = ra;
+                        track_anchor.flip_target_dec = dec;
+                        track_anchor.flip_duration_s = eq_sim::meridian_flip_duration_with_rate_s(
+                            eq.ra_angle_rad,
+                            eq.dec_angle_rad,
+                            ra,
+                            dec,
+                            flip_rate_deg_s,
+                        );
+                    }
+                }
+            }
+
             if optics.goto_active {
                 if !is_harmonic && !eq.clutches_locked() {
                     optics.cancel_slew();
@@ -1699,7 +1745,7 @@ impl Rules for TelescopeRules {
                         optics.goto_status = optics_sim::GOTO_ARRIVED;
                         track_anchor.flip_slew = 0;
                         if pad.slewing {
-                            pad.finish_meridian_flip_slew();
+                            pad.finish_slew();
                         }
                     }
                     if let Some(mut tg) = world.get_mut::<GearItem>(eq_tube) {
@@ -1792,7 +1838,7 @@ impl Rules for TelescopeRules {
                 && !being_grabbed
                 && !larkspur_tracked_by_obs
             {
-                let d_ra = eq.tick_sidereal(sky_rate * seconds);
+                let d_ra = eq.tick_sidereal(actual_sky_dt as f32);
                 if d_ra.abs() > 1e-7 {
                     let rig = rig_pose_for(eq, optics.dec_slide_m);
                     let (new_az, new_alt) = sky::angles(rig.tube_turn.forward());

@@ -98,6 +98,8 @@ const ACTIONS: &[Action] = &[
     Action { name: "chart", says: "Constellation lines", keys: &["KeyN"] },
     Action { name: "focus_in", says: "Focus in", keys: &["BracketLeft"] },
     Action { name: "focus_out", says: "Focus out", keys: &["BracketRight"] },
+    Action { name: "slew_slower", says: "Slower mount slew", keys: &["Minus"] },
+    Action { name: "slew_faster", says: "Faster mount slew", keys: &["Equal"] },
     Action { name: "headlamp", says: "Headlamp (red / white / off)", keys: &["KeyL"] },
     Action { name: "flashlight", says: "Red LED flashlight", keys: &["KeyF"] },
     Action { name: "compass", says: "Pocket brass compass", keys: &["KeyK"] },
@@ -2050,7 +2052,11 @@ fn populate_gear_tab(
     let head_kind = active_eq.map_or(PART_EQ_HEAD, |(_, g)| g.kind);
     let head_fitted = active_eq.is_some();
     let is_harmonic = active_eq.is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
-    let goto_rate_deg = if is_harmonic { 24 } else { 8 };
+    let goto_rate_deg = if is_harmonic {
+        optics_sim::HARMONIC_GOTO_SLEW_RATE_DEG_S
+    } else {
+        optics_sim::EQ_GOTO_SLEW_RATE_DEG_S
+    };
     let goto_status = if !optics.goto_plugged {
         "Unplugged (resting on west shed shelf by the door)".to_owned()
     } else if optics.goto_active {
@@ -3844,6 +3850,15 @@ impl View for TelescopeView {
             return;
         }
 
+        if aim.controls_mount() && !self.debug_open && !controls.struck.contains("guide") {
+            if controls.struck.contains("slew_slower") {
+                self.commands.push_back(GuideCommand::SlewSlower);
+            }
+            if controls.struck.contains("slew_faster") {
+                self.commands.push_back(GuideCommand::SlewFaster);
+            }
+        }
+
         if view == VIEW_WORKBENCH {
             let dir = if controls.is_down("fine") { 1 } else { 2 };
             if controls.struck.contains("Digit1") {
@@ -3897,7 +3912,7 @@ impl View for TelescopeView {
             if controls.struck.contains("Backspace") {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back)));
             }
-            if controls.struck.contains("clutch") || controls.struck.contains("KeyR") {
+            if !self.debug_open && (controls.struck.contains("clutch") || controls.struck.contains("KeyR")) {
                 self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Rate)));
             }
             if controls.struck.contains("KeyM") {
@@ -5619,6 +5634,7 @@ impl View for TelescopeView {
                 0.0
             };
             let obs_key = hash_key(&(
+                pad.slew_rate,
                 (
                     aim.view,
                     aim.eyepiece,
@@ -5659,17 +5675,19 @@ impl View for TelescopeView {
                     ),
                 );
                 page.show("obs_mini_show", true);
-                page.set(
-                    "obs_mini_text",
-                    format_obs_mini_readout(
-                        optic,
-                        aim,
-                        active_filter,
-                        defocus,
-                        self.red_dot_brightness,
-                        &obs_prog,
-                    ),
+                let mut readout = format_obs_mini_readout(
+                    optic,
+                    aim,
+                    active_filter,
+                    defocus,
+                    self.red_dot_brightness,
+                    &obs_prog,
                 );
+                if aim.controls_mount() && pad.slew_rate != goto_pad::RATE_AUTO {
+                    readout.push_str(" · ");
+                    readout.push_str(pad.slew_rate().description());
+                }
+                page.set("obs_mini_text", readout);
                 page.show("obs_mini_seeing_show", show_see);
                 page.set(
                     "obs_mini_seeing",
@@ -6146,7 +6164,24 @@ impl View for TelescopeView {
                 .map_or((goto_pad::PARK_AZ_RAD, goto_pad::PARK_ALT_RAD), |(_, g)| (g.az, g.alt));
             let pad_is_harmonic =
                 items::active_equatorial_head(world).is_some_and(|(_, g)| items::is_harmonic_mount(g.kind));
+            // The pad hides the eyepiece. Show the remaining nudge on
+            // each axis so a completed rough slew isn't mistaken for a fix.
+            let nudges = if pad.screen() == PadScreen::AlignSelect
+                && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+                && !optics.goto_active
+                && let Some(star) = goto_pad::ALIGN_STARS.get(pad.target_index as usize)
+            {
+                let (az, alt) = sky::angles(star.world_dir(&sky));
+                let arcmin = |angle: f32| (angle * 60. / DEG).round() as i32;
+                Some((
+                    arcmin(optics_sim::shortest_angle_diff(cur_az, az) * cos(cur_alt)),
+                    arcmin(alt - cur_alt),
+                ))
+            } else {
+                None
+            };
             let pad_key = hash_key(&(
+                nudges,
                 (
                     pad.screen,
                     pad.cursor,
@@ -6182,7 +6217,24 @@ impl View for TelescopeView {
                 page.set("pad_lcd_0", lcd[0].as_str());
                 page.set("pad_lcd_1", lcd[1].as_str());
                 page.set("pad_lcd_2", lcd[2].as_str());
-                page.set("pad_lcd_3", lcd[3].as_str());
+                if let Some((x, y)) = nudges
+                    && pad.notice() != PadNotice::MountObstructed
+                {
+                    let correction = if x == 0 && y == 0 {
+                        "CENTERED < 1′".to_owned()
+                    } else {
+                        format!(
+                            "{} {}′  {} {}′",
+                            if x < 0 { "←" } else { "→" },
+                            x.abs(),
+                            if y < 0 { "↓" } else { "↑" },
+                            y.abs()
+                        )
+                    };
+                    page.set("pad_lcd_3", goto_pad::lcd_line(&correction));
+                } else {
+                    page.set("pad_lcd_3", lcd[3].as_str());
+                }
                 page.set(
                     "pad_pier_badge",
                     if pad_is_harmonic {
@@ -6199,19 +6251,18 @@ impl View for TelescopeView {
                             if optics.goto_obstructed() || pad.notice() == PadNotice::MountObstructed {
                                 "Mount obstructed — press BACK to pick a clear star or flip pier"
                             } else {
-                                "Use arrows to center star (or exit Q to look in finder/eyepiece), then press ENTER"
+                                "Arrows center · Q for eyepiece · Enter confirms"
                             }
                         }
                         PadScreen::MeridianFlipPrompt => {
                             "Press ENTER to confirm meridian flip, or BACK to cancel"
                         }
                         PadScreen::Slewing => "Mount slewing to target — press STOP to abort",
-                        _ => {
-                            "Arrows/WASD navigate · Enter select · Backspace back · R rate · M menu · Q/Esc exit"
-                        }
+                        _ => "Arrows navigate · Enter selects · R cycles rate · Q exits",
                     }
                 };
-                page.set("pad_hint", pad_hint);
+                let pad_hint = format!("- / =  {} · {pad_hint}", pad.slew_rate().description());
+                page.set("pad_hint", pad_hint.as_str());
                 page.set("hint", format!("GoTo Hand Controller · {}", pad_hint));
             }
             self.clear_prompt_memo(page);
@@ -6223,6 +6274,7 @@ impl View for TelescopeView {
                     ("WASD / Arrows", "Navigate / nudge"),
                     ("Enter", "Select / confirm"),
                     ("Backspace", "Back"),
+                    ("- / =", pad.slew_rate().description()),
                     ("R / M / X", "Rate / Menu / Stop"),
                     ("Q / Esc", "Exit hand pad"),
                 ],
@@ -6702,6 +6754,16 @@ impl View for TelescopeView {
                     push_hint("G", "GoTo pad");
                 }
             }
+            if !eq_locked || on_harmonic {
+                push_hint(
+                    "- / =",
+                    if pad.slew_rate == goto_pad::RATE_AUTO && !on_harmonic {
+                        "Rough 36°/s"
+                    } else {
+                        pad.slew_rate().description()
+                    },
+                );
+            }
             push_hint("Q", "Release");
             self.set_corner_hints_memo(page, !menu_open, &hints[..n]);
             let hint = if on_harmonic {
@@ -6912,6 +6974,16 @@ impl View for TelescopeView {
                     hints[n] = (k, v);
                     n += 1;
                 };
+                if aim.controls_mount() {
+                    push_hint(
+                        "- / =",
+                        if aim.view == 3 && pad.slew_rate == goto_pad::RATE_AUTO && !eq_locked {
+                            "Rough 36°/s"
+                        } else {
+                            pad.slew_rate().description()
+                        },
+                    );
+                }
                 if on_eq_mount && matches!(aim.view, 1 | 2 | VIEW_CAMERA) {
                     push_hint("WASD / Arrows", "Electronic slew");
                     push_hint("Shift", "Fine");
@@ -6964,6 +7036,7 @@ impl View for TelescopeView {
             }
 
             let optic_hint_key = hash_key(&(
+                pad.slew_rate,
                 cap_blocked,
                 on_eq_mount,
                 aim.view,
@@ -7096,6 +7169,11 @@ impl View for TelescopeView {
                             obs_prog.stack_snr
                         ),
                     }
+                };
+                let hint = if !cap_blocked && aim.controls_mount() {
+                    format!("{hint} · - / = {}", pad.slew_rate().description())
+                } else {
+                    hint
                 };
                 page.set("hint", hint);
             }
