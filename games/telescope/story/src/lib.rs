@@ -170,7 +170,7 @@ fn handle(world: &mut World, root: Entity, command: Cmd) {
         }
         Cmd::ToggleLaserInserted | Cmd::ToggleLaserPower if c.loans & LENT_LASER != 0 => {
             if let Some(tube) = world.only::<Customer>()
-                && world.get::<GearItem>(tube).is_some_and(|g| g.state == items::STATE_HOME)
+                && items::on_workbench(world, tube)
                 && items::fitted_eyepiece(world, tube).is_none()
                 && let Some(mut condition) = world.get_mut::<TubeCondition>(tube)
             {

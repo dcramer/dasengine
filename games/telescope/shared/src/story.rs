@@ -128,12 +128,17 @@ impl TubeCondition {
 
     /// Project onto the existing active-view cache. Never infer tube identity from a part ID.
     pub fn project(self, optics: &mut RigOptics) {
-        optics.collim_x_arcmin = self.collim_x;
-        optics.collim_y_arcmin = self.collim_y;
+        self.project_primary(optics);
         optics.finder_x_rad = self.finder_x;
         optics.finder_y_rad = self.finder_y;
         optics.dew_fraction = self.dew;
         optics.mirror_delta_c = self.mirror_delta_c;
+    }
+
+    /// A Free Play mirror adjustment must leave the rig's environment and finder alone.
+    pub(crate) fn project_primary(self, optics: &mut RigOptics) {
+        optics.collim_x_arcmin = self.collim_x;
+        optics.collim_y_arcmin = self.collim_y;
         [optics.collim_knob_0, optics.collim_knob_1, optics.collim_knob_2] =
             self.primary().map(|t| (f32::from(optics_sim::COLLIM_KNOB_ZERO) + t * 8.).round() as u8);
     }
@@ -141,7 +146,7 @@ impl TubeCondition {
     /// Use the same 0.9 arcminute eighth-turn and thread limits as the physical Dob.
     pub fn turn_primary(&mut self, knob: usize, clockwise: bool) -> bool {
         let mut view = RigOptics::default();
-        self.project(&mut view);
+        self.project_primary(&mut view);
         if !view.turn_collim_knob(knob, clockwise) {
             return false;
         }

@@ -113,6 +113,28 @@ fn sparse_yard_and_independent_bench_knobs_move_the_actual_laser_dot() {
     issue(&mut game, Cmd::Sleep);
     let c = campaign(game.seats[0].world()).unwrap().1;
     assert_eq!((c.job_stage, c.evening, c.cash), (ACTIVE, 2, 0));
+    // Correct the comeback with the actual rear knobs. Without a trip outside
+    // even a centred return earns only base pay.
+    for (k, key, turns) in [(0, "KeyX", 6), (1, "KeyE", 4)] {
+        let knob = items::tube_knob_poses(&game.host.world, tube)[k];
+        face(&mut game, knob.head_at + knob.axis * 0.011);
+        for _ in 0..turns {
+            game.seats[0].press(key);
+            game.steps(14);
+        }
+    }
+    assert!(laser_x(&game).abs() < 0.00001);
+    issue(&mut game, Cmd::SignTag);
+    issue(&mut game, Cmd::Sleep);
+    let w = game.seats[0].world();
+    assert!(w.only::<Customer>().is_none());
+    assert_eq!(campaign(w).unwrap().1.cash, 180);
+    issue(&mut game, Cmd::OrderItem(items::PART_EYEPIECE_13 as u8));
+    issue(&mut game, Cmd::Sleep);
+    issue(&mut game, Cmd::OpenParcel);
+    let w = game.seats[0].world();
+    assert_eq!(campaign(w).unwrap().1.cash, 105);
+    assert!(items::find_kind(w, items::PART_EYEPIECE_13).is_some());
     issue(&mut game, Cmd::BeginAgain);
     assert_eq!(game.seats[0].world().view::<&GearItem>().count(), 5);
 }

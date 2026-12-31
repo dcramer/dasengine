@@ -3316,7 +3316,8 @@ impl Gear {
                     // Render 3 physical rear primary mirror collimation knobs (`workshop.pack::collim_knob`)
                     // spaced at 0°, 120°, 240° flush on the rear mirror cell plate (collar at Z = 0, head +Z).
                     if let Some(knob_mesh) = self.workshop.mesh("collim_knob", 0.) {
-                        let interactive = !is_mine && matches!(item.state, STATE_FITTED | STATE_HOME);
+                        let interactive = !is_mine
+                            && (item.state == STATE_FITTED || items::on_workbench(&session.world, entity));
                         let condition =
                             session.world.get_or_default::<telescope_shared::TubeCondition>(entity);
                         for k in 0..telescope_shared::optics_sim::COLLIM_KNOB_COUNT {

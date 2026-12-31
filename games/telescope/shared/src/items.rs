@@ -1703,13 +1703,30 @@ pub fn collim_knob_world_poses(world: &World) -> [CollimKnobPose; 3] {
         .unwrap_or_default()
 }
 
+/// Both a return to the assigned slot and a gentle set-down on the bench count.
+pub fn on_workbench(world: &World, tube: Entity) -> bool {
+    let Some(g) = world.get::<GearItem>(tube) else { return false };
+    if g.kind != PART_BIG_TUB_8 {
+        return false;
+    }
+    g.state == STATE_HOME
+        || (g.state == STATE_LOOSE
+            && world.get::<Spot>(tube).is_some_and(|s| {
+                // Worktop extents in yard.rs, with 25 mm of settling tolerance.
+                let at = s.at.narrow();
+                (at.x - 10.537).abs() <= 0.523
+                    && (at.z + 0.7).abs() <= 1.89
+                    && (at.y - resting_y_on_surface(g.kind, 0.8565)).abs() <= 0.025
+            }))
+}
+
 pub fn tube_knob_poses(world: &World, tube: Entity) -> [CollimKnobPose; 3] {
     let Some((spot, condition)) = world.get::<Spot>(tube).zip(world.get::<TubeCondition>(tube)) else {
         return Default::default();
     };
     if !world
         .get::<GearItem>(tube)
-        .is_some_and(|g| g.kind == PART_BIG_TUB_8 && matches!(g.state, STATE_FITTED | STATE_HOME))
+        .is_some_and(|g| g.kind == PART_BIG_TUB_8 && (g.state == STATE_FITTED || on_workbench(world, tube)))
     {
         return Default::default();
     }
@@ -1738,7 +1755,7 @@ pub fn turn_target_knob(world: &mut World, player: Entity, clockwise: bool) {
         if let Some(root) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(root)
         {
-            condition.project(&mut optics);
+            condition.project_primary(&mut optics);
         }
     }
 }
@@ -3219,8 +3236,11 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         let seed = u64::from(world.tick.max(1));
         let mut optics = rig_optics(world).unwrap_or_default();
         if let Some(mut condition) = world.get::<TubeCondition>(item).copied() {
-            condition.project(&mut optics);
+            if world.only::<crate::Campaign>().is_some() {
+                condition.project(&mut optics);
+            }
             if gear.kind == PART_BIG_TUB_8 {
+                condition.project_primary(&mut optics);
                 optics.knock_collimation(seed ^ 0xC011, 1.0);
                 condition.collim_x = optics.collim_x_arcmin;
                 condition.collim_y = optics.collim_y_arcmin;
