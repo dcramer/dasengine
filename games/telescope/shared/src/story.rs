@@ -3,6 +3,10 @@ use crate::optics_sim::{self, RigOptics};
 use crate::repair_sim::{self, LaserBeamHits};
 use das_entity::{Entity, World, component};
 
+/// Post foot on the lawn east of the stepping stones, opening toward the path.
+pub const MAILBOX: das_math::Vec3 = das_math::Vec3::new(0.68, 0., -4.94);
+pub const PAST_RETURN: u64 = 16;
+
 pub const WORKSHOP: u8 = 0;
 pub const SETUP: u8 = 1;
 pub const OBSERVING: u8 = 2;

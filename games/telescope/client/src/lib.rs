@@ -6,6 +6,7 @@ mod foliage;
 mod gear;
 mod grips;
 mod house_props;
+mod paper;
 mod patio_props;
 mod yard;
 
@@ -313,6 +314,8 @@ impl OpeningScene {
 }
 
 pub struct TelescopeView {
+    reader: paper::Reader,
+    consume_use: bool,
     opening: Option<OpeningScene>,
     left: f32,
     up: f32,
@@ -401,6 +404,8 @@ pub struct TelescopeView {
 impl Default for TelescopeView {
     fn default() -> Self {
         Self {
+            reader: Default::default(),
+            consume_use: false,
             opening: None,
             left: 0.0,
             up: 0.0,
@@ -711,6 +716,10 @@ impl TelescopeView {
         (smooth.clamp(0.0, f64::from(tools::MAX_NIGHT_ELAPSED_S)), lights.elapsed, stall_s)
     }
 
+    pub fn story_pack(&self) -> Pack {
+        self.reader.pack.clone()
+    }
+
     pub fn patio_props_pack(&self) -> Pack {
         self.patio_props_pack.clone()
     }
@@ -733,7 +742,8 @@ impl TelescopeView {
     }
 
     pub fn is_mouse_free(&self) -> bool {
-        self.title_open
+        self.reader.open()
+            || self.title_open
             || self.guide_open
             || self.debug_open
             || self.pad_open
@@ -1928,7 +1938,7 @@ fn populate_gear_tab(
     let is_fitted = |e: Option<Entity>| {
         e.is_some_and(|ent| world.get::<GearItem>(ent).is_some_and(|g| g.state == STATE_FITTED))
     };
-    let dob = items::find_kind(world, PART_BIG_TUB_8);
+    let dob = items::mounted_dob(world).or_else(|| items::find_kind(world, PART_BIG_TUB_8));
     let lark = items::find_kind(world, PART_LARKSPUR_80);
     let burrow = items::find_kind(world, PART_BURROW_127);
     let meridian = items::find_kind(world, PART_MERIDIAN_8);
@@ -2068,7 +2078,7 @@ fn populate_gear_tab(
             format!("{finder_err:.1}' off (R+WASD in finder)")
         },
     );
-    let collim_text = if !guided {
+    let collim_text = if !guided || world.only::<telescope_shared::Campaign>().is_some() {
         if is_dob { "Star test" } else { "Closed tube" }.to_owned()
     } else if !is_dob {
         "Factory aligned (closed-tube optics) ✓".to_owned()
@@ -3001,6 +3011,7 @@ impl TelescopeView {
             return;
         }
         let mut hasher = DefaultHasher::new();
+        self.reader.target.hash(&mut hasher);
         blocker.hash(&mut hasher);
         self.guided_assist.hash(&mut hasher);
         lights.mask.hash(&mut hasher);
@@ -3019,7 +3030,15 @@ impl TelescopeView {
         if self.hud.prompt_key == Some(key) {
             return;
         }
-        let parts = if let Some(kind) = blocker {
+        let parts = if let Some(station) = self.reader.target {
+            let label = station.label();
+            PromptParts {
+                flat: format!("E {label}"),
+                key: "E".into(),
+                verb: label.into(),
+                ..Default::default()
+            }
+        } else if let Some(kind) = blocker {
             let instruction = if kind == PART_STAR_DIAGONAL {
                 "Remove the diagonal first"
             } else {
@@ -3035,7 +3054,7 @@ impl TelescopeView {
             build_prompt(world, lights, doors, toys, house_life, field_tools, target)
         };
         let action = match target.primary {
-            None if blocker.is_some() => parts.verb.as_str(),
+            None if blocker.is_some() || self.reader.target.is_some() => parts.verb.as_str(),
             None if target.secondary.is_none() => "",
             Some(WorldTarget::Item(ItemAction::Drop(_))) => "",
             Some(WorldTarget::Item(ItemAction::PickUp(_))) if !self.guided_assist => "Pick up",
@@ -3187,8 +3206,10 @@ impl TelescopeView {
                 .filter(|o| o.player == me && !o.tube.is_none())
                 .map(|o| o.tube)
                 .filter(|&e| world.get::<GearItem>(e).is_some_and(|g| items::is_tube(g.kind)));
-            let active_tube =
-                obs_tube.or_else(|| items::active_eq_tube(world).map(|(e, _)| e)).or_else(|| {
+            let active_tube = obs_tube
+                .or_else(|| items::active_eq_tube(world).map(|(e, _)| e))
+                .or_else(|| items::mounted_dob(world))
+                .or_else(|| {
                     [PART_MERIDIAN_8, PART_BURROW_127, PART_LARKSPUR_80, PART_BIG_TUB_8]
                         .into_iter()
                         .filter_map(|k| items::find_kind(world, k))
@@ -3617,6 +3638,8 @@ impl View for TelescopeView {
         self.patio_props.load(models);
         self.patio_props_pack = models.pack("patio_props");
         self.gear.load(models);
+        self.reader.pack = models.pack("story_props");
+        self.reader.pack.ask_all();
         if self.title_open && !models.packs.is_empty() {
             self.opening = Some(OpeningScene {
                 waiting: models.packs.iter().map(|(_, pack)| pack.clone()).collect(),
@@ -3646,6 +3669,16 @@ impl View for TelescopeView {
             .unwrap_or_default();
         let optics = items::rig_optics(world).unwrap_or_default();
         let pad = items::goto_pad(world).unwrap_or_default();
+
+        let story = world.only::<telescope_shared::Campaign>().is_some();
+        if self.consume_use && !controls.is_down("use") {
+            self.consume_use = false;
+        }
+        if self.reader.open() {
+            self.reader.input(controls, self.guided_assist(), &mut self.commands);
+            self.clear_accumulated_motion();
+            return;
+        }
 
         // Observatory Diagnostics Inspector (`F9` or `?debug=1`) toggles cleanly in any state.
         if controls.struck.contains("F9") {
@@ -3690,7 +3723,7 @@ impl View for TelescopeView {
             }
         }
 
-        if self.title_open {
+        if self.title_open || controls.asked.iter().any(|a| a == "start_story") {
             self.mouse_captured = false;
             if self.has_started && controls.struck.contains("Escape") {
                 self.title_open = false;
@@ -3700,6 +3733,22 @@ impl View for TelescopeView {
             for asked in &controls.asked {
                 match asked.as_str() {
                     "start_game" => self.start_or_resume(),
+                    "begin_again" if story => {
+                        self.title_open = false;
+                        self.reader.confirm_reset();
+                    }
+                    _ if story => {}
+                    "start_story" if world.view::<&Aim>().count() == 1 => {
+                        self.commands.clear();
+                        self.commands.push_back(GuideCommand::StartStory);
+                        self.title_open = false;
+                        self.has_started = true;
+                        self.guide_tab = GuideTab::Sky;
+                        self.debug_open = false;
+                        self.watch_open = false;
+                        self.constellations = false;
+                        self.toast_timer = 0.;
+                    }
                     "restart_world" | "wait_0" | "wait 0" => {
                         self.title_open = false;
                         self.has_started = true;
@@ -4093,6 +4142,20 @@ impl View for TelescopeView {
             return;
         }
 
+        if story
+            && view == 0
+            && !self.is_mouse_free()
+            && controls.struck.contains("use")
+            && let Some(station) = self.reader.target
+        {
+            self.reader.activate(station, &mut self.commands);
+            self.consume_use = true;
+            self.mouse_captured = false;
+            self.zoom_held = false;
+            self.clear_accumulated_motion();
+            return;
+        }
+
         // A second tap can still be waiting for its release tick when
         // the third arrives. Count distinct strikes, never held frames.
         if controls.struck.contains("use") {
@@ -4154,7 +4217,7 @@ impl View for TelescopeView {
                 self.commands.push_back(GuideCommand::ToggleCompass);
             }
         }
-        if controls.struck.contains("goto") {
+        if !story && controls.struck.contains("goto") {
             if !optics.goto_plugged {
                 self.set_toast(
                     "Pick up the GoTo hand controller from the west shed shelf by the door and plug it into the EQ mount first",
@@ -4276,7 +4339,7 @@ impl View for TelescopeView {
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
-        if self.title_open || self.guide_open || self.pad_open || self.workbench_open {
+        if self.reader.open() || self.title_open || self.guide_open || self.pad_open || self.workbench_open {
             self.manual_slew_active = false;
             self.pending_buttons = 0;
             self.pending_uses = 0;
@@ -4304,7 +4367,7 @@ impl View for TelescopeView {
         let look_up = std::mem::take(&mut self.up);
         self.manual_slew_active =
             right.abs() > 1e-4 || ahead.abs() > 1e-4 || look_left.abs() > 1e-5 || look_up.abs() > 1e-5;
-        let held_buttons = controls.buttons(&[
+        let mut held_buttons = controls.buttons(&[
             ("use", USE),
             ("leave", LEAVE),
             ("wide", WIDE),
@@ -4316,6 +4379,9 @@ impl View for TelescopeView {
             ("guide", GUIDE),
             ("crouch", CROUCH),
         ]);
+        if self.consume_use {
+            held_buttons &= !USE;
+        }
         // Deliver latched rising-edge taps from `look()`. If a freshly tapped edge button (or a
         // released brief tap of `CLUTCH`) was ALREADY high on the previous input tick, force a
         // 1-tick `0` gap and keep the bit latched for the very next tick so the server's
@@ -4624,7 +4690,10 @@ impl View for TelescopeView {
             .shown(me, now)
             .filter(|_| aim.view == 0)
             .and_then(|body| self.standing_eye(session, &body, now));
-        let target = if !self.guide_open
+        let campaign = telescope_shared::story::campaign(world).map(|(_, c)| c);
+        let story = campaign.is_some();
+        let mut target = if !self.reader.open()
+            && !self.guide_open
             && !self.title_open
             && let Some(eye) = standing
         {
@@ -4632,6 +4701,21 @@ impl View for TelescopeView {
         } else {
             TargetInfo::default()
         };
+        self.reader.target = None;
+        if let Some(c) = campaign {
+            if matches!(target.primary, Some(WorldTarget::Workbench | WorldTarget::Binoculars)) {
+                target.primary = None;
+            }
+            if !self.is_mouse_free()
+                && target.drop.is_none()
+                && let Some(eye) = standing
+            {
+                self.reader.target = paper::Station::hit(world, me, eye, c);
+                if self.reader.target.is_some() {
+                    target = TargetInfo::default();
+                }
+            }
+        }
         self.last_target = target;
 
         let (smooth_elapsed, server_elapsed_f32, stall_s) = self.preview_smooth_elapsed(world, now);
@@ -4745,10 +4829,7 @@ impl View for TelescopeView {
             Some((aim.az, aim.alt))
         } else {
             items::active_eq_tube(world).map(|(_, g)| (g.az, g.alt)).or_else(|| {
-                items::find_kind(world, PART_BIG_TUB_8)
-                    .and_then(|e| world.get::<GearItem>(e))
-                    .filter(|g| g.state == STATE_FITTED)
-                    .map(|g| (g.az, g.alt))
+                items::mounted_dob(world).and_then(|e| world.get::<GearItem>(e)).map(|g| (g.az, g.alt))
             })
         };
         if let (Some((az, alt)), Some((paz, palt))) = (active_mount_az_alt, self.last_mount_aim)
@@ -4863,6 +4944,13 @@ impl View for TelescopeView {
             highlight_binos,
         );
         self.yard.draw(scene);
+        if let Some(c) = campaign {
+            self.reader.animate(c, dt, &mut self.commands);
+            if outside_view || aim.view == 3 {
+                self.reader.draw(scene, c)
+            }
+            self.reader.show(world, page, c, self.guided_assist());
+        }
         if outside_view || aim.view == 3 || (aim.view == VIEW_BINOS && !in_outdoor_zone) {
             self.house_props.draw(scene);
         }
@@ -5076,9 +5164,16 @@ impl View for TelescopeView {
         let show_pad = aim.view == VIEW_PAD && !self.title_open && !self.guide_open;
         let show_workbench = aim.view == VIEW_WORKBENCH && !self.title_open && !self.guide_open;
         let show_cam = aim.view == VIEW_CAMERA && !self.title_open && !self.guide_open;
-        let menu_open = self.title_open || self.guide_open || show_pad || show_workbench || show_cam;
+        let menu_open = self.reader.open()
+            || self.title_open
+            || self.guide_open
+            || show_pad
+            || show_workbench
+            || show_cam;
         page.free_mouse(menu_open || self.debug_open);
         page.show("title", self.title_open);
+        page.show("story", story);
+        page.show("offer_story", self.title_open && !story && world.view::<&Aim>().count() == 1);
         page.show("carrying", aim.view == 0 && target.drop.is_some());
         page.show("help_open", self.help_open && !menu_open && !self.debug_open);
         page.show("guided_assist", self.guided_assist);
@@ -5148,7 +5243,16 @@ impl View for TelescopeView {
         } else {
             self.hud.cam_key = None;
         }
-        page.set("title_start_label", if self.has_started { "Resume" } else { "Start" });
+        page.set(
+            "title_start_label",
+            if self.has_started {
+                "Resume"
+            } else if self.title_mode == TitleMode::Free {
+                "Free Play"
+            } else {
+                "Start"
+            },
+        );
         page.set("mode_free_mark", if self.title_mode == TitleMode::Free { "active" } else { "" });
         page.set("mode_dob_mark", if self.title_mode == TitleMode::Dob { "active" } else { "" });
         page.set("mode_eq_mark", if self.title_mode == TitleMode::Eq { "active" } else { "" });
@@ -5337,8 +5441,9 @@ impl View for TelescopeView {
 
         let gear_states = gear_states_array(world);
         let fast_progress = fast.progress_array();
-        let dob_cap_on =
-            items::find_kind(world, PART_BIG_TUB_8).is_some_and(|e| items::tube_cap_on(world, e));
+        let dob_cap_on = items::mounted_dob(world)
+            .or_else(|| items::find_kind(world, PART_BIG_TUB_8))
+            .is_some_and(|e| items::tube_cap_on(world, e));
         if let Some(prev) = self.previous {
             let flipped_lights = prev.lights_mask ^ lights.mask;
             if flipped_lights != 0 {
@@ -5824,22 +5929,31 @@ impl View for TelescopeView {
                 || lamps < 0.2);
         page.set("guide_theme", if is_red_mode { "red" } else { "night" });
 
-        let dot_hot = aim.view == 0 && !menu_open && (target.primary.is_some() || target.secondary.is_some());
+        let dot_hot = aim.view == 0
+            && !menu_open
+            && (self.reader.target.is_some() || target.primary.is_some() || target.secondary.is_some());
         page.set("dot_hot", if dot_hot { "hot" } else { "" });
 
         if self.toast_timer > 0.0 {
             self.toast_timer = (self.toast_timer - dt).max(0.0);
         }
-        let show_toast =
-            !self.title_open && !self.guide_open && self.toast_timer > 0.0 && !self.toast_text.is_empty();
+        let show_toast = !self.reader.open()
+            && !self.title_open
+            && !self.guide_open
+            && self.toast_timer > 0.0
+            && !self.toast_text.is_empty();
         page.show("toast", show_toast);
         page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
         page.set("toast_kind", if show_toast { self.toast_kind } else { "" });
 
         // Distraction-free auto-fading observing HUD gate & minimal low-glare readout.
         let in_optical_observing = matches!(aim.view, 1 | 2 | 3 | VIEW_BINOS | VIEW_CAMERA);
-        let modal_blocking_fade =
-            self.title_open || self.guide_open || show_pad || show_workbench || in_polar_scope;
+        let modal_blocking_fade = self.reader.open()
+            || self.title_open
+            || self.guide_open
+            || show_pad
+            || show_workbench
+            || in_polar_scope;
         let urgent_warning = cap_blocked || (show_toast && self.toast_kind == "warn");
         let obs_fade_eligible = in_optical_observing && !modal_blocking_fade && !urgent_warning;
         if !obs_fade_eligible {
@@ -5941,7 +6055,7 @@ impl View for TelescopeView {
                         String::new()
                     },
                 );
-                let mini_warn = if self.guided_assist {
+                let mini_warn = if self.guided_assist && !story {
                     format_obs_mini_warning(optic, aim, tube_kind, &optics)
                 } else {
                     String::new()
@@ -6218,7 +6332,7 @@ impl View for TelescopeView {
                         if log_line.is_empty() { String::new() } else { format!("Logged · {log_line}") },
                     );
                     page.set("target_see", spec.see);
-                    page.show("target_can_laser", outside_view);
+                    page.show("target_can_laser", outside_view && !story);
                 } else {
                     page.show("has_target", false);
                     page.show("target_logged", false);
@@ -7099,7 +7213,7 @@ impl View for TelescopeView {
                     } else {
                         format!("Finder align: {err:.1}′ off · R + WASD")
                     };
-                } else if aim.view == 2 && active_tube_kind == PART_BIG_TUB_8 {
+                } else if !story && aim.view == 2 && active_tube_kind == PART_BIG_TUB_8 {
                     if !optics.is_collimated() {
                         note.push_str(&format!(
                             " · Collimation: {:.1}′ off · R + WASD",

@@ -1207,7 +1207,7 @@
   #title-start:active { transform:translateY(0) }
   #title-restart {
     cursor:pointer; border:1px solid #fff4df55; border-radius:6px;
-    padding:13px 22px; background:var(--glass); color:var(--cream);
+    padding:13px 15px; background:var(--glass); color:var(--cream);
     font:600 15px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.01em;
     box-shadow:var(--sheen); transition:background 110ms ease, border-color 110ms ease
   }
@@ -1224,6 +1224,71 @@
   }
 
   /* Keys tab sticky footer buttons */
+  #title { overflow:auto; align-items:safe center }
+  #title .title-actions { gap:10px; flex-wrap:wrap }
+  #title .story-start {
+    padding:13px 18px; border-radius:6px; border:1px solid #eac583;
+    color:#ffe1a9; background:#352819e8; cursor:pointer; font:650 16px/1 system-ui
+  }
+  #title .story-start:hover { background:#624321 }
+  #title .story-start::before {content:"✦"; margin-right:.6em}
+  #title :focus-visible, #title .mode-tab:focus-visible, #title-start:focus-visible {
+    outline:2px solid #edc891; outline-offset:4px
+  }
+  #correspondence {
+    position:fixed; inset:0; z-index:45; pointer-events:auto; display:grid; grid-template-rows:minmax(0,1fr); place-items:center;
+    background:#0a1419a8; padding:clamp(10px,3vh,36px); box-sizing:border-box;
+    color:#273942; font:1.125rem/1.48 Georgia,"Times New Roman",serif
+  }
+  #correspondence article {
+    box-sizing:border-box; width:min(100%,42rem); max-height:100%; overflow:auto; outline:none;
+    color-scheme:light; scrollbar-color:#806d50 transparent; border-radius:3px;
+    background:linear-gradient(112deg,#fffae8,#f5e7c8);
+    padding:clamp(1rem,4vw,2.2rem); box-shadow:0 12px 36px #0009,inset 0 0 0 6px #c49f6617;
+    border-top:5px solid #285853
+  }
+  #correspondence header, #correspondence footer, #correspondence .order-line {
+    display:flex; gap:.65rem; align-items:center; flex-wrap:wrap
+  }
+  #correspondence header {
+    color:#24514f; text-transform:uppercase; letter-spacing:.13em; font:700 .78rem/1.4 system-ui;
+    padding-bottom:.7rem; margin-bottom:1rem; border-bottom:3px double #426e68
+  }
+  #correspondence header button { margin-left:auto; padding:.37rem .62rem; font-size:.78rem }
+  #correspondence footer { margin-top:1.3rem }
+  #correspondence button {
+    cursor:pointer; border:1px solid #526b64; border-radius:4px; padding:.67rem .9rem;
+    color:#204f4a; font:650 .93rem/1.2 system-ui; background:transparent
+  }
+  #correspondence button.primary { color:#fff9ed; background:#235955 }
+  #correspondence button:hover { color:#fff; background:#773f26 }
+  #correspondence button:focus-visible { outline:3px solid #a34d25; outline-offset:3px }
+  #correspondence h2 { font:600 1.85rem/1.13 Georgia,serif; margin:.6rem 0 }
+  #correspondence p { margin:.7rem 0 }
+  #correspondence h3 { color:#92442d; font:700 1rem/1.4 system-ui; margin:1rem 0 .3rem }
+  #correspondence .ticket {
+    padding:0 0 .6rem 1rem; border-left:2px solid #c68167;
+    background:repeating-linear-gradient(transparent 0 1.8rem,#76a2ad44 1.8rem calc(1.8rem + 1px))
+  }
+  #correspondence .ticket p { font:italic 1.23rem/1.48 Georgia,serif; margin:.5rem 0 }
+  #correspondence .ticket svg { float:right; width:19%; margin-left:1em }
+  #correspondence .small { font:500 .95rem/1.5 system-ui }
+  #correspondence .diagram { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; margin:1rem 0 }
+  #correspondence .diagram div { text-align:center; font:650 .84rem/1.35 system-ui }
+  #correspondence .diagram svg { display:block; margin:0 auto .4rem; width:min(100%,5.7rem) }
+  #correspondence .checks {
+    display:flex; flex-wrap:wrap; gap:.45rem .7rem; padding:.75rem 0; border-block:1px solid #9f946f;
+    font:550 .91rem/1.4 system-ui
+  }
+  #correspondence .checks b { color:#24514f }
+  #correspondence .order-line { padding:1rem 0; border-top:1px solid #9f946f }
+  #correspondence .order-line b { margin-left:auto }
+  #correspondence .order-line:not([data-is=""]) button { display:none }
+  #correspondence[data-is="dusk"] { background:#0a1122; animation:dusk 1.4s ease both }
+  #correspondence[data-is="dusk"] article { display:none }
+  @keyframes dusk { 0%,100% { opacity:0 } 30%,70% { opacity:1 } }
+  @media (prefers-reduced-motion:reduce) { #correspondence[data-is="dusk"] { animation:none } }
+
   #guide .keys-footer {
     flex-shrink:0; padding-top:10px;
     border-top:1px solid color-mix(in srgb, var(--ink) 20%, transparent);
@@ -1868,7 +1933,7 @@
       </div>
     </div>
 
-    <div class="dbg-sec">
+    <div class="dbg-sec" data-show="story=">
       <h3>Debug Lab Controls</h3>
       <div class="dbg-row">
         <button class="dbg-btn" data-do="weather 0" data-mark="dbg_w0_mark">Crystal</button>
@@ -1940,6 +2005,10 @@
 
           <div class="iss-banner" data-show="iss_notice_show" data-mark="iss_notice_kind" data-text="iss_notice"></div>
 
+          <div class="section" data-show="story">
+            <h2>Margit’s Shed</h2>
+            <p>Follow the stepping stones from the porch to the mailbox. Tickets and order slips are on the shed bench. Sleep in the bedroom to end the evening.</p>
+          </div>
           <div class="section" data-show="lesson_active">
             <div class="lesson-head">
               <h2 data-text="lesson_title"></h2>
@@ -2046,10 +2115,10 @@
                 <span class="kv-k">TeleVew 9 mm Planetary</span>
                 <span class="kv-v" data-text="gear_filter_9"></span>
               </div>
-              <div class="soft">Pick up OptoWide ND25/UHC filters in the shed foam tray (E) and thread onto an eyepiece (E), or unscrew (X).</div>
+              <div class="soft" data-show="story=">Pick up OptoWide ND25/UHC filters in the shed foam tray (E) and thread onto an eyepiece (E), or unscrew (X).</div>
             </div>
 
-            <div class="nb-card">
+            <div class="nb-card" data-show="story=">
               <h2>GoTo Hand Controller</h2>
               <div class="kv-list">
                 <span class="kv-k">Status</span>
@@ -2058,7 +2127,7 @@
               <div class="soft">Pick up on west shed shelf (E) and plug into EQ mount (E), then press G to slew.</div>
             </div>
 
-            <div class="nb-card">
+            <div class="nb-card" data-show="story=">
               <h2>Equatorial Mount Status</h2>
               <div class="kv-list">
                 <span class="kv-k">Mount</span>
@@ -2315,7 +2384,7 @@
 
             <div class="keys-footer">
               <button id="back_to_title" class="nb-btn" data-do="back_to_title">Back to title</button>
-              <button id="new_night_reset" class="nb-btn accent" data-do="wait 0">Restart World</button>
+              <button id="new_night_reset" data-show="story=" class="nb-btn accent" data-do="wait 0">Restart World</button>
             </div>
           </div>
         </div>
@@ -2325,33 +2394,147 @@
     <nav class="tabs" aria-label="Field Guide sections">
       <button id="tab_sky" class="tab" data-do="tab_sky" data-mark="tab_sky_mark">Sky</button>
       <button id="tab_gear" class="tab" data-do="tab_gear" data-mark="tab_gear_mark">Gear</button>
-      <button id="tab_nights" class="tab" data-do="tab_nights" data-mark="tab_nights_mark">Nights</button>
+      <button id="tab_nights" data-show="story=" class="tab" data-do="tab_nights" data-mark="tab_nights_mark">Nights</button>
       <button id="tab_workshop" class="tab" data-show="career_mode" data-do="tab_workshop" data-mark="tab_workshop_mark">Shop</button>
       <button id="tab_club" class="tab" data-show="career_mode" data-do="tab_club" data-mark="tab_club_mark">Club</button>
       <button id="tab_keys" class="tab" data-do="tab_keys" data-mark="tab_keys_mark">Keys</button>
     </nav>
   </section>
 
+  <section id="correspondence" data-show="paper" data-mark="paper" role="dialog" aria-modal="true" aria-label="Margit’s Shed" hidden>
+    <article tabindex="-1">
+      <header><span>✦ &nbsp; Juniper Ridge</span> · Evening <span data-text="evening"></span>
+        <button data-do="paper_close">Close &nbsp; Esc</button>
+      </header>
+      <div data-show="paper=mail">
+        <h2 data-text="mail_heading"></h2>
+        <p data-text="mail_body"></p>
+        <div data-show="offer" class="ticket">
+          <h3 data-text="ticket"></h3>
+          <p data-text="symptom"></p>
+          <div class="small">Accept to set Maya’s telescope on the right end of the shed bench. Her ticket is on the clipboard.</div>
+        </div>
+        <p data-show="active" class="small">Maya’s ticket is on the shed clipboard.</p>
+        <p data-show="signed">Signed for pickup. Sleep in the bedroom to end the evening.</p>
+        <footer>
+          <button class="primary" data-show="can_accept" data-do="story_accept">Accept Job</button>
+          <button data-do="story_archive">Letter archive</button>
+          <span>Balance <b data-text="cash"></b></span>
+        </footer>
+      </div>
+      <div data-show="paper=archive">
+        <h2>Letter archive</h2>
+        <h3>From Margit</h3><p data-text="letter"></p>
+        <h3 data-text="ticket"></h3><p data-text="symptom"></p>
+        <div data-show="past_return"><h3>A second look</h3><p data-text="past_note"></p></div>
+        <div data-show="has_pages"><h3>Observing log</h3>
+          <div data-list="story_log"><template><p class="small" data-field="0"></p></template></div>
+        </div>
+        <button data-do="story_mail">Latest letter</button>
+      </div>
+      <div data-show="paper=clip">
+        <h2>Workshop ticket</h2>
+        <div data-show="maya">
+          <div class="ticket">
+            <svg viewBox="0 0 110 65" role="img" aria-label="Maya’s drawing of a star with gull wings">
+              <g fill="none" stroke="#214754" stroke-linecap="round">
+                <path d="M6 16Q35 8 54 41Q70 11 104 13Q76 20 55 48Q39 26 6 16" stroke-width="2"/>
+                <path d="M12 20Q38 19 53 44M16 14Q41 17 54 39M56 45Q67 21 98 15M58 36Q74 12 97 11M48 51l14-16M43 39l23 8"/>
+              </g><circle cx="54" cy="43" r="5" fill="#214754"/>
+            </svg>
+            <h3 data-text="ticket"></h3><p data-text="symptom"></p>
+          </div>
+          <p class="small" data-text="instruction"></p>
+          <div class="diagram" aria-label="Margit’s defocused star tests">
+            <div>
+              <svg viewBox="-50 -50 100 100" role="img" aria-label="Symmetric rings around the central shadow">
+                <circle r="49" fill="#213743"/>
+                <g fill="none" stroke="#fae5b9"><circle r="33" stroke-width="3"/><circle r="28"/><circle r="23"/><circle r="18"/><circle r="13" stroke-width="2"/></g>
+              </svg>Centered rings
+            </div>
+            <div>
+              <svg viewBox="-50 -50 100 100" role="img" aria-label="Rings crowded toward one side">
+                <circle r="49" fill="#213743"/>
+                <g fill="none" stroke="#fae5b9"><circle r="33" stroke-width="3"/><circle cx="3" cy="-1" r="28"/><circle cx="6" cy="-2" r="23"/><circle cx="9" cy="-3" r="18"/><circle cx="12" cy="-4" r="13" stroke-width="2"/></g>
+              </svg>Miscollimated<br>Offset donut
+            </div>
+            <div>
+              <svg viewBox="-50 -50 100 100" role="img" aria-label="Unsteady broken bands">
+                <circle r="49" fill="#213743"/>
+                <defs><radialGradient id="turbulence"><stop offset=".16" stop-color="#ffeaca" stop-opacity="0"/><stop offset=".65" stop-color="#ffeaca" stop-opacity=".7"/><stop offset="1" stop-color="#ffeaca" stop-opacity="0"/></radialGradient></defs>
+                <path d="M-38 4Q-49-28-25-30T12-40Q43-37 36-13T39 13Q37 39 6 37T-30 31Z" fill="url(#turbulence)"/>
+                <g fill="none" stroke="#ffeaca" stroke-opacity=".5" stroke-dasharray="9 7 14 5"><circle r="27" stroke-width="3"/><circle cx="3" cy="-2" r="21"/><circle cy="2" r="33"/></g>
+              </svg>Poor seeing<br>Blur
+            </div>
+          </div>
+          <div class="checks" data-list="checks"><template><span><b data-field="1"></b> <span data-field="0"></span></span></template></div>
+          <p data-show="show_hint" class="small">Use E and X on a rear knob. Zoom with the right mouse button to watch the red return dot. Center it in the hole. Set the rocker outside, lift Maya’s tube onto it and remove the cap. Use V to sight along the tube and Shift for fine aim.</p>
+          <p data-show="active" class="small">Sign when you’re ready. Maya collects overnight while you sleep in the bedroom.</p>
+          <p data-show="signed">Signed for pickup. Sleep in the bedroom.</p>
+          <footer data-show="active">
+            <button class="primary" data-do="story_sign">Sign &amp; Return</button>
+            <button data-do="paper_close">Examine Again</button>
+            <button data-do="story_hint" data-show="ask_hint">Ask Margit for a Hint</button>
+          </footer>
+        </div>
+        <p data-show="maya=">No open tickets. Check the mailbox beside the stepping stones between the porch and patio.</p>
+        <footer>
+          <button data-do="story_order">Order slip</button>
+          <span data-show="laser_controls">
+            <button data-do="story_insert" data-text="loan_laser"></button>
+            <button data-do="story_power" data-show="loan_inserted" data-text="loan_power"></button>
+          </span>
+        </footer>
+      </div>
+      <div data-show="paper=order">
+        <h2>TeleVew Optics</h2>
+        <p>Order slip &nbsp; · &nbsp; Balance <b data-text="cash"></b></p>
+        <div data-list="catalogue" aria-live="polite">
+          <template><div class="order-line" data-field-mark="2">
+            <span data-field="0"></span><b data-field="1"></b><span class="small" data-field="2"></span>
+            <button class="primary" data-field-do="3">Order</button>
+          </div></template>
+        </div>
+        <p class="small">One parcel at a time. Sleep in the bedroom, then open the box on the shed bench to put your purchase in its labelled bay.</p>
+      </div>
+      <div data-show="paper=bed">
+        <h2>Sleep until next evening?</h2>
+        <p data-show="signed">Maya will collect her telescope and leave a letter in the mailbox.</p>
+        <p data-show="active">Your unsigned ticket will stay open.</p>
+        <p data-show="pending_order">Your parcel will arrive on the shed bench.</p>
+        <footer><button class="primary" data-do="story_sleep">Sleep</button><button data-do="paper_close">Stay up</button></footer>
+      </div>
+      <div data-show="paper=reset">
+        <h2>Begin again?</h2>
+        <p>This will erase the story, including your balance, orders and repair work.</p>
+        <footer><button data-do="paper_close">Keep playing</button><button class="primary" data-do="story_reset">Begin Again</button></footer>
+      </div>
+    </article>
+  </section>
+
   <section id="title" data-show="title" aria-label="Telescope Simulator Start Menu">
     <div class="title-card">
       <h1>Telescope Simulator</h1>
-      <p class="title-sub">Backyard Astronomy Sandbox · Boulder, CO 40.0° N</p>
-      <div class="mode-picker">
+      <p class="title-sub">Backyard Astronomy · Boulder, CO 40.0° N</p>
+      <div class="mode-picker" data-show="story=">
         <div class="mode-row" role="tablist" aria-label="Session mode">
-          <button id="mode_free" class="mode-tab" data-do="mode_free" data-mark="mode_free_mark">Free Play (Sandbox)</button>
-          <button id="mode_dob" class="mode-tab" data-do="mode_dob" data-mark="mode_dob_mark">First Night: Borealis Big Tub 8″</button>
-          <button id="mode_eq" class="mode-tab" data-do="mode_eq" data-mark="mode_eq_mark">Equatorial Setup: Wilson Optics Larkspur 80</button>
+          <button id="mode_free" class="mode-tab" data-do="mode_free" data-mark="mode_free_mark">Sandbox</button>
+          <button id="mode_dob" class="mode-tab" data-do="mode_dob" data-mark="mode_dob_mark">First Night · Big Tub 8″</button>
+          <button id="mode_eq" class="mode-tab" data-do="mode_eq" data-mark="mode_eq_mark">Equatorial · Larkspur 80</button>
         </div>
         <p class="mode-desc" data-text="title_mode_desc"></p>
       </div>
-      <label class="assist" for="guided-assist">
+      <p class="mode-desc" data-show="story">Margit’s Shed · The mailbox is beside the stepping stones between the porch and patio.</p>
+      <label class="assist" tabindex="0" for="guided-assist">
         <span>Guided Hints<small data-text="assist_description"></small></span>
       </label>
       <div class="title-actions">
         <button id="title-start" data-do="start_game" data-text="title_start_label">Start</button>
-        <button id="title-restart" data-do="restart_world">Restart World</button>
+        <button id="title-story" class="story-start" data-show="offer_story" data-do="start_story">Margit's Shed (Story)</button>
+        <button class="story-start" data-show="story" data-do="begin_again">Begin Again</button>
+        <button id="title-restart" data-do="restart_world" data-show="story=">Restart World</button>
       </div>
-      <div class="title-hint"><kbd>Enter</kbd> Play &nbsp; <kbd>H</kbd> Controls &nbsp; <kbd>Tab</kbd> Field Guide</div>
+      <div class="title-hint"><kbd>Enter</kbd> Play &nbsp; <kbd>H</kbd> Controls &nbsp; <kbd>Tab</kbd> Select</div>
     </div>
   </section>
 </div>
@@ -2571,6 +2754,39 @@
     document.addEventListener('click', function(ev) {
       var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
       if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
+    }, true);
+
+    // Both hosts install game key capture after the page. Keep native scrolling and
+    // button activation here. Let key releases through so held movement can end.
+    const paper = document.getElementById('correspondence');
+    const title = document.getElementById('title');
+    const sheet = paper.querySelector('article');
+    new MutationObserver(() => {
+      if (!paper.hidden) {
+        sheet.scrollTop = 0;
+        sheet.focus({preventScroll:true});
+      }
+    }).observe(paper, {attributes:true, attributeFilter:['data-is','hidden']});
+    window.addEventListener('keydown', ev => {
+      if (paper.hidden && title.hidden) return;
+      if (ev.code === 'Escape') return;
+      const panel = paper.hidden ? title : paper;
+      const focused = panel.contains(document.activeElement);
+      if (ev.code === 'Tab') {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        const buttons = [...panel.querySelectorAll('button, [tabindex="0"]')].filter(b => b.offsetWidth && b.offsetHeight);
+        if (!buttons.length) return;
+        const i = buttons.indexOf(document.activeElement);
+        const next = (i < 0 ? (ev.shiftKey ? buttons.length - 1 : 0) : (i + (ev.shiftKey ? -1 : 1) + buttons.length) % buttons.length);
+        buttons[next].focus();
+      } else if (!paper.hidden || (focused && (ev.key === 'Enter' || ev.code === 'Space'))) {
+        ev.stopImmediatePropagation();
+        if (document.activeElement.matches('label.assist') && focused) {
+          ev.preventDefault();
+          document.activeElement.click();
+        }
+      }
     }, true);
 
     // data-keep restores the preference in Chrome and in the desktop host.

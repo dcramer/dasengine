@@ -1,5 +1,29 @@
 # Margit’s Shed client integration
 
+## Play the first evening
+
+Choose **Margit's Shed (Story)** in a solo yard. Enter defaults to Free Play.
+Open the back doors with E and follow the stepping stones to the raised red flag.
+Check the mailbox, read Margit's letter and accept Maya's ticket. Use Tab and
+Enter on paper, or Esc to put it down.
+
+Maya's Big Tub sits at the **right end** of the shed bench. The tube in the
+wooden cradle belongs to you. Read the clipboard and try E and X on the
+rear knobs. Hold the right mouse button to inspect the return spot. L cycles
+the headlamp. If you put the telescope back on the bench, the clipboard lets
+you reinsert and power the loan laser.
+
+Carry the rocker outside first. Fit Maya's tube, remove its cap and use the
+9 mm eyepiece for the star test. The clipboard records the steps you took.
+Sign there and sleep in the bedroom. Check the mailbox for the result, then
+use the order slip beside the clipboard. Sleep again and unpack the delivery
+on the bench. The new optic goes in its labelled bay.
+
+The [playthrough](../client/tests/story_ui.rs) exercises these steps with the
+real controls, including first light with the new eyepiece.
+
+## Protocol
+
 The browser needs only `telescope_shared`. Send `GuideCommand::pack()` in
 `Input.command` once per action. The server owns equipment, time, log entries
 and payments. Wait for the replicated state before updating a balance or

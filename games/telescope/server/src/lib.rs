@@ -723,6 +723,23 @@ impl Rules for TelescopeRules {
             let _ = world.hear::<OpticsAdjustInput>();
             reset_session(world);
             telescope_story::start(world, root, player);
+            // The post shares the campaign lifetime, including Begin Again.
+            if let Some((id, _)) = telescope_shared::story::campaign(world) {
+                let place = world.get_or_default::<Spot>(root).place;
+                world.insert(
+                    id,
+                    Spot { at: telescope_shared::story::MAILBOX.wide(), place, ..Default::default() },
+                );
+                world.insert(
+                    id,
+                    Collider {
+                        size: Vec3::new(0.48, 1.34, 0.2),
+                        middle: Vec3::new(-0.11, 0.67, 0.),
+                        form: form::BOX,
+                        layers: layer::SOLID,
+                    },
+                );
+            }
             world.refresh::<Space>();
             return;
         }

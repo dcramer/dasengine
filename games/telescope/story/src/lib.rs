@@ -260,7 +260,7 @@ fn collect(world: &mut World, root: Entity, c: &mut Campaign) {
         c.job_stage = 0;
         world.despawn(tube);
     } else {
-        c.facts |= RETURNED;
+        c.facts |= RETURNED | PAST_RETURN;
         c.job_stage = ACTIVE;
         items::return_to_storage(world, tube);
         world.insert(tube, Customer { state: 0, ..customer });
