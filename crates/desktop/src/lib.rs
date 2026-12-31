@@ -5,6 +5,7 @@
 //!     das_desktop::run::<MyView, MyRules>(&das_desktop::Config {
 //!         name: "my_game",
 //!         page: include_str!("../../client/page/page.html"),
+//!         icon: None,
 //!     })
 //! }
 //! ```
@@ -68,6 +69,8 @@ pub struct Config {
     pub name: &'static str,
     /// What the game adds to the page: the text of its `client/page/page.html`. Empty for a game without words.
     pub page: &'static str,
+    /// The window icon as an 8-bit RGBA PNG, or None for the system default.
+    pub icon: Option<&'static [u8]>,
 }
 
 /// Plays until the window is closed.

@@ -13,6 +13,10 @@ title = "Telescope Simulator"
 id = "io.github.dcramer.telescope"
 about = "Put a telescope together in the yard at night, and look at the Moon"
 
+[build-dependencies]
+# Locate the SDK's resource compiler outside a Developer Command Prompt. MIT or Apache-2.0.
+find-msvc-tools = "0.1.18"
+
 [dependencies]
 das_desktop.workspace = true
 telescope_client = { path = "../client" }

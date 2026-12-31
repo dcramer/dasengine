@@ -29,7 +29,7 @@ use winit::{
     dpi::{LogicalSize, PhysicalSize},
     event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    window::{CursorGrabMode, Fullscreen, Window, WindowId, WindowLevel},
+    window::{CursorGrabMode, Fullscreen, Icon, Window, WindowId, WindowLevel},
 };
 
 /// Seconds between two times that a window which nobody sees speaks with the world. Who is silent for a second counts as lost.
@@ -54,6 +54,7 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
     stop::listen();
     let mut app = App::<V, R> {
         name: name.to_owned(),
+        icon: config.icon.map(window_icon).transpose()?,
         silent: wish.silent,
         behind: wish.behind,
         page: Some(web::Paper {
@@ -76,6 +77,7 @@ pub fn play<V: View, R: Rules<Game = V::Game>>(
 
 struct App<V: View, R> {
     name: String,
+    icon: Option<Icon>,
     silent: bool,
     /// Opens it behind all others, and leaves the mouse alone.
     behind: bool,
@@ -128,13 +130,31 @@ fn speak(silent: bool) -> Box<dyn AudioOut> {
     Box::new(SilentAudio)
 }
 
+fn window_icon(bytes: &[u8]) -> Result<Icon, String> {
+    let wrong = |error| format!("cannot read the window icon ({error}). Supply an 8-bit RGBA PNG");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().map_err(wrong)?;
+    if reader.output_color_type() != (png::ColorType::Rgba, png::BitDepth::Eight) {
+        return Err("the window icon needs an 8-bit RGBA PNG. Export it with transparency".into());
+    }
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("window icon too large. Use a smaller PNG")?];
+    let frame = reader.next_frame(&mut pixels).map_err(wrong)?;
+    Icon::from_rgba(pixels, frame.width, frame.height)
+        .map_err(|error| format!("cannot set the window icon ({error}). Try a smaller PNG"))
+}
+
 impl<V: View, R: Rules<Game = V::Game>> App<V, R> {
     fn open(&mut self, events: &ActiveEventLoop) -> Result<Shown<V>, String> {
         let looks = Window::default_attributes()
+            .with_window_icon(self.icon.clone())
             .with_title(<R::Game as Game>::NAME)
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_active(!self.behind)
             .with_window_level(if self.behind { WindowLevel::AlwaysOnBottom } else { WindowLevel::Normal });
+        #[cfg(windows)]
+        let looks = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            looks.with_taskbar_icon(self.icon.clone())
+        };
         let looks = web::looks(looks);
         let window = events.create_window(looks).map_err(|error| {
             format!("no window can be opened ({error}). Is there a screen? Without one, --shot a.png draws a picture")

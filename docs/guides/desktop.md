@@ -34,7 +34,11 @@ serve = ["keep", "das_server/serve"]
 
 fn main() -> std::process::ExitCode {
     das_desktop::run::<telescope_client::TelescopeView, telescope_server::TelescopeRules>(
-        &das_desktop::Config { name: "telescope", page: include_str!("../../client/page/page.html") },
+        &das_desktop::Config {
+            name: "telescope",
+            page: include_str!("../../client/page/page.html"),
+            icon: Some(include_bytes!("../icon.png")),
+        },
     )
 }
 ```
@@ -83,7 +87,7 @@ id = "io.github.dcramer.telescope"
 about = "Put a telescope together in the yard at night, and look at the Moon"
 ```
 
-- **Beside that `Cargo.toml`** may lie `CONTROLS.txt`, which goes into `README.txt`, and the icons `icon.icns` for a Mac and `icon.png` for Linux. The program for Windows has no icon yet.
+- **Beside that `Cargo.toml`** may lie `CONTROLS.txt`, which goes into `README.txt`, and the icons `icon.icns` for a Mac and `icon.png` for Linux. Use `icon: None` in the window configuration if there is no PNG. For Windows, Telescope's `build.rs` compiles `icon.rc` and `icon.ico` into the executable with the Windows SDK or MinGW.
 - **Licences** go along in the folder `licences`: those of the project and of the game's art, and `LIBRARIES.txt` with every library in the program.
 - **The same project gives the same archive:** files in it have the time of the last commit.
 

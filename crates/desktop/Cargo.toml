@@ -33,6 +33,8 @@ cpal = { workspace = true, optional = true }
 flate2.workspace = true
 # Gamepads of every system. MIT or Apache-2.0.
 gilrs = { workspace = true, optional = true }
+# Decode the game's window icon. MIT or Apache-2.0.
+png = "0.18.1"
 # A line to the thread of the loudspeaker without locks, which are not allowed there. Needs nothing else. MIT or Apache-2.0.
 rtrb = { workspace = true, optional = true }
 # What a picture without a window is made of. The renderer has it already. MIT or Apache-2.0.

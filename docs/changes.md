@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-30
 
+- `das_desktop::Config` takes a window icon. Add `icon: None` for the system default or `icon: Some(include_bytes!("../icon.png"))` for an 8-bit RGBA PNG.
+
 Games with a window of their own can be packed for people, with `cargo das package telescope`. See [the guide](guides/desktop.md#give-it-to-other-people).
 
 - `cargo das package` wants to know what a game is called. A game with an `app` crate writes `[package.metadata.desktop]` into its `Cargo.toml`, with `title`, `id` and `about`.
