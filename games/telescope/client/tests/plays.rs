@@ -582,6 +582,7 @@ fn pick_up_eyepiece_first_without_lockout_and_drop_with_das_forces() {
 #[test]
 fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     game.steps(30);
     exit_house_to_patio(&mut game);
@@ -689,6 +690,16 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
         mean_sharp_size < mean_blur_size * 0.6 && max_sharp_glow > max_blur_glow * 2.0,
         "focusing must sharpen stars: size {mean_blur_size}->{mean_sharp_size}, glow {max_blur_glow}->{max_sharp_glow}"
     );
+
+    game.steps(30);
+    assert!(game.seats[0].page.value("focus_text").contains("Sharp"));
+    assert_eq!(game.seats[0].page.value("focus_mark"), "ok");
+    ask_ui(&mut game, "guided_assist=0");
+    assert_eq!(game.seats[0].page.value("focus_text"), "24.00 mm");
+    assert_eq!(game.seats[0].page.value("focus_mark"), "");
+    assert_eq!(game.seats[0].page.value("note_kind"), "");
+    assert!(!game.seats[0].page.value("hint").contains("in focus"));
+    ask_ui(&mut game, "guided_assist=1");
 
     // Test inverted vs upright steering + fine shift.
     let wrap_delta = |a: f32, b: f32| {
@@ -1204,6 +1215,7 @@ fn field_guide_time_skip_advances_night_and_raises_m42_orion() {
 #[test]
 fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     game.steps(30);
     exit_house_to_patio(&mut game);
@@ -2039,6 +2051,7 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
 #[test]
 fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     game.steps(30);
@@ -2609,6 +2622,8 @@ fn hud_keycap_prompts_dot_hot_notebook_tabs_red_mode_and_steep_grab_laser() {
     assert_eq!(game.seats[0].page.value("prompt_show"), "1");
     assert_eq!(game.seats[0].page.value("prompt_key"), "E");
     assert_eq!(game.seats[0].page.value("prompt_verb"), "Turn off string lights");
+    assert_eq!(game.seats[0].page.value("prompt_action"), "Turn off string lights");
+    assert_eq!(game.seats[0].page.value("help_open"), "");
     assert_eq!(game.seats[0].page.value("dot_hot"), "hot");
 
     // Looking up at empty ceiling clears structured prompt fields and dot_hot.
@@ -2844,6 +2859,7 @@ fn restart_world_through_packed_input_command_resets_player_clock_and_gear() {
 #[test]
 fn beyond_parity_wave7_full_observatory_integration() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
@@ -3248,6 +3264,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
 #[test]
 fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
@@ -3608,6 +3625,11 @@ fn wave_8_realism_integration_end_to_end() {
     let alpha_active: f32 = game.seats[0].page.value("focus_vernier_alpha").parse().unwrap();
     assert!(alpha_active > 0.9, "focus vernier must reveal while focusing, got {alpha_active}");
     assert!(game.seats[0].page.value("focus_vernier_mm").contains("mm"));
+    assert_eq!(game.seats[0].page.value("focus_mark"), "");
+    assert!(game.seats[0].page.value("focus_text").ends_with(" mm"));
+    assert_eq!(game.seats[0].page.value("focus_alpha"), "1.000");
+    assert!(!game.seats[0].page.value("note_text").contains("focus"));
+    assert!(!game.seats[0].page.value("obs_mini_text").contains("focus"));
 
     // Exit briefly to verify 3D focuser drawtube extended when aim.focus_mm increased!
     let extended_focus = aim(&game).focus_mm;
@@ -4383,6 +4405,7 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
 #[test]
 fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
@@ -4797,6 +4820,11 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
         final_eq.polar_error_deg()
     );
     assert!(!final_eq.at_az_bolt_stop(), "bolt should be near center, got {:.2}°", final_eq.bolt_az_deg);
+    assert!(game.seats[0].page.value("polar_readout").contains("Aligned"));
+    ask_ui(&mut game, "guided_assist=0");
+    assert_eq!(game.seats[0].page.value("polar_ok"), "");
+    assert_eq!(game.seats[0].page.value("polar_readout"), "");
+    ask_ui(&mut game, "guided_assist=1");
     assert_eq!(game.seats[0].page.value("polar_ok"), "ok");
     walk(&mut game, "KeyQ", 8);
     assert_eq!(aim(&game).view, 0);
@@ -6055,6 +6083,12 @@ fn gap9_workbench_repair_laser_collimation_star_test_payout_and_shop() {
         hits_after.return_err_mm
     );
 
+    assert_eq!(game.seats[0].page.value("wb_collim_status"), "");
+    assert_eq!(game.seats[0].page.value("wb_sec_readout"), "Donut");
+    ask_ui(&mut game, "guided_assist=1");
+    assert!(game.seats[0].page.value("wb_collim_status").contains("collimated"));
+    ask_ui(&mut game, "guided_assist=0");
+
     // Remove laser collimator, take tube to patio, pass night star-test, collect next-day payout!
     ask_ui(&mut game, "wb_laser_insert");
     assert!(!workshop_state(&game).laser_inserted);
@@ -6063,6 +6097,9 @@ fn gap9_workbench_repair_laser_collimation_star_test_payout_and_shop() {
     ask_ui(&mut game, "wb_star_test");
     assert_eq!(workshop_state(&game).stage(), JobStage::VerifiedReadyForReturn);
     assert!(workshop_state(&game).star_test_verified);
+    assert_eq!(game.seats[0].page.value("wb_star_test_info"), "");
+    ask_ui(&mut game, "guided_assist=1");
+    assert!(game.seats[0].page.value("wb_star_test_info").contains("passed"));
 
     ask_ui(&mut game, "wb_collect");
     let ws_paid = workshop_state(&game);
@@ -6267,6 +6304,18 @@ fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
     assert_eq!(aim(&game).view, VIEW_CAMERA);
     assert_eq!(game.seats[0].page.value("astro_cam"), "1");
 
+    assert!(!game.seats[0].view.guided_assist());
+    assert_eq!(game.seats[0].page.value("focus_alpha"), "0.000");
+    assert!(game.seats[0].page.value("focus_text").ends_with(" mm"));
+    ask_ui(&mut game, "guided_assist=1");
+    assert!(game.seats[0].page.value("focus_text").contains("+3.50 · Focus in"));
+    game.seats[0].controls.wheel = -7.;
+    game.steps(30);
+    assert!(game.seats[0].page.value("focus_text").contains("Sharp"));
+    ask_ui(&mut game, "guided_assist=0");
+    assert!(game.seats[0].page.value("focus_text").ends_with(" mm"));
+    assert_eq!(game.seats[0].page.value("focus_mark"), "");
+
     // Power ON the TEC Cooler (+6°C -> -10°C at 1.2°C/s -> 15 seconds cools cleanly to -10°C)!
     ask_ui(&mut game, "cam_cooler");
     for _ in 0..15 {
@@ -6315,6 +6364,15 @@ fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
     assert_eq!(stacked.quality_grade(), QualityGrade::Apod);
     assert!(stacked.is_quest_completed(QuestId::NarrowbandNebulae));
     assert!(stacked.is_site_unlocked(SiteId::HighDesertMesa));
+
+    ask_ui(&mut game, "cam_stack");
+    assert_eq!(game.seats[0].page.value("quiet_details"), "1");
+    assert_eq!(
+        game.seats[0].page.value("obs_mini_text"),
+        format!("Stacking · {} s", stacked.total_exposure_s)
+    );
+    assert_eq!(game.seats[0].page.value("obs_mini_seeing_show"), "");
+    ask_ui(&mut game, "cam_stack");
 
     // Complete remaining club quests -> unlocks MountainObservatory (Bortle 1, 0.65" seeing)!
     {
@@ -8298,6 +8356,8 @@ fn critic20_patio_table_seating_west_shelf_copy_and_single_q_drop_prompt() {
         game.seats[0].page.value("prompt")
     );
     assert_eq!(game.seats[0].page.value("prompt_drop_verb"), "");
+    assert_eq!(game.seats[0].page.value("prompt_show"), "");
+    assert_eq!(game.seats[0].page.value("prompt_action"), "");
     assert!(
         !game.seats[0].page.value("corner_hints").contains("Q\tDrop"),
         "corner_hints must NOT duplicate Q Drop in open air, got {:?}",
@@ -8427,10 +8487,15 @@ fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
     assert_eq!(aim(&game).optic(), Optic::Finder);
     assert!(!rig_optics(&game).is_finder_aligned(), "fresh finder must start 45' off-axis");
 
+    assert_eq!(game.seats[0].page.value("obs_mini_warn"), "");
+    assert_eq!(game.seats[0].page.value("quiet_details"), "");
+    assert!(!game.seats[0].page.value("note_text").contains("align"));
+    ask_ui(&mut game, "guided_assist=1");
     assert_eq!(game.seats[0].page.value("obs_fade_gate"), "on");
     assert_eq!(game.seats[0].page.value("obs_mini_show"), "1");
     assert_eq!(game.seats[0].page.value("obs_mini_text"), "8×50 Finder · 7.0°");
     assert_eq!(game.seats[0].page.value("obs_mini_kind"), "warn");
+    assert_eq!(game.seats[0].page.value("quiet_details"), "1");
     assert_eq!(game.seats[0].page.value("obs_mini_warn_show"), "1");
     let warn_text = game.seats[0].page.value("obs_mini_warn");
     assert!(
@@ -8471,6 +8536,10 @@ fn critic23_zero_ghost_quiet_camera_finder_warning_and_field_guide_wrapping() {
     assert_eq!(game.seats[0].page.value("obs_mini_show"), "1");
     assert_eq!(game.seats[0].page.value("obs_mini_warn_show"), "");
     assert_eq!(game.seats[0].page.value("obs_mini_warn"), "");
+    assert!(game.seats[0].page.value("note_text").contains("aligned"));
+    ask_ui(&mut game, "guided_assist=0");
+    assert!(!game.seats[0].page.value("note_text").contains("aligned"));
+    assert_eq!(game.seats[0].page.value("note_kind"), "");
     assert_eq!(game.seats[0].page.value("obs_mini_kind"), "");
 }
 
@@ -8986,6 +9055,7 @@ fn wave18_weather_seeing_selector_flows_into_sky_and_planetary_blur() {
 #[test]
 fn wave19_four_disc_cw_kit_and_helios_am5_harmonic_mount_end_to_end() {
     let mut game = Game::new(1);
+    game.seats[0].controls.asked.push("guided_assist=1".into());
     load_gear_meshes(&mut game);
     load_eq_gear_meshes(&mut game);
     load_accessories_meshes(&mut game);
@@ -10240,4 +10310,53 @@ fn mount_rates_cycle_on_pad_and_eyepiece_without_stealing_search_keys() {
         assert!((moved - rate.deg_per_sec()).abs() < 0.05, "{rate:?} moved {moved}° in one second");
         press(&mut game, "Equal");
     }
+}
+
+#[test]
+fn authentic_hud_and_guided_hints_through_menus() {
+    let mut game = Game::new(1);
+    game.steps(20);
+    assert!(!game.seats[0].view.guided_assist());
+    assert_eq!(game.seats[0].page.value("help_open"), "");
+    game.seats[0].press("KeyH");
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("help_open"), "1");
+    game.seats[0].press("Escape");
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("title"), "1");
+    ask_ui(&mut game, "guided_assist=1");
+    assert!(game.seats[0].view.guided_assist());
+    ask_ui(&mut game, "start_game");
+    assert_eq!(game.seats[0].page.value("help_open"), "");
+    game.seats[0].press("Tab");
+    game.steps(6);
+    ask_ui(&mut game, "guided_assist=0");
+    assert!(!game.seats[0].view.guided_assist());
+    assert_eq!(game.seats[0].page.value("guide"), "1");
+    let html = include_str!("../page/page.html");
+    assert_eq!(html.matches(r#"data-keep="guided_assist""#).count(), 1);
+    assert_eq!(html.matches(r#"for="guided-assist""#).count(), 2);
+    assert!(!html.contains("backdrop-filter") && !html.contains("filter: blur"));
+    assert!(!html.contains(r#"data-text="focus_vernier_mm""#));
+    assert!(html.contains(r#"data-text="focus_text""#));
+    assert!(html.contains(r#"data-mark="focus_mark""#));
+    // The desktop page uses CSS without the WebAssembly setup hook. Outgoing
+    // visibility must switch at 0 ms even on an interrupted fade.
+    let fade =
+        html.split_once("/* Cinematic Auto-Fading").unwrap().1.split_once("/* Pocket watch").unwrap().0;
+    assert!(fade.contains("opacity:0; visibility:hidden"));
+    assert!(fade.contains("visibility:visible"));
+    assert!(
+        fade.lines()
+            .filter(|line| line.contains("transition:"))
+            .all(|line| line.trim() == "transition:opacity 180ms ease")
+    );
+
+    game.seats[0].press("Tab");
+    game.steps(5);
+    game.seats[0].controls.locked = true;
+    game.steps(2);
+    game.seats[0].controls.locked = false;
+    game.steps(2);
+    assert_eq!(game.seats[0].page.value("title"), "1", "Escape consumed by pointer capture");
 }
