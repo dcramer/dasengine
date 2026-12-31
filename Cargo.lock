@@ -4043,6 +4043,7 @@ dependencies = [
  "das_place",
  "das_server",
  "telescope_shared",
+ "telescope_story",
 ]
 
 [[package]]
@@ -4056,6 +4057,18 @@ dependencies = [
  "das_movement",
  "das_physics",
  "das_place",
+]
+
+[[package]]
+name = "telescope_story"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_net",
+ "das_place",
+ "telescope_shared",
 ]
 
 [[package]]
