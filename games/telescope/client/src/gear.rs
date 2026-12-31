@@ -1116,7 +1116,8 @@ fn extend_arms(
     // lead the elbows up over the rim until the load comes around.
     let angle = root.turn.angle_to(eye.turn);
     let rise = 0.05 + smooth((angle - 0.15) / 0.85) * 0.54;
-    let weight = smooth(cp.shift.length() / 0.32);
+    let distance = cp.shift.length();
+    let weight = smooth(distance / 0.32);
     let pivot = cp.support.child(transfer_pivot(cp.kind), Quat::NONE);
     let height = eye.turn.inverse().turn(pivot.at - eye.at).y;
     let normal = if cp.kind == PART_BIG_TUB_8 { -Vec3::X } else { Vec3::Z };
@@ -1140,6 +1141,9 @@ fn extend_arms(
     };
     let axial = cp.end_on_reach(side_view.abs());
     let (under, incline) = cp.far_arm_path(side_view);
+    // Relax the shoulders as the fingers close, then hand back to the
+    // carry pose over the last part of the draw. Follow the load on reversal.
+    let settle = axial * smooth((cp.contact - 0.71) / 0.29) * smooth((distance - 0.09) / 0.38);
     let swing = if end_on > 0. || axial > 0. { cp.part.turn.angle_to(pivot.turn) } else { 0. };
     let unwind = smooth(swing - 0.45);
     let width = if !steep {
@@ -1175,7 +1179,7 @@ fn extend_arms(
             // Lead out to the right, then drop the elbow below the wrist
             // as the palm seats. Keep the bend through the vertical lift.
             let reach = cp.reach.unwrap_or_default();
-            let out = Vec3::new(1.25, -2.2, 0.45 - reach);
+            let out = Vec3::new(1.25 + 0.23 * settle, -2.2, 0.45 - reach);
             turn.inverse().turn(eye.turn.turn(out)).direction_or(back)
         } else if cp.grasp != Grasp::Front {
             // Start on the player's side of the view. In the grip frame
@@ -1188,7 +1192,7 @@ fn extend_arms(
                 axis.y = axis.y.max(0.25);
                 if steep && cp.grasp.reversed() {
                     // Bend below the focuser until the load comes around.
-                    let bend = smooth(cp.shift.length() / 0.53);
+                    let bend = smooth(distance / 0.53);
                     axis = axis.direction_or(-Vec3::Z).blend(Vec3::new(0.17, -1., -0.40), bend);
                 }
             } else if cp.kind == PART_BIG_TUB_8 {
@@ -1234,7 +1238,15 @@ fn extend_arms(
         } else {
             back.blend(Vec3::new(-side * 0.45, rise, -1.), guide).direction_or(-Vec3::Z)
         };
-        let socket = target + axis * (arm_reach(rig, upper) + PROTRACTION);
+        // From the mirror end, advance the near shoulder and open the
+        // elbow outward so the shorter reach still clears the barrel.
+        let lead = if upper == 0 && side_view < 0. { settle } else { 0. };
+        let axis = if lead > 0. {
+            (axis - turn.inverse().turn(eye.turn.right()) * (0.23 * lead)).direction_or(axis)
+        } else {
+            axis
+        };
+        let socket = target + axis * (arm_reach(rig, upper) + PROTRACTION - (0.114 + 0.024 * unwind) * lead);
         let pole = pose.at[upper + 1] - pose.at[upper];
         // Rotate the bend plane with the rocker reach. Projecting a fixed
         // pole onto the new axis can flip the elbow as the two line up.
@@ -1300,7 +1312,22 @@ fn extend_arms(
             // Share the bend with the upper arm on high mount reaches.
             let follow = if mount { follow.max(0.55 * weight) } else { follow.max(end_on * weight) };
             let mut aim = from.blend(to, follow).direction_or(from);
-            let limit = forearm.dot(from);
+            let mut limit = forearm.dot(from);
+            if underhand {
+                // At the mouth the collar passes through the forearm's
+                // line. Bend toward the eye to keep a stable plane as the
+                // tube turns, taking more weight on the way into carry.
+                let back = turn.inverse().turn(-eye.turn.forward());
+                let normal = back.along_plane(forearm).direction_or(from);
+                let flex = (51. + 16. * unwind) * DEG;
+                let relaxed = forearm * cos(flex) + normal * sin(flex);
+                aim = aim.blend(relaxed, settle).direction_or(from);
+            } else if cp.grasp.at_mouth() {
+                // Drop the far shoulder toward the coat. Keep a bend in
+                // reserve even when the elbow and wrist line up in view.
+                aim = aim.blend(to, settle).direction_or(from);
+                limit = limit.min(1. - (0.54 + 0.18 * unwind) * settle);
+            }
             if aim.dot(forearm) > limit {
                 let normal = aim.along_plane(forearm).direction_or(from);
                 aim = forearm * limit + normal * (1. - limit * limit).max(0.).sqrt();
@@ -1344,6 +1371,13 @@ fn extend_arms(
             // arm goes high. A steeper tube needs more clavicle lift.
             let lift = shrug * weight * (1. - raised) * (1. - low * (0.85 - 0.25 * incline));
             hem = hem.blend(side_seam, lift) - eye.turn.forward() * (0.52 * lift * (1. - lift));
+        }
+        // Continue the near sleeve along the solved upper arm. Leave
+        // some pull toward the collar for the rounded fold to absorb.
+        let drape = if underhand { settle } else { lead };
+        if drape > 0. {
+            let out = turn.turn(pose.at[upper] - pose.at[upper + 1]);
+            hem = hem.blend(at + out * 1.8, 0.8 * drape);
         }
         let back = hem - at;
         if steep || mount {
@@ -7627,6 +7661,7 @@ mod tests {
             gear.draw_sleeves(&mut scene, eye, 0., dt, None, 0).unwrap();
             let mut peak = [0_f32; 3];
             let mut overlap = 0;
+            let mut previous = None;
             for tick in 0..=160 {
                 let t = tick as f32 * dt;
                 motion.advance(item, Entity::NONE, dt);
@@ -7688,6 +7723,45 @@ mod tests {
                 let shared = buffer.iter().filter(|p| p.2 == 3 && p.1 != Surface::Barrel).count();
                 overlap = overlap.max(shared);
                 let hidden = (total - visible) as f32 / total as f32;
+                if (108..=141).contains(&tick) {
+                    // Measure flexion from straight, independent of the grip frame.
+                    let joint = |i: usize| arms.root.turn.turn(IMPORT.turn(arms.pose.at[i]));
+                    let angle = |a: Vec3, b: Vec3| atan2(a.cross(b).length(), a.dot(b)) / DEG;
+                    let bend = angle(joint(0) - joint(1), joint(1) - joint(4));
+                    assert!(
+                        bend >= 60.,
+                        "{altitude}° from {approach}° tick {tick}: left elbow flexion {bend}°"
+                    );
+                    if approach == -90 && tick >= 114 {
+                        // A bent arm can still look straight along the sightline.
+                        let screen = |i| {
+                            let p = local.turn(arms.root.at - eye.at + joint(i));
+                            Vec3::new(p.x, p.y, 0.) / -p.z
+                        };
+                        let visible_bend = angle(screen(0) - screen(1), screen(1) - screen(4));
+                        assert!(
+                            visible_bend >= 40.,
+                            "{altitude}° tick {tick}: projected left elbow flexion {visible_bend}°"
+                        );
+                    }
+                    let panel = body(&scene, named("jacket", 21)).turn;
+                    let fold = arms.root.turn * IMPORT * arms.pose.turn[41];
+                    if tick >= 114 {
+                        let seam = angle(joint(21) - joint(22), panel.turn(Vec3::Z));
+                        let limit = if approach == -90 { 18. } else { 45. };
+                        assert!(
+                            seam <= limit,
+                            "{altitude}° from {approach}° tick {tick}: right shoulder seam {seam}°"
+                        );
+                        let (last_panel, last_fold) = previous.unwrap();
+                        let step = panel.angle_to(last_panel).max(fold.angle_to(last_fold)) / DEG;
+                        assert!(
+                            step < 6.,
+                            "{altitude}° from {approach}° tick {tick}: right fold or panel turned {step}°"
+                        );
+                    }
+                    previous = Some((panel, fold));
+                }
                 if approach == -90 && (90..=150).contains(&tick) {
                     // Measure height in the yard. The camera looks down, so
                     // an elbow high in the frame can still be below the eyes.
@@ -7715,7 +7789,7 @@ mod tests {
                 );
                 peak = [peak[0].max(hidden), peak[1].max(frame), peak[2].max(center)];
             }
-            assert!(peak[0] <= 0.2872, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
+            assert!(peak[0] <= 0.123, "{altitude}° from {approach}° peak obstruction {}", peak[0]);
             assert!(overlap == 0, "{altitude}° from {approach}° shared sleeve samples {overlap}");
             println!("{altitude}° from {approach}° peak shared sleeve samples {overlap}");
             println!("{altitude}° from {approach}° peak barrel, frame, center {peak:.4?}");
