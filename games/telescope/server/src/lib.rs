@@ -15,8 +15,9 @@ use telescope_shared::{
     AIM_EQ_MOUNTED, AIM_LARKSPUR, AIM_MERIDIAN, AIM_RED_DOT, AIM_TRACKING, Aim, CLUTCH, CROUCH_EYES,
     CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
     IssuedCommand, LASER, LEAVE, ObservationNotice, Observing, OpticsAdjustInput, PressedButtons, REMOVE,
-    STAND_EYES, STAND_HEIGHT, Telescope, USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM, VIEW_EQ_BALANCE,
-    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH, WorldTarget,
+    STAND_EYES, STAND_HEIGHT, Telescope, TubeCondition, USE, VIEW_BINOS, VIEW_CAMERA, VIEW_EQ_AIM,
+    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, VIEW_WORKBENCH,
+    WorldTarget,
     astro_cam::{
         ExposurePreset, ObservationIssue, ObservatoryError, ObservatoryProgress, SensorMode, SiteId,
     },
@@ -713,6 +714,19 @@ impl Rules for TelescopeRules {
 
     fn tick(world: &mut World, seconds: f32) {
         let Some(root) = world.only::<HouseLights>() else { return };
+        let mut issued = world.hear::<IssuedCommand>();
+        let pressed_events = world.hear::<PressedButtons>();
+        issued.sort_by_key(|c| c.player);
+        let mode = telescope_story::Mode::current(world);
+        if let Some(player) = mode.starting(world, &issued) {
+            let _ = world.hear::<EqSetupInput>();
+            let _ = world.hear::<OpticsAdjustInput>();
+            reset_session(world);
+            telescope_story::start(world, root, player);
+            world.refresh::<Space>();
+            return;
+        }
+        mode.dispatch(world, root, &mut issued);
         let mut lights = world.get_or_default::<HouseLights>(root);
         let mut doors = world.get_or_default::<HouseDoors>(root);
         let mut toys = world.get_or_default::<HouseToys>(root);
@@ -734,9 +748,6 @@ impl Rules for TelescopeRules {
         let prev_shed_mode = lights.shed_mode;
 
         // Process authoritative Field Guide & GoTo pad commands emitted during `Telescope::act`.
-        let mut issued = world.hear::<IssuedCommand>();
-        let pressed_events = world.hear::<PressedButtons>();
-        issued.sort_by_key(|c| c.player);
         if issued.iter().any(|c| c.command == GuideCommand::WaitMinutes(0)) {
             let _ = world.hear::<EqSetupInput>();
             let _ = world.hear::<OpticsAdjustInput>();
@@ -745,7 +756,16 @@ impl Rules for TelescopeRules {
         }
         for IssuedCommand { player, command } in issued {
             match command {
-                GuideCommand::None | GuideCommand::WaitMinutes(0) => {}
+                GuideCommand::StartStory
+                | GuideCommand::CheckMailbox
+                | GuideCommand::AcceptMission
+                | GuideCommand::SignTag
+                | GuideCommand::Sleep
+                | GuideCommand::OrderItem(_)
+                | GuideCommand::OpenParcel
+                | GuideCommand::BeginAgain
+                | GuideCommand::None
+                | GuideCommand::WaitMinutes(0) => {}
                 GuideCommand::SelectTarget(idx) => field_tools.select_target(Some(idx)),
                 GuideCommand::ClearTarget => field_tools.select_target(None),
                 GuideCommand::WaitMinutes(mins) => {
@@ -1312,6 +1332,11 @@ impl Rules for TelescopeRules {
             }
         }
 
+        if !mode.sandbox()
+            && let Some(condition) = world.get::<TubeCondition>(obs.tube)
+        {
+            condition.project(&mut optics);
+        }
         // Apply R + WASD finder alignment (view == 1) and Newtonian collimation (view == 2).
         let mut opt_inputs = world.hear::<OpticsAdjustInput>();
         opt_inputs.sort_by_key(|e| e.player);
@@ -1322,16 +1347,24 @@ impl Rules for TelescopeRules {
             if inp.view == 1 && (inp.right.abs() > 1e-4 || inp.ahead.abs() > 1e-4) {
                 let rate = 3.0 * inp.seconds;
                 optics.adjust_finder(inp.right * rate, inp.ahead * rate, inp.fine);
-            } else if inp.view == 2 && (inp.right.abs() > 1e-4 || inp.ahead.abs() > 1e-4) {
+                if let Some(mut condition) = world.get_mut::<TubeCondition>(obs.tube) {
+                    condition.finder_x = optics.finder_x_rad;
+                    condition.finder_y = optics.finder_y_rad;
+                }
+            } else if mode.sandbox() && inp.view == 2 && (inp.right.abs() > 1e-4 || inp.ahead.abs() > 1e-4) {
                 let rate = 4.0 * inp.seconds;
                 optics.adjust_collimation(inp.right * rate, inp.ahead * rate, inp.fine);
+                if let Some(mut condition) = world.get_mut::<TubeCondition>(obs.tube) {
+                    condition.collim_x = optics.collim_x_arcmin;
+                    condition.collim_y = optics.collim_y_arcmin;
+                }
             }
         }
 
         // Advance the entire universe uniformly at `sky::TIME_SCALE` across every mode
         // (yard, Dobsonian observing, EQ observing, ISS passes) so Earth rotation, drift,
         // sidereal tracking, planet spins, moons, and watch clock share one exact relative speed.
-        let sky_rate = sky::TIME_SCALE;
+        let sky_rate = if mode.clock_running(world, obs) { sky::TIME_SCALE } else { 0. };
         let has_player = !obs.player.is_none() || world.view::<&Aim>().next().is_some();
         let next_elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
         let actual_sky_dt = if has_player { f64::from(next_elapsed - lights.elapsed) } else { 0.0 };
@@ -1529,58 +1562,63 @@ impl Rules for TelescopeRules {
                         let before_mask = field_tools.logged_mask();
                         let _ = field_tools.check_and_log_view(aim, &optics, defocus, &sky, unobstructed);
                         let newly_logged = field_tools.logged_mask() & !before_mask;
-                        if newly_logged != 0 {
-                            let before_cr = obs_prog.credits;
-                            for (i, spec) in guide::TARGETS.iter().enumerate() {
-                                if (newly_logged & (1u64 << i)) != 0 {
-                                    let _ = obs_prog.record_visual_target(spec.id);
+                        if !mode.sandbox() {
+                            telescope_story::observe(world, obs, aim, &sky, newly_logged);
+                        } else {
+                            if newly_logged != 0 {
+                                let before_cr = obs_prog.credits;
+                                for (i, spec) in guide::TARGETS.iter().enumerate() {
+                                    if (newly_logged & (1u64 << i)) != 0 {
+                                        let _ = obs_prog.record_visual_target(spec.id);
+                                    }
                                 }
+                                let _ = obs_prog.record_messier_count(count_logged_messier(&field_tools));
+                                sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
                             }
-                            let _ = obs_prog.record_messier_count(count_logged_messier(&field_tools));
-                            sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
-                        }
-                        // Quest #3: Split ε¹ & ε² Lyrae (Double-Double) at >= 120× in calm seeing.
-                        let eps_lyrae_dir = sky.to_world(sky::equatorial(281.09 * DEG, 39.64 * DEG));
-                        let power = aim.optic().power();
-                        let live_seeing = optics.total_seeing_with_weather(
-                            aim.alt,
-                            tube_kind,
-                            site_spec.seeing_arcsec,
-                            night_cfg.weather,
-                        );
-                        if defocus <= guide::MAX_LOG_DEFOCUS_ARCSEC
-                            && power >= telescope_shared::astro_cam::DOUBLE_DOUBLE_MIN_POWER
-                            && aim.tube().forward().dot(eps_lyrae_dir) >= das_math::cos(0.45 * DEG)
-                        {
-                            let before_cr = obs_prog.credits;
-                            let _ = obs_prog.record_double_double_split(power, live_seeing);
-                            sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
-                        }
-                        // Quest #6: Observe an active ISS pass or lunar transit.
-                        if let Some(iss) = sky_events::iss_pass(f64::from(lights.elapsed), &sky)
-                            && aim.tube().forward().dot(iss.dir) >= das_math::cos(4.0 * DEG)
-                        {
-                            let before_cr = obs_prog.credits;
-                            let _ = obs_prog.record_iss_observation(iss.in_lunar_transit);
-                            sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
-                        }
-                        // Gap #9: Auto-verify patio night star-test while observing at >= 100×, >= 25° alt, focused.
-                        if workshop.cradle() == CradleState::OnPatioForStarTest
-                            && (aim.view == 2 || aim.view == VIEW_CAMERA)
-                            && power >= telescope_shared::repair_sim::STAR_TEST_MIN_MAGNIFICATION
-                            && (aim.alt / DEG) >= telescope_shared::repair_sim::STAR_TEST_MIN_ALT_DEG
-                            && focus_err_mm.abs() <= telescope_shared::repair_sim::STAR_TEST_MAX_FOCUS_ERR_MM
-                        {
-                            let _ = workshop.verify_star_test(
-                                true,
-                                aim.alt / DEG,
-                                power,
-                                focus_err_mm,
-                                live_seeing,
+                            // Quest #3: Split ε¹ & ε² Lyrae (Double-Double) at >= 120× in calm seeing.
+                            let eps_lyrae_dir = sky.to_world(sky::equatorial(281.09 * DEG, 39.64 * DEG));
+                            let power = aim.optic().power();
+                            let live_seeing = optics.total_seeing_with_weather(
+                                aim.alt,
+                                tube_kind,
+                                site_spec.seeing_arcsec,
+                                night_cfg.weather,
                             );
+                            if defocus <= guide::MAX_LOG_DEFOCUS_ARCSEC
+                                && power >= telescope_shared::astro_cam::DOUBLE_DOUBLE_MIN_POWER
+                                && aim.tube().forward().dot(eps_lyrae_dir) >= das_math::cos(0.45 * DEG)
+                            {
+                                let before_cr = obs_prog.credits;
+                                let _ = obs_prog.record_double_double_split(power, live_seeing);
+                                sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
+                            }
+                            // Quest #6: Observe an active ISS pass or lunar transit.
+                            if let Some(iss) = sky_events::iss_pass(f64::from(lights.elapsed), &sky)
+                                && aim.tube().forward().dot(iss.dir) >= das_math::cos(4.0 * DEG)
+                            {
+                                let before_cr = obs_prog.credits;
+                                let _ = obs_prog.record_iss_observation(iss.in_lunar_transit);
+                                sync_quest_credits(&mut workshop, &mut obs_prog, before_cr);
+                            }
+                            // Gap #9: Auto-verify patio night star-test while observing at >= 100×, >= 25° alt, focused.
+                            if workshop.cradle() == CradleState::OnPatioForStarTest
+                                && (aim.view == 2 || aim.view == VIEW_CAMERA)
+                                && power >= telescope_shared::repair_sim::STAR_TEST_MIN_MAGNIFICATION
+                                && (aim.alt / DEG) >= telescope_shared::repair_sim::STAR_TEST_MIN_ALT_DEG
+                                && focus_err_mm.abs()
+                                    <= telescope_shared::repair_sim::STAR_TEST_MAX_FOCUS_ERR_MM
+                            {
+                                let _ = workshop.verify_star_test(
+                                    true,
+                                    aim.alt / DEG,
+                                    power,
+                                    focus_err_mm,
+                                    live_seeing,
+                                );
+                            }
                         }
                     }
-                    if obs_prog.stacking_active {
+                    if mode.sandbox() && obs_prog.stacking_active {
                         let eq_err = eq.map_or(0.08, |eq| eq.polar_error_deg());
                         let before_cr = obs_prog.credits;
                         camera_ticked = true;
@@ -1855,7 +1893,8 @@ impl Rules for TelescopeRules {
         }
 
         // Quest #2: Auto-record 3-stage EQ polar alignment when polar error < 0.15°.
-        if let Some(eq) = items::eq_setup(world)
+        if mode.sandbox()
+            && let Some(eq) = items::eq_setup(world)
             && items::active_equatorial_head(world).is_some()
         {
             let err = eq.polar_error_deg();
@@ -1876,6 +1915,9 @@ impl Rules for TelescopeRules {
         players.sort_unstable();
 
         for player in players {
+            if !mode.controls(player) {
+                continue;
+            }
             let aim = world.get_or_default::<Aim>(player);
             let crouched = aim.is_crouched();
             let carrying_heavy = items::carried_item(world, player)
@@ -1963,10 +2005,11 @@ impl Rules for TelescopeRules {
                     }
                 } else if ev.buttons & REMOVE != 0 {
                     let target = inspect_target(world, player);
-                    if let Some(WorldTarget::CollimKnob(idx)) = target.primary
-                        && let Some(mut o) = world.get_mut::<RigOptics>(root)
-                    {
-                        o.turn_collim_knob(idx as usize, false);
+                    if !mode.allows_target(target.primary) {
+                        continue;
+                    }
+                    if let Some(WorldTarget::CollimKnob(_)) = target.primary {
+                        items::turn_target_knob(world, player, false);
                     } else if let Some(WorldTarget::Fastener(raw)) = target.primary
                         && let Some(id) = FastenerId::from_u8(raw)
                         && let Some(mut f) = world.get_mut::<RigFasteners>(root)
@@ -1977,12 +2020,11 @@ impl Rules for TelescopeRules {
                     }
                 } else if ev.buttons & USE != 0 {
                     let target = inspect_target(world, player);
+                    if !mode.allows_target(target.primary) {
+                        continue;
+                    }
                     match target.primary {
-                        Some(WorldTarget::CollimKnob(idx)) => {
-                            if let Some(mut o) = world.get_mut::<RigOptics>(root) {
-                                o.turn_collim_knob(idx as usize, true);
-                            }
-                        }
+                        Some(WorldTarget::CollimKnob(_)) => items::turn_target_knob(world, player, true),
                         Some(WorldTarget::Curtain(idx)) => {
                             house_life.toggle_curtain(idx);
                         }
@@ -2237,6 +2279,12 @@ impl Rules for TelescopeRules {
         fast = world.get_or_default::<RigFasteners>(root);
         sync_fasteners_to_rig(world, &fast, &mut optics);
 
+        if !mode.sandbox()
+            && let Some(condition) = world.get::<TubeCondition>(obs.tube)
+        {
+            condition.project(&mut optics);
+        }
+
         // Walking bump against a deployed equatorial tripod shifts polar alignment slightly.
         if optics.spare == 0
             && let Some(tripod) = items::find_kind(world, items::PART_TRIPOD)
@@ -2313,8 +2361,12 @@ impl Rules for TelescopeRules {
             }
             extra_exposure = extra_exposure.max(house_life.neighbor_white_exposure(player_indoors));
             lights.tick_adaptation_with_extra(pos, doors.shed_closed(), extra_exposure, seconds);
-            let (outdoors, cap_on) = active_tube_environment(world);
-            optics.tick_environment_with_weather(seconds, outdoors, cap_on, night_cfg.weather);
+            if mode.sandbox() {
+                let (outdoors, cap_on) = active_tube_environment(world);
+                optics.tick_environment_with_weather(seconds, outdoors, cap_on, night_cfg.weather);
+            } else {
+                telescope_story::update_conditions(world, obs.tube, &mut optics, seconds, night_cfg.weather);
+            }
         }
 
         // No observing session also interrupts a partial sub. Cool exactly once per tick.
@@ -3290,3 +3342,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod story_tests;

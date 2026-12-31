@@ -20,6 +20,8 @@ pub mod repair_sim;
 pub mod seasons;
 pub mod sky;
 pub mod sky_events;
+pub mod story;
+pub use story::{Campaign, Customer, LogPage, TubeCondition};
 mod timing;
 pub mod tools;
 pub mod yard;
@@ -314,6 +316,15 @@ pub enum GuideCommand {
     /// Observatory Debug Inspector (`F9` / `?debug=1`): instantly aim active mounted scope onto any
     /// catalog target (`0..guide::debug_target_count()`) without requiring 2-star GoTo alignment.
     DebugSlewToTarget(u16),
+    // 2300..=2399 are reserved for the private Story yard.
+    StartStory,
+    CheckMailbox,
+    AcceptMission,
+    SignTag,
+    Sleep,
+    OrderItem(u8),
+    OpenParcel,
+    BeginAgain,
 }
 
 const fn pack_knob_dir(dir: i8) -> u32 {
@@ -411,6 +422,15 @@ impl GuideCommand {
             Self::TravelToSite(_) => 0,
             Self::UnlockSiteCredits(site) if site < 4 => 2250 + site as u32,
             Self::UnlockSiteCredits(_) => 0,
+            Self::StartStory => 2300,
+            Self::CheckMailbox => 2301,
+            Self::AcceptMission => 2302,
+            Self::SignTag => 2303,
+            Self::Sleep => 2304,
+            Self::OpenParcel => 2305,
+            Self::BeginAgain => 2306,
+            Self::OrderItem(part) if part < 64 => 2320 + part as u32,
+            Self::OrderItem(_) => 0,
             Self::DebugSlewToTarget(idx) if (idx as usize) < guide::debug_target_count() => 3000 + idx as u32,
             Self::DebugSlewToTarget(_) => 0,
             Self::SetRealTonight(unix_s) => {
@@ -492,6 +512,14 @@ impl GuideCommand {
             2232 => Self::CaptureCameraSub,
             2240..=2243 => Self::TravelToSite((raw - 2240) as u8),
             2250..=2253 => Self::UnlockSiteCredits((raw - 2250) as u8),
+            2300 => Self::StartStory,
+            2301 => Self::CheckMailbox,
+            2302 => Self::AcceptMission,
+            2303 => Self::SignTag,
+            2304 => Self::Sleep,
+            2305 => Self::OpenParcel,
+            2306 => Self::BeginAgain,
+            2320..=2383 => Self::OrderItem((raw - 2320) as u8),
             3000..=3255 => {
                 let idx = (raw - 3000) as usize;
                 if idx < guide::debug_target_count() {
@@ -1137,10 +1165,7 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
         }
     }
     // Physical rear primary mirror collimation knobs on `Big Tub 8` take priority over the tube casting.
-    let collim_poses = items::collim_knob_world_poses(world);
-    if let Some((knob_idx, knob_dist)) =
-        items::raycast_collim_knobs(origin, ray, items::COLLIM_KNOB_REACH_M, &collim_poses)
-    {
+    if let Some((_, knob_idx, knob_dist)) = items::knob_hit(world, origin, ray) {
         let clear = world.derived_before::<Space>().is_none_or(|space| {
             let probe = (knob_dist - 0.04).max(0.0);
             probe < 1e-4
@@ -1324,6 +1349,8 @@ impl Game for Telescope {
         house_life::register(world);
         house_state::register(world);
         tools::register(world);
+        world.register::<Campaign>();
+        world.register_list::<LogPage>();
         world.register::<Observing>();
         world.register::<Rig>();
         world.register::<SkyClock>();

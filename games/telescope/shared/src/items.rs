@@ -9,6 +9,7 @@ use crate::goto_pad::GotoPad;
 use crate::optics_sim::{self, RigOptics};
 use crate::repair_sim::WorkshopState;
 use crate::seasons::NightConfig;
+use crate::{Customer, TubeCondition};
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces};
 use das_math::{Quat, Vec3, acos, atan2, sin_cos};
@@ -1165,6 +1166,8 @@ pub fn register(world: &mut World) {
     das_forces::register(world);
     eq_sim::register(world);
     world.register::<GearItem>();
+    world.register::<Customer>();
+    world.register::<TubeCondition>();
 }
 
 fn mass_for(part: &PartSpec) -> Mass {
@@ -1192,24 +1195,46 @@ fn make_kinematic(world: &mut World, entity: Entity) {
     world.remove::<Moving>(entity);
 }
 
-/// Spawn all 15 independent gear entities at their shed home positions.
+/// Free Play keeps one of every part, in the original spawn order.
 pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
-    std::array::from_fn(|index| {
-        let part = &PARTS[index];
-        let spot = Spot { at: part.home_at.wide(), turn: part.home_turn, place };
-        let item = GearItem {
-            kind: part.kind,
-            state: STATE_HOME,
-            focus_mm: part.best_focus_mm,
-            spare: if part.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 },
-            ..GearItem::default()
-        };
-        let e = world.spawn((spot, collider_for(part, true), item));
-        if part.kind == PART_TRIPOD {
-            world.insert(e, EqSetup::on_patio());
-        }
-        e
-    })
+    std::array::from_fn(|index| spawn_part(world, place, PARTS[index].kind))
+}
+
+pub fn spawn_part(world: &mut World, place: Entity, kind: u32) -> Entity {
+    let part = spec(kind);
+    let spot = Spot { at: part.home_at.wide(), turn: part.home_turn, place };
+    let item = GearItem {
+        kind: part.kind,
+        state: STATE_HOME,
+        focus_mm: part.best_focus_mm,
+        spare: if part.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 },
+        ..GearItem::default()
+    };
+    let e = world.spawn((spot, collider_for(part, true), item));
+    if part.kind == PART_TRIPOD {
+        world.insert(e, EqSetup::on_patio());
+    }
+    if is_tube(kind) {
+        world.insert(e, TubeCondition::default());
+    }
+    e
+}
+
+/// The customer rests on the vacant right end of the workbench, focuser up.
+fn home(world: &World, entity: Entity, part: &PartSpec) -> (Vec3, Quat) {
+    if world.get::<Customer>(entity).is_some() {
+        (Vec3::new(10.535, 0.9865, 0.54), Quat::around(Vec3::Y, -0.62) * Quat::around(Vec3::Z, FRAC_PI_2))
+    } else {
+        (part.home_at, part.home_turn)
+    }
+}
+
+pub fn return_to_storage(world: &mut World, entity: Entity) {
+    if let Some(gear) = world.get::<GearItem>(entity).copied()
+        && let Some(place) = world.get::<Spot>(entity).map(|s| s.place)
+    {
+        park_home(world, entity, place, gear);
+    }
 }
 
 fn pointing(az: f32, alt: f32) -> Quat {
@@ -1531,7 +1556,7 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
         poses[id.as_u8() as usize] = fasteners::compute_pose(id, cw_at, cw_turn, anchor, axis, fast.get(id));
     }
 
-    if let Some(dob_e) = find_kind(world, PART_BIG_TUB_8)
+    if let Some(dob_e) = mounted_dob(world)
         && let Some(dob_item) = world.get::<GearItem>(dob_e)
         && dob_item.state == STATE_FITTED
         && let Some(dob_spot) = world.get::<Spot>(dob_e)
@@ -1663,25 +1688,59 @@ pub fn collim_knob_pose_on_tube(tube_at: Vec3, tube_turn: Quat, index: usize, tu
     CollimKnobPose { index: index as u8, base, head_at, axis, turn, visible: true }
 }
 
-/// World poses of all 3 rear `Big Tub 8` primary mirror collimation knobs (`visible` only when fitted).
-pub fn collim_knob_world_poses(world: &World) -> [CollimKnobPose; optics_sim::COLLIM_KNOB_COUNT] {
-    let mut poses = [CollimKnobPose::default(); optics_sim::COLLIM_KNOB_COUNT];
-    for (i, pose) in poses.iter_mut().enumerate() {
-        pose.index = i as u8;
+pub fn mounted_dob(world: &World) -> Option<Entity> {
+    world
+        .view::<&GearItem>()
+        .filter_map(|(e, g)| (g.kind == PART_BIG_TUB_8 && g.state == STATE_FITTED).then_some(e))
+        .min()
+}
+
+pub fn collim_knob_world_poses(world: &World) -> [CollimKnobPose; 3] {
+    mounted_dob(world)
+        .or_else(|| world.only::<Customer>())
+        .or_else(|| find_kind(world, PART_BIG_TUB_8))
+        .map(|e| tube_knob_poses(world, e))
+        .unwrap_or_default()
+}
+
+pub fn tube_knob_poses(world: &World, tube: Entity) -> [CollimKnobPose; 3] {
+    let Some((spot, condition)) = world.get::<Spot>(tube).zip(world.get::<TubeCondition>(tube)) else {
+        return Default::default();
+    };
+    if !world
+        .get::<GearItem>(tube)
+        .is_some_and(|g| g.kind == PART_BIG_TUB_8 && matches!(g.state, STATE_FITTED | STATE_HOME))
+    {
+        return Default::default();
     }
-    let Some(dob_e) = find_kind(world, PART_BIG_TUB_8) else { return poses };
-    let Some(dob_item) = world.get::<GearItem>(dob_e) else { return poses };
-    if dob_item.state != STATE_FITTED {
-        return poses;
+    std::array::from_fn(|i| collim_knob_pose_on_tube(spot.at.narrow(), spot.turn, i, condition.primary()[i]))
+}
+
+pub fn knob_hit(world: &World, origin: Vec3, ray: Vec3) -> Option<(Entity, u8, f32)> {
+    world
+        .view::<&TubeCondition>()
+        .filter_map(|(tube, _)| {
+            let (index, distance) =
+                raycast_collim_knobs(origin, ray, COLLIM_KNOB_REACH_M, &tube_knob_poses(world, tube))?;
+            Some((tube, index, distance))
+        })
+        .min_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)))
+}
+
+/// Resolve the exact entity under the reticle, even with two identical OTAs.
+pub fn turn_target_knob(world: &mut World, player: Entity, clockwise: bool) {
+    let Some(eye) = player_eye(world, player) else { return };
+    if let Some((tube, index, _)) = knob_hit(world, eye.at.narrow(), eye.turn.forward())
+        && let Some(mut condition) = world.get::<TubeCondition>(tube).copied()
+        && condition.turn_primary(index as usize, clockwise)
+    {
+        world.insert(tube, condition);
+        if let Some(root) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(root)
+        {
+            condition.project(&mut optics);
+        }
     }
-    let Some(dob_spot) = world.get::<Spot>(dob_e) else { return poses };
-    let tube_at = dob_spot.at.narrow();
-    let tube_turn = dob_spot.turn;
-    let optics = rig_optics(world).unwrap_or_default();
-    for (i, pose) in poses.iter_mut().enumerate() {
-        *pose = collim_knob_pose_on_tube(tube_at, tube_turn, i, optics.collim_knob_turns(i));
-    }
-    poses
 }
 
 /// Raycast the 3 rear `Big Tub 8` collimation knobs individually, returning `(knob_index, distance)`.
@@ -2256,15 +2315,15 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
         }
 
         // 2. Return to the item's own pre-designated shed home slot within tight arm's reach.
-        let home_center = held_spec.home_at + held_spec.home_turn.turn(held_spec.middle);
-        let home_hit =
-            ray_obb_reach(origin, ray, home_center, held_spec.home_turn, held_spec.size, 0.05, reach)
-                .filter(|&along| ray_clear(world, &eye, along, player))
-                .map(|along| {
-                    let delta = home_center - origin;
-                    let perp = (delta - ray * delta.dot(ray)).length();
-                    (along, perp)
-                });
+        let (home_at, home_turn) = home(world, held, held_spec);
+        let home_center = home_at + home_turn.turn(held_spec.middle);
+        let home_hit = ray_obb_reach(origin, ray, home_center, home_turn, held_spec.size, 0.05, reach)
+            .filter(|&along| ray_clear(world, &eye, along, player))
+            .map(|along| {
+                let delta = home_center - origin;
+                let perp = (delta - ray * delta.dot(ray)).length();
+                (along, perp)
+            });
 
         match (best_fit, home_hit) {
             // Fitted parents (telescope mount/tube) always take priority; if both a shed-home
@@ -2661,7 +2720,8 @@ fn park_home(world: &mut World, entity: Entity, place: Entity, mut gear: GearIte
     gear.holder = Entity::NONE;
     gear.parent = Entity::NONE;
     world.insert(entity, gear);
-    world.insert(entity, Spot { at: part.home_at.wide(), turn: part.home_turn, place });
+    let (at, turn) = home(world, entity, part);
+    world.insert(entity, Spot { at: at.wide(), turn, place });
     world.insert(entity, collider_for(part, true));
     make_kinematic(world, entity);
 }
@@ -2671,6 +2731,9 @@ fn park_home(world: &mut World, entity: Entity, place: Entity, mut gear: GearIte
 pub fn reset_all_gear(world: &mut World) {
     for (entity, spot, mut gear) in all_gear(world) {
         let part = spec(gear.kind);
+        if is_tube(gear.kind) {
+            world.insert(entity, TubeCondition::default());
+        }
         gear.focus_mm = part.best_focus_mm;
         gear.spare = if gear.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 };
         gear.az = 0.0;
@@ -2716,6 +2779,9 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
                 && rig_fasteners(world).is_some_and(|f| !f.can_remove_altaz_head())));
     if gear.state == STATE_CARRIED || blocked_by_children || blocked_by_bolts {
         return false;
+    }
+    if let Some(mut condition) = world.get_mut::<TubeCondition>(item) {
+        condition.laser = 0;
     }
     let was_fitted_eq_tube = is_eq_tube(gear.kind)
         && gear.state == STATE_FITTED
@@ -2944,6 +3010,11 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
         {
             optics.fit_finder(seed);
+            let (x, y) = (optics.finder_x_rad, optics.finder_y_rad);
+            if let Some(mut tube) = world.get_mut::<TubeCondition>(parent) {
+                tube.finder_x = x;
+                tube.finder_y = y;
+            }
         }
     } else if is_eq_tube(gear.kind) && is_equatorial_mount(parent_gear.kind) {
         let seed = u64::from(world.tick.max(1));
@@ -3144,22 +3215,30 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     // not when gently setting down on a table, workbench, or while crouched low to the ground.
     let hand_bottom_y = origin.y - 0.55;
     let drop_height = (hand_bottom_y - surface_y).max(0.0);
-    if drop_height > OPTICAL_SHOCK_DROP_HEIGHT_M
-        && let Some(opt_e) = rig_optics_entity(world)
-    {
+    if drop_height > OPTICAL_SHOCK_DROP_HEIGHT_M {
         let seed = u64::from(world.tick.max(1));
-        let has_finder = is_tube(gear.kind) && fitted_finder(world, item).is_some();
-        if let Some(mut optics) = world.get_mut::<RigOptics>(opt_e) {
-            if is_finder(gear.kind) {
-                optics.knock_finder(seed ^ 0xF1AD, 1.0);
-            } else if gear.kind == PART_BIG_TUB_8 {
+        let mut optics = rig_optics(world).unwrap_or_default();
+        if let Some(mut condition) = world.get::<TubeCondition>(item).copied() {
+            condition.project(&mut optics);
+            if gear.kind == PART_BIG_TUB_8 {
                 optics.knock_collimation(seed ^ 0xC011, 1.0);
-                if has_finder {
-                    optics.knock_finder(seed ^ 0xF1AD, 0.85);
+                condition.collim_x = optics.collim_x_arcmin;
+                condition.collim_y = optics.collim_y_arcmin;
+                if let Some(mut customer) = world.get_mut::<Customer>(item) {
+                    customer.state = 0;
                 }
-            } else if is_eq_tube(gear.kind) && has_finder {
-                optics.knock_finder(seed ^ 0xF1AD, 0.85);
             }
+            if fitted_finder(world, item).is_some() {
+                optics.knock_finder(seed ^ 0xF1AD, 0.85);
+                condition.finder_x = optics.finder_x_rad;
+                condition.finder_y = optics.finder_y_rad;
+            }
+            world.insert(item, condition);
+        } else if is_finder(gear.kind) {
+            optics.knock_finder(seed ^ 0xF1AD, 1.0);
+        }
+        if let Some(root) = rig_optics_entity(world) {
+            world.insert(root, optics);
         }
     }
     sync_fitted_transforms(world);
@@ -3484,10 +3563,8 @@ pub fn step_gear(world: &mut World, dt: f32) {
         match item.state {
             STATE_HOME => {
                 let part = spec(item.kind);
-                world.insert(
-                    entity,
-                    Spot { at: part.home_at.wide(), turn: part.home_turn, place: spot.place },
-                );
+                let (at, turn) = home(world, entity, part);
+                world.insert(entity, Spot { at: at.wide(), turn, place: spot.place });
             }
             STATE_CARRIED => {
                 if let Some(goal) = carry_spot(world, item.holder, item.kind) {

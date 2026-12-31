@@ -58,6 +58,7 @@ pub struct Gear {
     wrist_arc: Option<(u32, [Quat; 2])>,
     transfers: BTreeMap<Entity, Transfer>,
     cap: CapMotion,
+    customer_cap: CapMotion,
     watch: Watch,
     torch_lift: f32,
     compass_lift: f32,
@@ -299,6 +300,7 @@ impl Default for Gear {
             wrist_arc: None,
             transfers: BTreeMap::new(),
             cap: CapMotion::default(),
+            customer_cap: CapMotion::default(),
             watch: Watch::default(),
             torch_lift: 0.,
             compass_lift: 0.,
@@ -2932,12 +2934,15 @@ impl Gear {
         });
         self.transfers.retain(|e, _| gear.iter().any(|(entity, _, _)| e == entity));
         let carried = gear.iter().find(|(_, _, g)| g.state == STATE_CARRIED && g.holder == session.me);
-        let cap_time = gear.iter().find(|(_, _, g)| g.kind == PART_BIG_TUB_8).and_then(|(tube, _, item)| {
-            let aimed = target.primary == Some(WorldTarget::Item(ItemAction::ToggleCap(*tube)));
-            self.cap.update(*tube, items::cap_on(item), aimed, dt)
-        });
+        let customer = session.world.only::<telescope_shared::Customer>();
+        let targeted_knob = if matches!(target.primary, Some(WorldTarget::CollimKnob(_))) {
+            items::knob_hit(&session.world, eye.at, eye.turn.forward()).map(|hit| hit.0)
+        } else {
+            None
+        };
         let mut carry_pose = if let Some((_, _, item)) = carried {
             self.cap.time = None;
+            self.customer_cap.time = None;
             let view = self.carry.update(eye, walker, two_hands(item.kind), dt);
             let cp = CarryPose::new(view, item.kind, self.carry_time + dt);
             self.carry_time = cp.seconds;
@@ -3287,6 +3292,10 @@ impl Gear {
                     }
                 }
                 PART_BIG_TUB_8 => {
+                    let is_customer = Some(entity) == customer;
+                    let cap_motion = if is_customer { &mut self.customer_cap } else { &mut self.cap };
+                    let aimed = target.primary == Some(WorldTarget::Item(ItemAction::ToggleCap(entity)));
+                    let cap_time = cap_motion.update(entity, items::cap_on(&item), aimed, dt);
                     let pivot = Vec3::Y * 0.118;
                     let pose =
                         transfer(if is_mine { base_joint } else { base_joint.child(-pivot, Quat::NONE) });
@@ -3307,24 +3316,31 @@ impl Gear {
                     // Render 3 physical rear primary mirror collimation knobs (`workshop.pack::collim_knob`)
                     // spaced at 0°, 120°, 240° flush on the rear mirror cell plate (collar at Z = 0, head +Z).
                     if let Some(knob_mesh) = self.workshop.mesh("collim_knob", 0.) {
-                        let interactive = !is_mine && item.state == STATE_FITTED;
+                        let interactive = !is_mine && matches!(item.state, STATE_FITTED | STATE_HOME);
+                        let condition =
+                            session.world.get_or_default::<telescope_shared::TubeCondition>(entity);
                         for k in 0..telescope_shared::optics_sim::COLLIM_KNOB_COUNT {
                             let kp = items::collim_knob_pose_on_tube(
                                 tube_j.at,
                                 tube_j.turn,
                                 k,
-                                optics.collim_knob_turns(k),
+                                condition.primary()[k],
                             );
-                            let knob_hl =
-                                if interactive && target.primary == Some(WorldTarget::CollimKnob(k as u8)) {
-                                    CYAN
-                                } else if !interactive {
-                                    highlight
-                                } else {
-                                    Vec3::ZERO
-                                };
+                            let knob_hl = if interactive
+                                && targeted_knob == Some(entity)
+                                && target.primary == Some(WorldTarget::CollimKnob(k as u8))
+                            {
+                                CYAN
+                            } else if !interactive {
+                                highlight
+                            } else {
+                                Vec3::ZERO
+                            };
                             scene.bodies.push(Body {
-                                id: named("collim_knob", k as u64),
+                                id: named(
+                                    if is_customer { "customer_knob" } else { "collim_knob" },
+                                    k as u64,
+                                ),
                                 mesh: knob_mesh,
                                 at: kp.head_at - eye.at,
                                 turn: kp.turn,
@@ -3335,7 +3351,11 @@ impl Gear {
                     }
                     if let Some(mesh) = self.parts.mesh("dob", 0.) {
                         scene.bodies.push(Body {
-                            id: named("equipment", 0),
+                            id: if is_customer {
+                                named("customer_dob", entity.to_bits())
+                            } else {
+                                named("equipment", 0)
+                            },
                             mesh,
                             at: pose.at - eye.at,
                             turn: pose.turn * IMPORT,
@@ -3365,7 +3385,14 @@ impl Gear {
                         let (id, cap_hl) = if items::cap_on(&item) {
                             let aimed =
                                 target.primary == Some(WorldTarget::Item(ItemAction::ToggleCap(entity)));
-                            (named("equipment", 6), if aimed { AMBER } else { highlight })
+                            (
+                                if is_customer {
+                                    named("customer_cap", entity.to_bits())
+                                } else {
+                                    named("equipment", 6)
+                                },
+                                if aimed { AMBER } else { highlight },
+                            )
                         } else {
                             (named("sleeves", 1), Vec3::ZERO)
                         };
@@ -4115,7 +4142,8 @@ impl Gear {
             && matches!(ws.cradle(), CradleState::TubeOnBench | CradleState::PrimaryRemoved);
         let player_dob_at_home =
             gear.iter().any(|(_, _, g)| g.kind == PART_BIG_TUB_8 && g.state == STATE_HOME);
-        if customer_tube_on_bench
+        if customer.is_none()
+            && customer_tube_on_bench
             && !player_dob_at_home
             && let Some(dob_mesh) = self.parts.mesh("dob", 0.)
         {
@@ -4131,11 +4159,23 @@ impl Gear {
             });
         }
         if let Some(laser_mesh) = self.workshop.mesh("laser_collimator", 0.) {
-            let laser_j = if ws.laser_inserted && ws.cradle() == CradleState::TubeOnBench {
-                let tube_j = Joint { at: dob_home.home_at, turn: dob_home.home_turn };
-                tube_j.child(DOB_EYE_AT, DOB_EYE_TURN.normalized() * Quat::around(Vec3::X, -FRAC_PI_2))
+            use telescope_shared::story::{INSERTED, POWERED, TubeCondition};
+            let inserted = customer.and_then(|tube| {
+                let condition = session.world.get::<TubeCondition>(tube)?;
+                let joint = bearings.get(&tube)?.1;
+                (condition.laser & INSERTED != 0).then_some((joint, condition))
+            });
+            let seat = |joint: Joint| {
+                joint.child(DOB_EYE_AT, DOB_EYE_TURN.normalized() * Quat::around(Vec3::X, -FRAC_PI_2))
+            };
+            let (laser_j, hits) = if let Some((joint, condition)) = inserted {
+                // Rotate the barrel in its socket so the window faces the rear knobs.
+                let laser = seat(joint).child(Vec3::ZERO, Quat::around(Vec3::Z, PI));
+                (laser, (condition.laser & POWERED != 0).then(|| condition.laser_hits()))
+            } else if customer.is_none() && ws.laser_inserted && ws.cradle() == CradleState::TubeOnBench {
+                (seat(Joint { at: dob_home.home_at, turn: dob_home.home_turn }), ws.current_laser_hits().ok())
             } else {
-                Joint { at: SHED_WORKBENCH_LASER, turn: Quat::around(Vec3::Y, 0.45) }
+                (Joint { at: SHED_WORKBENCH_LASER, turn: Quat::around(Vec3::Y, 0.45) }, None)
             };
             scene.bodies.push(Body {
                 id: named("workshop_laser", 0),
@@ -4145,12 +4185,18 @@ impl Gear {
                 highlight: bench_hl,
                 ..Body::default()
             });
-            if ws.laser_inserted && ws.laser_on && ws.cradle() == CradleState::TubeOnBench {
-                let target_world = laser_j.at + laser_j.turn.turn(LASER_COLLIMATOR_TARGET_CENTER);
+            if let Some(hit) = hits.filter(|h| h.on_bullseye_face) {
+                // workshop_models.py prints on the plane spanned by X and -(Y+Z)/√2.
+                let [x, y] = hit.bullseye_face_mm;
+                let tangent = (Vec3::Y + Vec3::Z) * std::f32::consts::FRAC_1_SQRT_2;
+                let normal = (Vec3::Y - Vec3::Z) * std::f32::consts::FRAC_1_SQRT_2;
+                let point =
+                    LASER_COLLIMATOR_TARGET_CENTER + (Vec3::X * x - tangent * y + normal * 0.2) * 0.001;
+                let target_world = laser_j.at + laser_j.turn.turn(point);
                 scene.puffs.push(Puff {
                     kind: PuffKind::Point,
                     at: target_world - eye.at,
-                    size: 0.006,
+                    size: 0.0015,
                     color: Vec3::new(1.0, 0.06, 0.04),
                     alpha: 0.95,
                     glow: 2.2,

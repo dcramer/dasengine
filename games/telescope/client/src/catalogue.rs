@@ -1181,7 +1181,22 @@ impl<'a> Field<'a> {
         if lens {
             scene.puffs.push(Puff { size: 0.58 * core.size, glow: 0.38 * core.glow, ..core });
         }
+        // Shift the secondary shadow while keeping the outer pupil fixed.
+        // Interpolate the intervening zones so the illuminated annulus narrows
+        // on one side and broadens on the other, including at large errors.
+        let shadow = if vanes {
+            let optics = telescope_shared::optics_sim::RigOptics {
+                collim_x_arcmin: self.params.collim_x_arcmin,
+                collim_y_arcmin: self.params.collim_y_arcmin,
+                ..Default::default()
+            };
+            let (x, y) = optics.collimation_donut_offset(telescope_shared::items::PART_BIG_TUB_8);
+            ((self.right * x + self.up * y) * 0.75).shortened_to(0.26)
+        } else {
+            Vec3::ZERO
+        };
         let mut zone = |radius: f32, count: usize, width: f32, peak: f32| {
+            let shift = shadow * ((0.93 - radius) / 0.28);
             let quadrant = count / 4;
             for i in 0..count {
                 // Straddle each spider axis, leaving out the sample on either side.
@@ -1191,7 +1206,7 @@ impl<'a> Field<'a> {
                 let angle = TAU * (i as f32 + 0.5) / count as f32;
                 let (s, c) = sin_cos(angle + 12. * DEG);
                 scene.puffs.push(Puff {
-                    at: core.at + (self.right * c + self.up * s) * (radius * core.size),
+                    at: core.at + ((self.right * c + self.up * s) * radius + shift) * core.size,
                     size: width * core.size,
                     glow: core.glow * peak,
                     ..core
@@ -6938,6 +6953,47 @@ mod tests {
                     assert!(if design == OPTIC_NEWTONIAN { ratio < 0.55 } else { ratio > 0.9 });
                 }
             }
+        }
+    }
+
+    #[test]
+    fn defocused_shadow_tracks_the_signed_knob_vector_inside_a_fixed_rim() {
+        let mut tube = telescope_shared::TubeCondition::default();
+        let measure = |tube: telescope_shared::TubeCondition| {
+            let params = SkyRenderParams {
+                optic_design: OPTIC_NEWTONIAN,
+                defocus_arcsec: 32.,
+                collim_x_arcmin: tube.collim_x,
+                collim_y_arcmin: tube.collim_y,
+                ..Default::default()
+            };
+            let optic = Optic::Plossl9Barlow;
+            let axis = pointing(0., 60. * DEG);
+            let field = Field::with_params(view(axis, optic).eye, optic, params);
+            let star = single_star(optic, params, 60., 1., 0., 0.);
+            assert_eq!(star.len(), 120);
+            let centre = |zone: &[Puff]| {
+                zone.iter().fold(Vec3::ZERO, |sum, p| sum + (p.at - axis.forward() * STAR_DISTANCE))
+                    / zone.len() as f32
+            };
+            let rim = centre(&star[80..]);
+            let delta = centre(&star[..40]) - rim;
+            assert!(rim.length() < star[0].size * 0.01);
+            [delta.dot(field.right), delta.dot(field.up)]
+        };
+        let zero = measure(tube);
+        for k in 0..3 {
+            tube.turn_primary(k, true);
+            let plus = measure(tube);
+            assert!(plus[0] * tube.collim_x + plus[1] * tube.collim_y > 0.);
+            tube.turn_primary(k, false);
+            tube.turn_primary(k, false);
+            let minus = measure(tube);
+            for j in 0..2 {
+                assert!((plus[j] + minus[j]).abs() < 0.01 * plus[0].abs());
+            }
+            tube.turn_primary(k, true);
+            assert_eq!(zero, measure(tube));
         }
     }
 
