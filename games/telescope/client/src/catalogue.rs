@@ -634,16 +634,20 @@ impl Globular {
         }
         let gain = (power / 133.).clamp(1., 2.);
         let light = light * detail * gain.sqrt();
+        let core = self.core * ARCMIN;
         let mist = Puff {
             kind: PuffKind::Point,
             at: dir * DEEP_DISTANCE,
             color: field.diffuse_color(Vec3::new(1., 0.95, 0.85)),
             ..Puff::default()
         };
+        // A few per cent of the smooth light remains unresolved even
+        // when the survey plate has gone. The overlapping Gaussians
+        // approximate the flat centre and falling wings of the King law.
         for (radius, peak) in [(8., 0.26), (3.5, 0.86), (1.45, 1.38)] {
             scene.puffs.push(Puff {
-                size: radius * self.core * ARCMIN * DEEP_DISTANCE,
-                glow: light * peak * (1. - split),
+                size: radius * core * DEEP_DISTANCE,
+                glow: light * peak * (1. - 0.98 * split),
                 ..mist
             });
         }
@@ -678,23 +682,38 @@ impl Globular {
             let gap = 1. - 0.90 * star.lane * split;
             // A sparse sample of the same King distribution leaves small,
             // irregular patches of unresolved light between the stars.
-            if split > 0. && i % 16 == 0 && !resolved {
+            if split > 0. && i % 8 == 0 && !resolved {
+                // Weight a portion by the density again for a steeper
+                // projected Plummer profile, (1 + r²/rc²)^-2.
+                let r2 = (centre - dir).length_squared() / (core * core);
+                let patch = 0.09 + 0.14 / (1. + r2);
                 scene.puffs.push(Puff {
                     at: centre * DEEP_DISTANCE,
-                    size: 0.65 * self.core * ARCMIN * DEEP_DISTANCE,
-                    glow: light * split * gap * 0.15,
+                    size: 0.80 * core * DEEP_DISTANCE,
+                    glow: light * split * gap * patch,
                     ..mist
                 });
             }
             let distance = if resolved { STAR_DISTANCE } else { DEEP_DISTANCE };
-            let width = unit * (1.62 + 1.16 * star.flux.sqrt() + 0.55 * split);
+            // As the horizontal branch separates, let its brighter
+            // members cover more of a pixel. Leave the Propeller gaps
+            // at their existing threshold contrast.
+            let branch = if resolved { split * (1. - star.lane) * smooth(visibility - 0.5) } else { 0. };
+            let width = unit * (1.62 + 1.16 * star.flux.sqrt() + 0.55 * split + 9. * branch * star.flux);
             let sharp = (width * width + blur * blur).sqrt();
             let spread = (sharp * sharp + focus * focus).sqrt();
             // The diffuse gain already dims with exit pupil. Compress the
             // seeing loss for threshold points, but retain full defocus.
             let focus_loss = sharp / spread;
             let contrast = width / sharp;
-            let peak = (0.36 + 95. * star.flux) * contrast * (contrast + split * (1. - contrast));
+            // Extend the faint end as the crowding lifts. A soft knee
+            // keeps unresolved blends behind even the brighter members.
+            let scale = if resolved {
+                1. + branch * (8. * star.flux - 0.72)
+            } else {
+                1. / (1. + split * (0.2 + 8. * star.flux))
+            };
+            let peak = (0.36 + 95. * star.flux) * scale * contrast * (contrast + split * (1. - contrast));
             let tint = if resolved { star.tint } else { star.tint.blend(silver, 0.65 * split) };
             let point = Puff {
                 at: centre * distance,
@@ -2841,6 +2860,9 @@ impl Catalogue {
                 let limb = cos(sky.radius(0));
                 let high = smooth((power - 65.) / 35.);
                 split = Globular::resolved_fraction(field.optic);
+                let concentrate = if field.optic.is_camera() { 0. } else { smooth((power - 150.) / 250.) };
+                let blur = 0.27 * field.seeing_fwhm() * STAR_DISTANCE;
+                let diameter = 2.2_f32.hypot(field.defocus_pixels());
                 for (rank, star) in cluster.giants.iter().enumerate() {
                     let radius = star.eq.distance(object.eq) / ARCMIN;
                     let separation = power - 65. - 105. / (1. + radius);
@@ -2861,6 +2883,19 @@ impl Catalogue {
                         // Keep the brightest cores visible across pixel corners.
                         let unit = point.at.dot(field.forward) * field.slope / HEIGHT;
                         point.size = point.size.max(2.2 * unit * giant);
+                        // At high power the full seeing disc buries even
+                        // the giant tip below the peaks of the faint bed.
+                        // Concentrate its light into the visible central
+                        // lobe, keeping the wider skirt on lesser giants.
+                        let bright = concentrate * smooth((giant - 0.55) / 0.35);
+                        if bright > 0. {
+                            let core = (diameter * unit).hypot(blur).min(point.size);
+                            let size = point.size + bright * (core - point.size);
+                            let ratio = point.size / size;
+                            point.size = size;
+                            point.glow *= ratio * ratio;
+                            point.color = point.color.blend(color(0.45), 0.40 * bright);
+                        }
                         field.expose(scene, point_dir, point);
                     }
                 }
@@ -6220,6 +6255,67 @@ mod tests {
     }
 
     #[test]
+    fn m13_giants_and_horizontal_branch_clear_the_unresolved_core_at_677x() {
+        use telescope_shared::astro_cam::SiteId;
+        use telescope_shared::items::{PART_BIG_TUB_8, PART_EYEPIECE_6, PART_MERIDIAN_8};
+        use telescope_shared::seasons::{MoonMode, NightConfig, NightPreset};
+
+        let catalogue = deep_catalogue();
+        let night = NightConfig::for_preset(NightPreset::Summer, MoonMode::NewMoon);
+        let sky = SkyState::at_site(0., 0., 1., night, SiteId::MountainObservatory);
+        let object = catalogue.atlas.iter().find(|o| o.name == "M13").unwrap();
+        let cluster = object.cluster.as_ref().unwrap();
+        let dir = sky.to_world(object.eq);
+        let meridian = eyepiece(PART_MERIDIAN_8, PART_EYEPIECE_6, true);
+        let big_tub = eyepiece(PART_BIG_TUB_8, PART_EYEPIECE_6, true);
+        let haze = [Optic::Plossl9, Optic::Plossl9Barlow, big_tub, meridian].map(|optic| {
+            let mut scene = view(Quat::facing(dir, Vec3::Y), optic);
+            let params = SkyRenderParams { seeing_arcsec: 1.5, ..Default::default() };
+            let field = Field::with_params(scene.eye, optic, params);
+            catalogue.deep_sky(&mut scene, &sky, &field, optic.limit(&sky.night));
+            if optic == meridian {
+                // A bright blend must not pass for an actual giant.
+                let mut peaks = Vec::new();
+                let mut giants = 0;
+                for p in &scene.puffs {
+                    if p.at.distance(dir * STAR_DISTANCE) < 2. * ARCMIN * STAR_DISTANCE {
+                        peaks.push(peak_y(p));
+                        if peak_y(p) > 0.4
+                            && cluster
+                                .giants
+                                .iter()
+                                .any(|s| s.magnitude < 13. && sky.to_world(s.eq) * STAR_DISTANCE == p.at)
+                        {
+                            giants += 1;
+                        }
+                    }
+                }
+                peaks.sort_by(f32::total_cmp);
+                let [faint, mid, bright] = [25, 75, 99].map(|i| peaks[peaks.len() * i / 100]);
+                assert!(giants >= 25 && mid > 2. * faint && bright > 4. * mid);
+            }
+            // Average just the broad light around each ring. A single
+            // bright star or gap in the Propeller can bias a radial cut.
+            scene.puffs.retain(|p| p.size > 12. * ARCSEC * DEEP_DISTANCE);
+            [0., cluster.core, 2.].map(|radius| {
+                (0..32)
+                    .map(|i| {
+                        let (s, c) = sin_cos(TAU * i as f32 / 32.);
+                        let offset = (field.right * s + field.up * c) * (radius * ARCMIN);
+                        profile(&scene.puffs, (dir + offset) * DEEP_DISTANCE)
+                    })
+                    .sum::<f32>()
+                    / 32.
+            })
+        });
+        for [a, b] in haze.array_windows() {
+            assert!(a.iter().zip(b).all(|(a, b)| a > b), "{haze:?}");
+        }
+        let [core, shoulder, halo] = haze[3];
+        assert!((0.01..0.025).contains(&core) && core > 2. * shoulder && shoulder > 10. * halo && halo > 0.);
+    }
+
+    #[test]
     fn m13_and_other_globulars_resolve_across_the_core_as_the_exit_pupil_shrinks() {
         use telescope_shared::astro_cam::SiteId;
         use telescope_shared::items::{PART_BIG_TUB_8, PART_BURROW_127, PART_EYEPIECE_6, PART_MERIDIAN_8};
@@ -6317,6 +6413,9 @@ mod tests {
                 );
             }
             let [_, medium, big_tub, _, meridian] = views;
+            if name == "M13" {
+                assert_eq!(meridian.count, 1_103);
+            }
             assert!(big_tub.map < 0.2 * medium.map && big_tub.mist < 0.2 * medium.mist);
             assert!(meridian.median < big_tub.median && meridian.width > big_tub.width);
         }
