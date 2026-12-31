@@ -629,11 +629,24 @@ impl Globular {
     fn draw_core(&self, scene: &mut Scene, sky: &SkyState, field: &Field, dir: Vec3, light: f32, split: f32) {
         let power = field.optic.power();
         let detail = smooth((power - 65.) / 65.);
-        if detail <= 0. {
+        let visual = field.optic.is_eyepiece() && !field.optic.is_camera();
+        if !visual && detail <= 0. {
             return;
         }
         let gain = (power / 133.).clamp(1., 2.);
-        let light = light * detail * gain.sqrt();
+        let light = light * gain.sqrt();
+        // The compact unresolved centre is visible before individual stars
+        // separate. Use the night model's response below 0.1 linear,
+        // handing back to the resolved population as the plate fades.
+        // The broad survey and sky still follow pupil area exactly.
+        const KNEE: f32 = 0.1;
+        let haze = if visual && light < KNEE {
+            let seen = KNEE * powf(light / KNEE, 0.42);
+            light + (seen - light) * (1. - smooth(split / 0.8))
+        } else {
+            light
+        };
+        let mist_light = if visual { haze } else { haze * detail };
         let core = self.core * ARCMIN;
         let mist = Puff {
             kind: PuffKind::Point,
@@ -647,9 +660,12 @@ impl Globular {
         for (radius, peak) in [(8., 0.26), (3.5, 0.86), (1.45, 1.38)] {
             scene.puffs.push(Puff {
                 size: radius * core * DEEP_DISTANCE,
-                glow: light * peak * (1. - 0.98 * split),
+                glow: mist_light * peak * (1. - 0.98 * split),
                 ..mist
             });
+        }
+        if detail <= 0. {
+            return;
         }
         // As the pupil shrinks only the centre of a faint seeing disc
         // remains visible. Include the Airy FWHM at 550 nm in quadrature.
@@ -660,9 +676,14 @@ impl Globular {
         let focus = field.defocus_pixels() * unit;
         // Put the fading envelope into the stellar peaks. Roll off
         // the gain for the much brighter centres of M3 and M15.
-        let grain_light = light * gain;
-        let stellar = 3. * grain_light / (1. + grain_light / 0.04);
-        let grain_light = grain_light + split * (stellar - grain_light);
+        // Resolved stars retain their own exposure and luminosity function.
+        let grain_exposure = |light: f32| {
+            let grain = light * detail * gain;
+            let stellar = 3. * grain / (1. + grain / 0.04);
+            grain + split * (stellar - grain)
+        };
+        let resolved_light = grain_exposure(light);
+        let blended_light = grain_exposure(haze);
         let silver = color(0.30);
         let limb = cos(sky.radius(0));
         for (i, star) in self.grain.iter().enumerate() {
@@ -690,7 +711,7 @@ impl Globular {
                 scene.puffs.push(Puff {
                     at: centre * DEEP_DISTANCE,
                     size: 0.80 * core * DEEP_DISTANCE,
-                    glow: light * split * gap * patch,
+                    glow: mist_light * split * gap * patch,
                     ..mist
                 });
             }
@@ -714,6 +735,7 @@ impl Globular {
                 1. / (1. + split * (0.2 + 8. * star.flux))
             };
             let peak = (0.36 + 95. * star.flux) * scale * contrast * (contrast + split * (1. - contrast));
+            let grain_light = if resolved { resolved_light } else { blended_light };
             let tint = if resolved { star.tint } else { star.tint.blend(silver, 0.65 * split) };
             let point = Puff {
                 at: centre * distance,
@@ -2940,16 +2962,19 @@ impl Catalogue {
                 // Veil ridges and Lagoon offsets are in plate coordinates.
                 let origin = if matches!(object.name, "NGC6992" | "M8") { plate } else { dir };
                 draw_structure(scene, field, sky, object.name, origin, light, dark);
-                if let Some(cluster) = &object.cluster {
-                    // The unresolved grains represent a stellar population.
-                    // Keep its previous threshold response independent of
-                    // the physical surface brightness of the smooth map.
-                    let grain = if field.optic.is_camera() {
-                        light
-                    } else {
-                        light * object.camera_peak / object.peak * field.stellar_gain() / view
-                            * (field.optic.aperture_mm() / 203.).min(1.)
-                    };
+            }
+            if let Some(cluster) = &object.cluster {
+                // At high power the stellar core replaces the survey plate.
+                // Its exposure already includes sky brightness, adaptation
+                // and extinction. Applying the extra nebular contrast loss
+                // here erased the core under porch lights as the plate faded.
+                let grain = if field.optic.is_camera() {
+                    glow * structure_gain
+                } else {
+                    glow * object.camera_peak / object.peak * field.stellar_gain() / view
+                        * (field.optic.aperture_mm() / 203.).min(1.)
+                };
+                if grain > 0. {
                     cluster.draw_core(scene, sky, field, dir, grain, split);
                 }
             }
@@ -6183,6 +6208,117 @@ mod tests {
             let heavy = Field::new(scene.eye, optic, 100.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 8., 4.0);
             assert!(slight.size > sharp.size && heavy.size > slight.size);
             assert!(slight.glow < sharp.glow && heavy.glow < slight.glow && heavy.glow > 0.0);
+        }
+    }
+
+    #[test]
+    fn hercules_at_the_guide_position_survives_eyepiece_and_barlow_changes() {
+        use telescope_shared::astro_cam::SiteId;
+        use telescope_shared::house_state::HouseLights;
+        use telescope_shared::seasons::NightConfig;
+        use telescope_shared::{
+            AIM_BARLOW, AIM_BURROW, AIM_DIAGONAL, AIM_LARKSPUR, AIM_MERIDIAN, Aim, guide, items::*,
+            optics_sim::RigOptics,
+        };
+
+        let catalogue = deep_catalogue();
+        let cluster = catalogue.atlas.iter().find(|o| o.name == "M13").unwrap();
+        let map = atlas_map("M13", 0.25);
+        let site = SiteId::BackyardPatio;
+        let night = NightConfig::default();
+        let lights = HouseLights::default();
+        let eyepieces = [
+            PART_EYEPIECE_40,
+            PART_EYEPIECE_32,
+            PART_EYEPIECE_20,
+            PART_EYEPIECE_13,
+            PART_EYEPIECE_9,
+            PART_EYEPIECE_6,
+        ];
+        for (lamps, adapt) in [(0., 1.), (lights.stray_lamps(true), lights.adapt)] {
+            let sky = SkyState::at_site(0., lamps, adapt, night, site);
+            let dir = sky.to_world(cluster.eq);
+            let target = guide::target_direction(guide::find_target("M13").unwrap().1, &sky);
+            let (az, alt) = angles(target);
+            let observe = |flags, eyepiece, optic_design| {
+                let focus_mm = best_focus_mm(eyepiece);
+                let aim = Aim { az, alt, view: 2, eyepiece, flags, focus_mm, ..Aim::default() };
+                let optic = aim.optic();
+                let params = SkyRenderParams {
+                    optic_design,
+                    defocus_arcsec: tube_defocus_arcsec(aim.tube_kind(), eyepiece, focus_mm),
+                    seeing_arcsec: RigOptics::default().total_seeing_with_weather(
+                        alt,
+                        aim.tube_kind(),
+                        site.spec().seeing_arcsec,
+                        night.weather,
+                    ),
+                    ..Default::default()
+                };
+                let mut scene = view(aim.tube(), optic);
+                assert!(dir.distance(scene.eye.turn.forward()) < optic.field() * 0.05);
+                scene.sky.strength = 1.;
+                catalogue.draw_extended(&mut scene, optic, &sky, 0., false, params);
+
+                // Sample the packed plate plus the replacement core at its
+                // own distance so a bright foreground star cannot pass this.
+                let plate = scene.bodies.iter().find(|b| b.id == named("M13", 0));
+                let patch = plate.map_or(0., |b| b.glow * map(0., 0.));
+                let core = profile(&scene.puffs, dir * DEEP_DISTANCE);
+                // Above the renderer's 0.0033 black point, even with the
+                // lights on. At extreme power check resolved stars instead.
+                if eyepiece != PART_EYEPIECE_6 || optic.power() <= 400. {
+                    assert!(patch + core > 0.0033, "{optic:?} lamps {lamps} plate {patch} core {core}");
+                } else {
+                    assert!(scene.puffs.iter().any(|p| {
+                        p.at.distance(dir * STAR_DISTANCE) < ARCMIN * STAR_DISTANCE && peak_y(p) > 0.01
+                    }));
+                }
+                if aim.tube_kind() == PART_BIG_TUB_8 {
+                    if eyepiece == PART_EYEPIECE_32 {
+                        assert!(core > 0.05, "{optic:?} lamps {lamps} core {core}");
+                        assert!(patch > 0.004, "{optic:?} lamps {lamps} plate {patch}");
+                    } else if eyepiece == PART_EYEPIECE_9 {
+                        assert!(core > 0.045, "{optic:?} lamps {lamps} core {core}");
+                        let grains = scene
+                            .puffs
+                            .iter()
+                            .filter(|p| {
+                                p.at.distance(dir * DEEP_DISTANCE) < 2. * ARCMIN * DEEP_DISTANCE
+                                    && p.size < 8. * ARCSEC * DEEP_DISTANCE
+                                    && peak_y(p) > 0.01
+                            })
+                            .count();
+                        assert!(grains > 200, "{optic:?} lamps {lamps} only {grains} bright blends");
+                        if lamps == 0. {
+                            let stars = scene
+                                .puffs
+                                .iter()
+                                .filter(|p| {
+                                    p.at.distance(dir * STAR_DISTANCE) < 2. * ARCMIN * STAR_DISTANCE
+                                        && peak_y(p) > 0.01
+                                })
+                                .count();
+                            assert!(stars >= 80, "{optic:?} only {stars} bright points within 2′");
+                        }
+                    }
+                }
+                scene.sky.strength
+            };
+            for (tube, design) in [
+                (0, OPTIC_NEWTONIAN),
+                (AIM_LARKSPUR, OPTIC_ACHROMAT),
+                (AIM_BURROW, OPTIC_CATADIOPTRIC),
+                (AIM_MERIDIAN, OPTIC_CATADIOPTRIC),
+            ] {
+                for diagonal in [0, AIM_DIAGONAL] {
+                    for ep in eyepieces {
+                        let plain = observe(tube | diagonal, ep, design);
+                        let doubled = observe(tube | diagonal | AIM_BARLOW, ep, design);
+                        assert!(plain > doubled && (plain / doubled - 4.).abs() < 1e-5);
+                    }
+                }
+            }
         }
     }
 

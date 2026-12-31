@@ -59,6 +59,75 @@ fn true_power_and_the_same_axis_even_near_the_zenith_and_north_wrap() {
 }
 
 #[test]
+fn every_eyepiece_frames_its_full_stop_with_and_without_the_barlow() {
+    use telescope_shared::items::*;
+
+    for (tube_kind, focal, aperture) in [
+        (PART_BIG_TUB_8, 1200., 203.),
+        (PART_LARKSPUR_80, 600., 80.),
+        (PART_BURROW_127, 1500., 127.),
+        (PART_MERIDIAN_8, 2032., 203.2),
+    ] {
+        for (eyepiece_kind, mm, apparent) in [
+            (PART_EYEPIECE_40, 40., 46.),
+            (PART_EYEPIECE_32, 32., 50.),
+            (PART_EYEPIECE_20, 20., 52.),
+            (PART_EYEPIECE_13, 13., 82.),
+            (PART_EYEPIECE_9, 9., 60.),
+            (PART_EYEPIECE_6, 6., 58.),
+        ] {
+            for barlow in [false, true] {
+                let optic = Optic::Custom { tube_kind, eyepiece_kind, barlow, diagonal: false };
+                let power = focal * if barlow { 2. } else { 1. } / mm;
+                assert!((optic.power() - power).abs() < 1e-5, "{optic:?}");
+                assert!((optic.aperture_mm() / optic.power() - aperture / power).abs() < 1e-5);
+                assert!((optic.field() / DEG - apparent / power).abs() < 1e-5, "{optic:?}");
+
+                // Same projection as the circular mask in the client. The
+                // widest apparent field just fits, all others retain scale.
+                let slope = tan(optic.fov() / 2.);
+                let diameter = tan(optic.field() / 2.) / slope;
+                assert!(diameter <= 1., "{optic:?} stop clipped at {diameter} screen heights");
+                if eyepiece_kind == PART_EYEPIECE_13 {
+                    assert!((diameter - 1.).abs() < 1e-5);
+                } else {
+                    assert!((slope * power - tan(31. * DEG)).abs() < 1e-5);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn barlow_doubles_projected_separations_in_live_32_and_9_mm_views() {
+    use telescope_shared::items::{PART_EYEPIECE_9, PART_EYEPIECE_32};
+    use telescope_shared::{AIM_BARLOW, AIM_BURROW, AIM_DIAGONAL, AIM_LARKSPUR, AIM_MERIDIAN};
+
+    for tube in [0, AIM_LARKSPUR, AIM_BURROW, AIM_MERIDIAN] {
+        for diagonal in [0, AIM_DIAGONAL] {
+            for eyepiece in [PART_EYEPIECE_32, PART_EYEPIECE_9] {
+                let aim = Aim { view: 2, eyepiece, flags: tube | diagonal, ..Aim::default() };
+                let plain = aim.optic();
+                let doubled = Aim { flags: aim.flags | AIM_BARLOW, ..aim }.optic();
+                assert_eq!(doubled.power(), 2. * plain.power());
+                assert_eq!(doubled.field(), 0.5 * plain.field());
+                assert_eq!(doubled.aperture_mm(), plain.aperture_mm());
+                // A pair 4 arcminutes apart, inside even the narrowest field.
+                let offset = aim.tube().right() * tan(2. / 60. * DEG);
+                let separation = |optic: Optic| {
+                    let project = |dir| {
+                        let p = optic.turn(aim.tube()).inverse().turn(dir);
+                        p.x / (-p.z * tan(optic.fov() / 2.))
+                    };
+                    (project(aim.tube().forward() + offset) - project(aim.tube().forward() - offset)).abs()
+                };
+                assert!((separation(doubled) / separation(plain) - 2.).abs() < 1e-5);
+            }
+        }
+    }
+}
+
+#[test]
 fn suburban_sky_and_moon_washout() {
     let night = |alt, phase, lights| night_light(-30.0 * DEG, alt * DEG, phase, lights);
     let dark = night(-20.0, 0.5, 0.0);

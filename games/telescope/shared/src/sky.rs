@@ -445,6 +445,10 @@ impl Optic {
         }
     }
 
+    /// Vertical camera angle. Keep the naked-eye plate scale at the selected
+    /// power until the circular stop would run off the top and bottom of
+    /// the frame (82° ultrawide). Then fit the whole stop on the short axis
+    /// of a landscape view. This changes framing, never power or exit pupil.
     pub fn fov(self) -> f32 {
         match self {
             Self::RedDot => 34.0 * DEG,
@@ -453,7 +457,10 @@ impl Optic {
                 let fl = items::tube_focal_mm(tube_kind) * if barlow { 2.0 } else { 1.0 };
                 2.0 * atan2(7.0, fl)
             }
-            _ => 2.0 * atan2(tan(31.0 * DEG), self.power()),
+            _ => {
+                let vertical = 2.0 * atan2(tan(31.0 * DEG), self.power());
+                vertical.max(self.field())
+            }
         }
     }
 
