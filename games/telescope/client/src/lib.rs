@@ -285,7 +285,34 @@ fn write_json_escaped(out: &mut String, s: &str) {
     out.push('"');
 }
 
+/// Track each base pack through its first upload. Later detail requests can
+/// refill the upload queue, but must never send the loading bar backwards.
+struct OpeningScene {
+    waiting: Vec<Pack>,
+    total: usize,
+}
+
+impl OpeningScene {
+    fn update(&mut self, page: &mut Page) {
+        let before = self.waiting.len();
+        self.waiting.retain(|pack| !pack.is_whole() || pack.has_waiting());
+        let left = self.waiting.len();
+        if left == before {
+            return;
+        }
+        let loaded = self.total - left;
+        let words = if left == 0 {
+            "Adjusting to the dark".to_owned()
+        } else {
+            format!("Loading the yard · {loaded:02} / {}", self.total)
+        };
+        page.set("scene_loading", words);
+        page.set("scene_loaded", (loaded as f32 / self.total as f32).to_string());
+    }
+}
+
 pub struct TelescopeView {
+    opening: Option<OpeningScene>,
     left: f32,
     up: f32,
     focus: f32,
@@ -369,6 +396,7 @@ pub struct TelescopeView {
 impl Default for TelescopeView {
     fn default() -> Self {
         Self {
+            opening: None,
             left: 0.0,
             up: 0.0,
             focus: 0.0,
@@ -3477,6 +3505,12 @@ impl View for TelescopeView {
         self.patio_props.load(models);
         self.patio_props_pack = models.pack("patio_props");
         self.gear.load(models);
+        if self.title_open && !models.packs.is_empty() {
+            self.opening = Some(OpeningScene {
+                waiting: models.packs.iter().map(|(_, pack)| pack.clone()).collect(),
+                total: models.packs.len(),
+            });
+        }
         self.audio.start(page)
     }
 
@@ -4421,6 +4455,13 @@ impl View for TelescopeView {
     }
 
     fn show(&mut self, session: &Session<Telescope>, now: f64, scene: &mut Scene, page: &mut Page) {
+        if let Some(opening) = &mut self.opening {
+            opening.update(page);
+            // Starting play also retires the tracker if a file never arrived.
+            if opening.waiting.is_empty() || !self.title_open {
+                self.opening = None;
+            }
+        }
         let (world, me) = (&session.world, session.me);
         let Some(root) = world.only::<HouseLights>() else { return };
         let lights = world.get_or_default::<HouseLights>(root);
@@ -7304,6 +7345,33 @@ pub fn setup_readouts() {
 
 #[cfg(target_arch = "wasm32")]
 das_client::play!(TelescopeView);
+
+#[test]
+fn opening_scene_counts_uploaded_packs_once_and_leaves_the_curtain_to_the_engine() {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/fasteners.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let mut page = Page::interactive();
+    let mut opening = OpeningScene { waiting: vec![Pack::default(), Pack::default()], total: 2 };
+    let mut card = das_render::NoCard::default();
+    for (index, part) in [(1, "0.5"), (0, "1")] {
+        let pack = opening.waiting[index].clone();
+        pack.more(&bytes).unwrap();
+        assert!(pack.is_whole() && pack.has_waiting());
+        opening.update(&mut page);
+        assert!(page.news().values.is_empty());
+        while pack.take_one(&mut card).unwrap() {}
+        opening.update(&mut page);
+        assert_eq!(page.value("scene_loaded"), part);
+        assert_eq!(page.value("loading"), "");
+        assert_eq!(page.news().values.len(), 2);
+        opening.update(&mut page);
+        assert!(page.news().values.is_empty());
+    }
+    assert!(opening.waiting.is_empty());
+}
 
 #[cfg(test)]
 mod polar_calibration_tests {

@@ -1,5 +1,180 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230d1117'/%3E%3Cellipse cx='16' cy='16' rx='13' ry='4.2' transform='rotate(-24 16 16)' fill='none' stroke='%23e8c98a' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='%23f5deb3'/%3E%3Cpath d='M4.4 21.1 A13 4.2 -24 0 0 27.6 10.9' fill='none' stroke='%23e8c98a' stroke-width='2.2'/%3E%3C/svg%3E">
 <script>if(document.head&&document.currentScript&&document.currentScript.previousElementSibling)document.head.appendChild(document.currentScript.previousElementSibling);</script>
+<!-- Both the browser and the desktop web view supply this curtain before starting the renderer. -->
+<style>
+  .das-loading {
+    --unit:min(1vh, 1.55vw);
+    --brass:#ebc584;
+    gap:0; overflow:hidden; text-align:center;
+    background:
+      radial-gradient(ellipse 70% 60% at 64% 103%, #e3987166, transparent 65%),
+      radial-gradient(ellipse 62% 75% at 50% 45%, transparent 30%, #02051785),
+      linear-gradient(#050918, #111c3a 49%, #32426a 73%, #946b76 91%, #edb17e);
+    will-change:opacity;
+    transition:opacity .52s ease-in-out .10s
+  }
+  .das-loading[hidden] { opacity:0; display:grid !important; pointer-events:none }
+  /* Prepare the two fading layers during loading. The handoff changes
+     only compositor properties, with no new raster work for the HUD. */
+  #nightfall { display:grid; justify-items:center; will-change:opacity; transition:opacity .18s ease-in }
+  .das-loading[hidden] #nightfall { opacity:0 }
+  .das-loading .horizon { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
+  .das-loading .pin {
+    pointer-events:none; height:calc(16 * var(--unit)); margin-bottom:calc(2.2 * var(--unit)); color:var(--brass)
+  }
+  .das-loading h1 {
+    font:400 calc(8.4 * var(--unit))/1 Georgia, "Times New Roman", serif;
+    color:#fff2d8; text-transform:uppercase; letter-spacing:.13em; padding-left:.13em
+  }
+  .das-loading h1 span {
+    display:flex; align-items:center; justify-content:center;
+    font:500 .263em/1 system-ui,sans-serif; letter-spacing:.53em;
+    color:var(--brass); margin:1em 0 0 -.5em
+  }
+  .das-loading h1 span::before, .das-loading h1 span::after {
+    content:""; height:1px; width:3.6em; background:linear-gradient(90deg, transparent, #eac48299);
+    margin-right:1em
+  }
+  .das-loading h1 span::after { margin:0 0 0 .47em; background:linear-gradient(90deg, #eac48299, transparent) }
+  .das-loading .bar {
+    width:calc(37 * var(--unit)); height:2px; overflow:visible; clip-path:inset(-1em -1em -1em 0);
+    margin:calc(7 * var(--unit)) 0 calc(1.9 * var(--unit)); background:#d4def238
+  }
+  .das-loading i {
+    position:relative; background:linear-gradient(90deg, #af854f, #ffdfa5);
+    width:100%; will-change:transform;
+    transform:translateX(calc((var(--part) * .7 + var(--packs, 0) * .3 - 1) * 100%));
+    animation:none; transition:transform .22s ease-out
+  }
+  .das-loading i::after {
+    content:""; position:absolute; top:50%; right:0; width:calc(.75 * var(--unit)); aspect-ratio:1;
+    background:#ffe5af; transform:translate(50%, -50%) rotate(45deg); box-shadow:0 0 9px #f1bb76aa
+  }
+  .das-loading[hidden] i { transform:translateX(0); transition-duration:.1s }
+  .das-loading p {
+    font:500 clamp(11px, calc(1.6 * var(--unit)), 25px)/1.5 system-ui,sans-serif;
+    letter-spacing:.15em; text-transform:uppercase; font-variant-numeric:tabular-nums; color:#e2e5f2; opacity:.9; margin-bottom:9vh
+  }
+  .das-loading .phase:empty, .das-loading .phase:not(:empty) + p { display:none }
+  /* The problem slot starts empty until the client binds its values. */
+  .das-problem:empty { display:none }
+  .das-loading:has(~ .das-problem:empty) :is(.bar, p) { visibility:visible }
+  @media (prefers-reduced-motion:reduce) {
+    .das-loading, .das-loading i, #nightfall { transition:none }
+  }
+</style>
+<div id="nightfall" hidden>
+  <svg class="horizon" aria-hidden="true" viewBox="0 0 1600 900" preserveAspectRatio="none">
+    <g class="stars"></g>
+    <!-- Front Range in the last light, with a garden shed and a refractor on the ridge. -->
+    <path fill="#3b3c5b" d="M0 730L120 666 176 704 208 695 275 732 346 717 410 749 450 741 549 772
+      603 750 624 748 645 737 653 740 674 731 693 727 714 742 723 741 751 760 770 756 788 748 808 750 830 742 900 776
+      978 752 1000 743 1029 748 1095 707 1127 719 1194 681 1230 692 1273 674 1345 706 1416 678 1500 698 1600 658V900H0Z"/>
+    <path fill="#59536a" d="M550 772l53 -22 21 -2 21 -11 8 3 21 -9 19 -4 -24 17 4 -8 -29 18 5 -9 -19 9 -14 2zM1095 707l-32 32 20 -11 -4 7 27 -22zM1194 681l-67 38 51 -22 -3 6z"/>
+    <path fill="#242b48" d="M0 651L143 721 209 705 263 748 310 762 365 743 435 769 469 761 555 793 662 774 769 794 843 780 930 794 1026 754 1084 750 1168 710 1227 718 1281 698 1313 708 1347 699 1415 734 1600 670V900H0Z"/>
+    <path fill="#141d35" d="M0 670L239 745 372 780 433 788 546 816 643 801 766 820 814 814 1017 788 1117 765 1327 771 1600 679V900H0Z"/>
+    <g fill="#080e20">
+      <path d="M0 696Q226 791 382 810T723 851Q915 861 1100 809T1390 767L1600 719V900H0Z"/>
+      <g class="pines"></g>
+      <path d="M1276 797v-57h-8l39 -23h62l29 23h-9v57Z"/>
+      <path fill="#14192a" d="M1276 789v-48l31 -19 27 19v48Z"/>
+      <path fill="#ffc17a" d="M1291 750h8v9h-8zm10 0h8v9h-8zm-10 11h8v9h-8zm10 0h8v9h-8z"/>
+      <path stroke="#080e20" stroke-width="5" fill="none" d="M1161 806l28 -61 26 61m-26 -61v58"/>
+      <g transform="translate(1189 741) rotate(29)">
+        <path d="M-53 -10h20v3h62v4h15v7H29v3h-62v3h-20zM-9 -7v-6h6v6Z M-14 -12v-5H6v5Z"/>
+        <path stroke="#c39574" d="M-32 -7h61m-82 -3h20v20m38 -17V7"/>
+      </g>
+    </g>
+  </svg>
+  <svg class="pin" aria-hidden="true" viewBox="-72 -72 144 144">
+    <defs>
+      <linearGradient id="moon-brass" x2="0.6" y2="1">
+        <stop stop-color="#bf8849"/><stop offset=".53" stop-color="#ffe5a5"/><stop offset="1" stop-color="#db9951"/>
+      </linearGradient>
+    </defs>
+    <g stroke="currentColor" fill="none">
+      <circle r="56" opacity=".56"/>
+      <circle r="48" stroke-width="4" stroke-dasharray=".9 5.383" opacity=".62"/>
+      <path d="M0 -69v22M0 69V47M-69 0h22M69 0H47" />
+    </g>
+    <path fill="url(#moon-brass)" d="M-3 -33A34 34 0 1 0 33 12A29 29 0 0 1 -3 -33Z"/>
+    <path fill="#ffdfa0" d="M16 -33Q17 -18 29 -17Q17 -16 16 -1Q15 -16 3 -17Q15 -18 16 -33M30 -7l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+  </svg>
+  <p class="phase" data-text="scene_loading"></p>
+</div>
+<script>
+  (() => {
+    const curtain = document.querySelector('.das-loading');
+    const scene = document.getElementById('nightfall');
+    const script = document.currentScript;
+    const style = scene.previousElementSibling;
+    const [horizon, pin, phase] = scene.children;
+    const heading = curtain.querySelector('h1');
+    heading.innerHTML = 'Telescope <span>Simulator</span>';
+    const bar = curtain.querySelector('.bar');
+    bar.dataset.style = '--packs:scene_loaded';
+    scene.replaceChildren(pin, heading, bar, phase, curtain.querySelector('p'));
+    curtain.append(horizon, scene);
+    scene.hidden = false;
+    curtain.setAttribute('role', 'status');
+
+    // Draw once in a few paths. Keep the central lettering clear of the brighter stars.
+    let seed = 40;
+    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const path = (parent, d, fill) => {
+      const shape = document.createElementNS(horizon.namespaceURI, 'path');
+      shape.setAttribute('d', d);
+      shape.setAttribute('fill', fill);
+      parent.append(shape);
+    };
+    const stars = horizon.querySelector('.stars');
+    for (const [count, size, color] of [[1350, 1, '#c8d8ff66'], [290, 1.6, '#d8e5ffad'], [38, 2.4, '#ffedce']]) {
+      let d = '';
+      for (let i = 0; i < count; i++) {
+        const x = Math.floor(random() * 1600), y = Math.floor(random() * 760);
+        if (Math.hypot((x - 800) / 365, (y - 405) / 283) < 1 && (size > 1 || random() < .8)) continue;
+        d += 'M' + x + ' ' + y + 'h' + size + 'v' + size + 'h-' + size + 'Z';
+      }
+      path(stars, d, color);
+    }
+    path(stars, 'M278 163l1 8 6 1-6 1-1 8-1-8-6-1 6-1Z M1288 294l1 10 7 1-7 1-1 10-1-10-7-1 7-1Z M1165 103l1 6 4 1-4 1-1 6-1-6-4-1 4-1Z', '#ffebc7');
+    // Framing stands of spruce, in the same silhouette as the ridge.
+    let trees = '';
+    for (let x = 0; x < 1600; x += 4 + Math.floor(random() * 15)) {
+      if (x > 470 && x < 1395) continue;
+      const edge = Math.min(x, 1600 - x);
+      const y = Math.round(710 + edge * .29);
+      const h = Math.round(27 + (195 * random() + 12) * Math.exp(-edge / 160));
+      const left = [], right = [];
+      for (let j = 1; j <= 7; j++) {
+        const width = Math.round(h * (j + 1) * .021);
+        const base = y - h + Math.round(h * j / 7);
+        for (const side of [-1, 1]) {
+          const branch = side < 0 ? left : right;
+          branch.push([x + side * width, base], [x + side * Math.round(width * .5), base - Math.round(h * .04)]);
+        }
+      }
+      trees += 'M' + [ [x, y - h], ...left, [x, y + 50], ...right.reverse() ].join(' ') + 'Z';
+    }
+    path(horizon.querySelector('.pines'), trees, '#080e20');
+
+    // The engine owns [hidden]. Keep layout and SVG hit testing stable
+    // through the fade, then release the artwork and its temporary layers.
+    // With reduced motion there are no transitions to wait for.
+    const finish = new MutationObserver(() => {
+      if (!curtain.hidden) return;
+      finish.disconnect();
+      Promise.allSettled(curtain.getAnimations().map(a => a.finished)).then(() => {
+        curtain.remove();
+        scene.replaceChildren();
+        curtain.replaceChildren();
+        style.remove();
+      });
+    });
+    finish.observe(curtain, { attributes:true, attributeFilter:['hidden'] });
+    script.remove();
+  })();
+</script>
 <style>
   [hidden] { display:none !important }
   /* Says that the view through a 90° star diagonal is mirrored. The renderer flips the picture itself (Scene::flip_x) */
