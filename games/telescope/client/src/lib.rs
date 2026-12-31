@@ -7418,10 +7418,13 @@ mod wave16_art_direction_tests {
     fn quiet_readouts_never_share_a_transition_frame() {
         // During a crossfade both opacities can be nonzero. Test the
         // visibility gate in both directions, including an early wake.
-        let html = include_str!("../page/page.html");
+        // Only descendants of the drawable HUD share its presentation surface.
+        // A sibling (formerly the camera console) gets rasterized on each wake.
+        let (_, hud) = include_str!("../page/page.html").split_once(r#"<div id="hud""#).unwrap();
+        let (hud, _) = hud.split_once("\n</div>").unwrap();
         let mut transitions = std::collections::BTreeMap::new();
         configure_readouts(|id, transition| {
-            assert!(html.contains(&format!(r#"id="{id}""#)));
+            assert!(hud.contains(&format!(r#"id="{id}""#)), "keep #{id} inside #hud");
             transitions.insert(id.to_owned(), transition.to_owned());
         });
         for (quiet, duration) in [(true, 850), (false, 180), (true, 90), (false, 180)] {

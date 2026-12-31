@@ -1546,51 +1546,6 @@
   </div>
 </section>
 
-<section id="astro_cam" data-show="astro_cam" data-mark="cam_stacking_mark" aria-label="Cooled CMOS/IR Live-Stacking Console">
-  <div class="cam-top">
-    <div class="cam-head">
-      <strong>ZKI533 CMOS / IR</strong>
-      <span class="cam-grade" data-mark="cam_grade_mark" data-text="cam_grade"></span>
-    </div>
-    <div class="cam-stats">
-      <div class="cam-stat"><span>TEC</span><strong data-text="cam_temp"></strong></div>
-      <div class="cam-stat"><span>Passband</span><strong data-text="cam_mode_label"></strong></div>
-      <div class="cam-stat"><span>Stack</span><strong data-text="cam_subs"></strong></div>
-      <div class="cam-stat"><span>SNR</span><strong data-text="cam_snr"></strong></div>
-      <div class="cam-stat"><span>FWHM</span><strong data-text="cam_trail"></strong></div>
-      <div class="cam-stat"><span>Reach</span><strong data-text="cam_mag"></strong></div>
-    </div>
-  </div>
-  <div class="cam-controls">
-    <div class="cam-row">
-      <button id="cam_cooler" class="cam-btn" data-do="cam_cooler" data-mark="cam_cooler_mark" data-text="cam_cooler_label"></button>
-      <button id="cam_stack" class="cam-btn" data-do="cam_stack" data-mark="cam_stack_mark" data-text="cam_stack_label"></button>
-      <button id="cam_sub" class="cam-btn" data-do="cam_sub">+ Sub</button>
-      <button id="cam_clear" class="cam-btn" data-do="cam_clear">Clear</button>
-    </div>
-    <div class="cam-row">
-      <button id="cam_mode_0" class="cam-btn" data-do="cam_mode 0" data-mark="cam_mode_0_mark">RGB</button>
-      <button id="cam_mode_1" class="cam-btn" data-do="cam_mode 1" data-mark="cam_mode_1_mark">H-α 656nm</button>
-      <button id="cam_mode_2" class="cam-btn" data-do="cam_mode 2" data-mark="cam_mode_2_mark">O-III 501nm</button>
-      <button id="cam_mode_3" class="cam-btn" data-do="cam_mode 3" data-mark="cam_mode_3_mark">Near-IR 850nm</button>
-    </div>
-    <div class="cam-row">
-      <button id="cam_exp_0" class="cam-btn" data-do="cam_exp 0" data-mark="cam_exp_0_mark">2s</button>
-      <button id="cam_exp_1" class="cam-btn" data-do="cam_exp 1" data-mark="cam_exp_1_mark">5s</button>
-      <button id="cam_exp_2" class="cam-btn" data-do="cam_exp 2" data-mark="cam_exp_2_mark">15s</button>
-      <button id="cam_exp_3" class="cam-btn" data-do="cam_exp 3" data-mark="cam_exp_3_mark">30s</button>
-    </div>
-  </div>
-  <div class="cam-foot">
-    <span>Dark current <strong data-text="cam_dark"></strong></span>
-    <span class="cam-foot-keys">
-      <span><kbd>WASD</kbd>Aim</span>
-      <span><kbd>Scroll</kbd>Focus</span>
-      <span><kbd>Q</kbd>Exit</span>
-    </span>
-  </div>
-</section>
-
 <div id="bubble-level" data-show="bubble_level" data-mark="bubble_ok" data-style="--bx:bubble_x;--bz:bubble_z">
   <svg viewBox="-100 -100 200 200" aria-hidden="true">
     <circle class="level-ring" cx="0" cy="0" r="92"/>
@@ -1608,6 +1563,52 @@
 </div>
 
 <div id="hud" data-mark="guide_theme">
+  <!-- Keep the whole camera strip in the drawable HUD. A sibling gets its own raster layer on every wake. -->
+  <section id="astro_cam" data-show="astro_cam" data-mark="cam_stacking_mark" aria-label="Cooled CMOS/IR Live-Stacking Console">
+    <div class="cam-top">
+      <div class="cam-head">
+        <strong>ZKI533 CMOS / IR</strong>
+        <span class="cam-grade" data-mark="cam_grade_mark" data-text="cam_grade"></span>
+      </div>
+      <div class="cam-stats">
+        <div class="cam-stat"><span>TEC</span><strong data-text="cam_temp"></strong></div>
+        <div class="cam-stat"><span>Passband</span><strong data-text="cam_mode_label"></strong></div>
+        <div class="cam-stat"><span>Stack</span><strong data-text="cam_subs"></strong></div>
+        <div class="cam-stat"><span>SNR</span><strong data-text="cam_snr"></strong></div>
+        <div class="cam-stat"><span>FWHM</span><strong data-text="cam_trail"></strong></div>
+        <div class="cam-stat"><span>Reach</span><strong data-text="cam_mag"></strong></div>
+      </div>
+    </div>
+    <div class="cam-controls">
+      <div class="cam-row">
+        <button id="cam_cooler" class="cam-btn" data-do="cam_cooler" data-mark="cam_cooler_mark" data-text="cam_cooler_label"></button>
+        <button id="cam_stack" class="cam-btn" data-do="cam_stack" data-mark="cam_stack_mark" data-text="cam_stack_label"></button>
+        <button id="cam_sub" class="cam-btn" data-do="cam_sub">+ Sub</button>
+        <button id="cam_clear" class="cam-btn" data-do="cam_clear">Clear</button>
+      </div>
+      <div class="cam-row">
+        <button id="cam_mode_0" class="cam-btn" data-do="cam_mode 0" data-mark="cam_mode_0_mark">RGB</button>
+        <button id="cam_mode_1" class="cam-btn" data-do="cam_mode 1" data-mark="cam_mode_1_mark">H-α 656nm</button>
+        <button id="cam_mode_2" class="cam-btn" data-do="cam_mode 2" data-mark="cam_mode_2_mark">O-III 501nm</button>
+        <button id="cam_mode_3" class="cam-btn" data-do="cam_mode 3" data-mark="cam_mode_3_mark">Near-IR 850nm</button>
+      </div>
+      <div class="cam-row">
+        <button id="cam_exp_0" class="cam-btn" data-do="cam_exp 0" data-mark="cam_exp_0_mark">2s</button>
+        <button id="cam_exp_1" class="cam-btn" data-do="cam_exp 1" data-mark="cam_exp_1_mark">5s</button>
+        <button id="cam_exp_2" class="cam-btn" data-do="cam_exp 2" data-mark="cam_exp_2_mark">15s</button>
+        <button id="cam_exp_3" class="cam-btn" data-do="cam_exp 3" data-mark="cam_exp_3_mark">30s</button>
+      </div>
+    </div>
+    <div class="cam-foot">
+      <span>Dark current <strong data-text="cam_dark"></strong></span>
+      <span class="cam-foot-keys">
+        <span><kbd>WASD</kbd>Aim</span>
+        <span><kbd>Scroll</kbd>Focus</span>
+        <span><kbd>Q</kbd>Exit</span>
+      </span>
+    </div>
+  </section>
+
   <div data-show="dot">
     <div id="dot" class="scope" data-show="sight=" data-mark="dot_hot"></div>
     <div class="scope sight" data-show="sight"></div>
@@ -2274,21 +2275,22 @@
       const surface = document.createElement('canvas');
       source.content = 'drawable';
       if (source.content !== 'drawable' || !('onpaint' in source) || !source.updateElementGeometry ||
-          !source.requestPaint || !navigator.gpu) return;
-      const paint = source.getContext('2d', { willReadFrequently:true });
+          !source.requestPaint || !source.captureElementImage || !source.transferControlToOffscreen ||
+          !window.OffscreenCanvasRenderingContext2D?.prototype.drawElementImage || !navigator.gpu) return;
       const screen = surface.getContext('webgpu');
-      if (!paint?.drawElementImage || !screen) return;
+      if (!screen) return;
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) return;
       const device = await adapter.requestDevice();
       const hud = document.getElementById('hud');
-      let upload, image, bindings, stride;
+      let raster, upload, image, bindings, stride;
       let active = true;
       function restoreDom(error) {
         if (!active) return;
         active = false;
         window.removeEventListener('resize', resize);
         source.onpaint = null;
+        raster?.terminate();
         if (hud.parentElement === source) {
           hud.removeAttribute('drawable');
           source.replaceWith(hud);
@@ -2299,7 +2301,39 @@
       }
       device.lost.then(restoreDom);
       device.addEventListener('uncapturederror', event => restoreDom(event.error));
-      source.addEventListener('contextlost', restoreDom, { once:true });
+
+      // A full readback on the page can hold a compositor commit for several
+      // scene frames. Chrome then needs another full-size scene swap buffer.
+      // Send just the paint record to a software canvas off the page thread.
+      const url = URL.createObjectURL(new Blob([`
+        let paint;
+        onmessage = ({ data: { canvas, record, width, height } }) => {
+          if (canvas) {
+            paint = canvas.getContext('2d', { willReadFrequently:true });
+            canvas.oncontextlost = () => postMessage(null);
+            return;
+          }
+          if (paint.canvas.width !== width) paint.canvas.width = width;
+          if (paint.canvas.height !== height) paint.canvas.height = height;
+          paint.clearRect(0, 0, width, height);
+          paint.drawElementImage(record, 0, 0, width, height);
+          record.close();
+          const pixels = paint.getImageData(0, 0, width, height).data;
+          postMessage(pixels, [pixels.buffer]);
+        };
+      `], { type:'text/javascript' }));
+      try {
+        raster = new Worker(url, { name:'HUD raster' });
+        // Chrome only lets us draw a captured element on its owning canvas.
+        const canvas = source.transferControlToOffscreen();
+        raster.postMessage({ canvas }, [canvas]);
+      } catch (error) {
+        restoreDom(error);
+        return;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      raster.onerror = raster.onmessageerror = restoreDom;
 
       // ImageData has straight alpha. Chrome composites a premultiplied surface.
       const shader = device.createShaderModule({ code:`
@@ -2324,13 +2358,13 @@
       function configureSurface() {
         const width = Math.max(1, Math.round(innerWidth * devicePixelRatio));
         const height = Math.max(1, Math.round(innerHeight * devicePixelRatio));
-        if (upload && width === source.width && height === source.height) return;
+        if (upload && width === surface.width && height === surface.height) return;
         if (width > device.limits.maxTextureDimension2D || height > device.limits.maxTextureDimension2D) {
           restoreDom('The viewport exceeds the texture limit');
           return;
         }
-        surface.width = source.width = width;
-        surface.height = source.height = height;
+        surface.width = width;
+        surface.height = height;
         screen.configure({ device, format, alphaMode:'premultiplied' });
         // Rows in a WebGPU buffer-to-texture copy start on 256-byte boundaries.
         stride = Math.ceil(width / 64) * 256;
@@ -2352,18 +2386,46 @@
         source.requestPaint();
       }
 
-      // When the browser still owns the upload, coalesce changes into the next
-      // paint. Never wait on the main thread or allocate a spill buffer.
+      // Keep one paint in flight. A resize retires the upload and its
+      // matching paint record, even if the viewport soon returns to its size.
       let dirty = false;
-      function present() {
+      let painting;
+      let committing = false;
+      function repaint() {
+        if (active && dirty && !painting && !committing && upload.mapState === 'mapped') {
+          source.requestPaint();
+        }
+      }
+
+      function capture() {
         dirty = true;
-        if (upload.mapState !== 'mapped') return;
+        if (painting || committing || upload.mapState !== 'mapped') return;
         dirty = false;
-        const { width, height } = source;
-        paint.clearRect(0, 0, width, height);
-        paint.drawElementImage(hud, 0, 0);
+        const record = source.captureElementImage(hud);
         source.updateElementGeometry(hud);
-        const pixels = paint.getImageData(0, 0, width, height).data;
+        painting = upload;
+        raster.postMessage({ record, width:surface.width, height:surface.height }, [record]);
+        // Mapping the GPU upload can finish before Chrome releases the
+        // software canvas. Leave one intervening frame for that commit so
+        // an opacity animation doesn't grow the canvas buffer pool.
+        committing = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          committing = false;
+          repaint();
+        }));
+      }
+
+      raster.onmessage = ({ data }) => {
+        if (!active) return;
+        if (!data) { restoreDom('HUD raster context lost'); return; }
+        const current = painting === upload;
+        painting = null;
+        if (!current) { source.requestPaint(); return; }
+        try { present(data); } catch (error) { restoreDom(error); }
+      };
+
+      function present(pixels) {
+        const { width, height } = surface;
         const bytes = new Uint8Array(upload.getMappedRange());
         const row = width * 4;
         if (row === stride) {
@@ -2388,7 +2450,7 @@
         submitted.mapAsync(GPUMapMode.WRITE).then(() => {
           if (!active || upload !== submitted) return;
           if (warm > 0) { warm--; dirty = true; }
-          if (dirty) source.requestPaint();
+          repaint();
         }).catch(error => {
           // A resize can retire a buffer while its map is pending.
           if (upload === submitted) restoreDom(error);
@@ -2401,7 +2463,7 @@
       hud.setAttribute('drawable', '');
       source.append(hud);
       source.onpaint = () => {
-        try { present(); } catch (error) { restoreDom(error); }
+        try { capture(); } catch (error) { restoreDom(error); }
       };
       window.addEventListener('resize', resize);
       resize();
