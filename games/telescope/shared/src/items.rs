@@ -10,7 +10,7 @@ use crate::optics_sim::{self, RigOptics};
 use crate::repair_sim::WorkshopState;
 use crate::seasons::NightConfig;
 use das_entity::{Entity, World, component};
-use das_forces::{Mass, Moving, step as step_forces, wake};
+use das_forces::{Mass, Moving, step as step_forces};
 use das_math::{Quat, Vec3, acos, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Placed, Space, What, form, gap, layer};
@@ -1933,6 +1933,7 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
         }
         PART_CMOS_CAMERA => {
             is_tube(parent.kind)
+                && fitted_diagonal(world, entity).is_none()
                 && parent.state == STATE_FITTED
                 && fitted_eyepiece(world, entity).is_none()
                 && fitted_camera(world, entity).is_none()
@@ -2175,6 +2176,39 @@ fn find_surface_placement(world: &World, eye: &Spot, player: Entity, kind: u32) 
     Some((at, yaw))
 }
 
+/// The camera needs the straight-through port. Aim at either the tube
+/// or the occupied socket to show which part needs to come off first.
+pub fn visual_back_blocker(world: &World, player: Entity, eye: Spot) -> Option<u32> {
+    let held = world.get::<GearItem>(carried_item(world, player)?)?.kind;
+    let other = match held {
+        PART_CMOS_CAMERA => PART_STAR_DIAGONAL,
+        PART_STAR_DIAGONAL => PART_CMOS_CAMERA,
+        _ => return None,
+    };
+    let accessory = find_kind(world, other)?;
+    let item = world.get::<GearItem>(accessory)?;
+    let tube = world.get::<GearItem>(item.parent)?;
+    if item.state != STATE_FITTED || tube.state != STATE_FITTED || !accepts_star_diagonal(tube.kind) {
+        return None;
+    }
+    for (entity, kind) in [(item.parent, tube.kind), (accessory, other)] {
+        let spot = world.get::<Spot>(entity)?;
+        if let Some(d) = ray_obb_reach(
+            eye.at.narrow(),
+            eye.turn.forward(),
+            item_center(spot, kind),
+            spot.turn,
+            spec(kind).size,
+            0.04,
+            place_reach(held),
+        ) && ray_clear(world, &eye, d, player)
+        {
+            return Some(other);
+        }
+    }
+    None
+}
+
 /// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`
 /// from an explicit `eye` pose (`scene.eye` on client, `eyes(...)` on server), along with the
 /// exact ray hit distance to the targeted gear item if any.
@@ -2269,6 +2303,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 );
             }
             (None, None) => {}
+        }
+
+        // Don't interpret a blocked installation as a request to put
+        // the camera on the ground behind the tube.
+        if matches!(held_item.kind, PART_CMOS_CAMERA | PART_STAR_DIAGONAL)
+            && visual_back_blocker(world, player, eye).is_some()
+        {
+            return (ActionSet { primary: None, secondary: None, drop }, None);
         }
 
         // 3. Set down cleanly on ANY aimed flat horizontal surface within tight arm's reach.
@@ -2762,6 +2804,13 @@ pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw
     true
 }
 
+// Start in contact with the support. Leave the body dynamic so the
+// solver still detects a missing support or a subsequent impact.
+fn settle(world: &mut World, item: Entity, part: &PartSpec) {
+    world.insert(item, Mass { bounce: 0., ..mass_for(part) });
+    world.insert(item, Moving::default());
+}
+
 /// Deliberately sets any carried non-mount item gently upright/flat on the aimed flat surface `at`
 /// with zero forward toss, zero bounce, and zero optical shock.
 pub fn place_surface(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw: f32) -> bool {
@@ -2811,26 +2860,14 @@ pub fn place_surface(world: &mut World, player: Entity, item: Entity, at: Vec3, 
             }
         }
     }
-    let rest_at = Vec3::new(place_at.x, resting_y_on_surface(gear.kind, place_at.y) + 0.008, place_at.z);
+    let rest_at = Vec3::new(place_at.x, resting_y_on_surface(gear.kind, place_at.y), place_at.z);
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
     gear.parent = Entity::NONE;
     world.insert(item, gear);
     world.insert(item, Spot { at: rest_at.wide(), turn, place });
     world.insert(item, collider_for(part, true));
-    let mut mass = mass_for(part);
-    mass.bounce = 0.01;
-    world.insert(item, mass);
-    world.insert(
-        item,
-        Moving {
-            velocity: Vec3::new(0.0, -0.05, 0.0),
-            spin: Vec3::ZERO,
-            still_for: 0.0,
-            ..Moving::default()
-        },
-    );
-    wake(world, item);
+    settle(world, item, part);
     sync_fitted_transforms(world);
     true
 }
@@ -3057,9 +3094,11 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
             }
         }
         let mut at = p_pos + dir * ahead;
-        at.y = resting_y_on_surface(gear.kind, surface) + 0.015;
+        at.y = resting_y_on_surface(gear.kind, surface);
         if let Some(space) = &space {
-            let centre = Spot { at: (at + turn.turn(part.middle)).wide(), turn, ..eye };
+            // Keep the 15 mm tolerance for uneven ground under wide feet. Only
+            // the solids probe is raised. Gear clearance uses the planted pose.
+            let centre = Spot { at: (at + turn.turn(part.middle) + Vec3::Y * 0.015).wide(), turn, ..eye };
             let shape = Form::of(&collider_for(part, true));
             if !space.touching(world, shape, &centre, 0., solids).is_empty() {
                 return None;
@@ -3096,22 +3135,10 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     world.insert(item, gear);
     world.insert(item, Spot { at: release.wide(), turn, place: eye.place });
     world.insert(item, collider_for(part, true));
-    let mut mass = mass_for(part);
-    mass.bounce = 0.01;
-    world.insert(item, mass);
-    world.insert(
-        item,
-        Moving {
-            velocity: Vec3::new(0.0, -0.05, 0.0),
-            spin: Vec3::ZERO,
-            still_for: 0.0,
-            ..Moving::default()
-        },
-    );
+    settle(world, item, part);
     if gear.kind == PART_TRIPOD {
         world.insert(item, EqSetup::placed_at(release));
     }
-    wake(world, item);
 
     // Only apply optical collimation/finder shock when dropped from height (> 0.35 m),
     // not when gently setting down on a table, workbench, or while crouched low to the ground.
@@ -3600,6 +3627,70 @@ mod drop_tests {
             turn: b_spot.turn,
         };
         gap(&pa, &pb).distance
+    }
+
+    #[test]
+    fn camera_and_diagonal_share_one_visual_back() {
+        for kind in [PART_LARKSPUR_80, PART_BURROW_127, PART_MERIDIAN_8] {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let camera = gear[PART_CMOS_CAMERA as usize];
+            let diagonal = gear[PART_STAR_DIAGONAL as usize];
+            let tube = gear[kind as usize];
+            world.get_mut::<GearItem>(tube).unwrap().state = STATE_FITTED;
+            let at = Vec3::new(-3., 1.4, 5.);
+            world.insert(tube, Spot { at: at.wide(), place, turn: Quat::NONE });
+            let eye = Spot { at: (at + Vec3::X * 0.8).wide(), place, turn: Quat::around(Vec3::Y, FRAC_PI_2) };
+            assert!(pick_up(&mut world, player, diagonal));
+            assert!(fit_item(&mut world, player, diagonal, tube));
+            assert!(pick_up(&mut world, player, camera));
+            assert_eq!(visual_back_blocker(&world, player, eye), Some(PART_STAR_DIAGONAL));
+            assert_eq!(inspect_actions_from_eye(&world, player, eye).0.primary, None);
+            assert!(!fit_item(&mut world, player, camera, tube));
+            assert_eq!(carried_item(&world, player), Some(camera));
+            assert!(put_home(&mut world, player, camera));
+            assert!(remove_item(&mut world, player, diagonal));
+            assert!(put_home(&mut world, player, diagonal));
+            assert!(pick_up(&mut world, player, camera));
+            assert_eq!(
+                inspect_actions_from_eye(&world, player, eye).0.primary,
+                Some(ItemAction::Fit { item: camera, parent: tube })
+            );
+            assert!(fit_item(&mut world, player, camera, tube));
+            assert!(pick_up(&mut world, player, diagonal));
+            assert_eq!(visual_back_blocker(&world, player, eye), Some(PART_CMOS_CAMERA));
+            assert!(!fit_item(&mut world, player, diagonal, tube));
+            assert_eq!(fitted_camera(&world, tube), Some(camera));
+        }
+    }
+
+    #[test]
+    fn q_plants_every_load_without_impulse_or_player_displacement() {
+        for part in PARTS {
+            let (mut world, place, gear, player) = setup_drop_world();
+            let item = gear[part.kind as usize];
+            world.insert(player, Spot { at: Vec3::new(-4., 0., 5.).wide(), turn: Quat::NONE, place });
+            let dt = 1. / 60.;
+            for _ in 0..5 {
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+            }
+            let before = world.get::<Spot>(player).unwrap().at;
+            assert!(pick_up(&mut world, player, item));
+            assert!(drop_item(&mut world, player, item));
+            let spot = *world.get::<Spot>(item).unwrap();
+            assert!(lowest_collider_y(&world, item, part.kind).abs() < 0.00001, "{}", part.id);
+            assert_eq!(world.get::<Mass>(item).unwrap().bounce, 0.);
+            assert_eq!(world.get::<Moving>(item).unwrap().velocity, Vec3::ZERO);
+            assert!(!overlaps_other_gear(&world, item, &part, spot.at.narrow(), spot.turn, place));
+            for _ in 0..90 {
+                step_gear(&mut world, dt);
+                world.refresh::<Space>();
+                walk(&mut world, player, &Wish::default(), dt);
+                assert_eq!(world.get::<Spot>(player).unwrap().at, before);
+                let y = lowest_collider_y(&world, item, part.kind);
+                assert!((-0.001..=0.00001).contains(&y), "{} height {y}", part.id);
+            }
+        }
     }
 
     #[test]
