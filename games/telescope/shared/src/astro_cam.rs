@@ -26,6 +26,10 @@
 //!      double-star splitting, Messier logging, verified bench repairs, ISS sightings, narrowband
 //!      imaging, and APOD deep-sky mastery.
 
+use crate::{
+    Aim, guide, items,
+    sky::{self, SkyState},
+};
 use das_entity::{World, component};
 use das_math::{ln, mixed, powf};
 use std::f32::consts::{LN_10, PI};
@@ -80,7 +84,7 @@ pub const BASE_SKY_RATE_AT_21_E_S: f32 = 1.6;
 pub const FULL_MOON_SKY_RATE_E_S: f32 = 5.5;
 
 /// Sidereal sky drift rate at celestial equator (`15.041″/s`).
-pub const SIDEREAL_ARCSEC_PER_S: f32 = 15.041_069;
+pub const SIDEREAL_ARCSEC_PER_S: f32 = (sky::SIDEREAL * 3600.0).to_degrees() as f32;
 /// Equatorial tracking drift per degree of polar alignment error (`ω · π/180 ≈ 0.2625″/s/deg`).
 pub const POLAR_DRIFT_ARCSEC_PER_S_PER_DEG: f32 = SIDEREAL_ARCSEC_PER_S * DEG;
 /// Maximum sub-frame angular drift before stars elongate and SNR quality drops (`1.5″`).
@@ -535,6 +539,27 @@ pub fn subframe_drift_arcsec(
     unguided_drift_arcsec_s: f32,
     wind_drift_arcsec_s: f32,
 ) -> f32 {
+    // Use a representative 30° declination when no target was supplied.
+    drift_at_declination(
+        site,
+        exposure_s,
+        polar_err_deg,
+        tracking_enabled,
+        unguided_drift_arcsec_s,
+        wind_drift_arcsec_s,
+        30.0,
+    )
+}
+
+fn drift_at_declination(
+    site: SiteSpec,
+    exposure_s: f32,
+    polar_err_deg: f32,
+    tracking_enabled: bool,
+    unguided_drift_arcsec_s: f32,
+    wind_drift_arcsec_s: f32,
+    dec_deg: f32,
+) -> f32 {
     if !exposure_s.is_finite() || exposure_s <= 0.0 {
         return 0.0;
     }
@@ -554,8 +579,8 @@ pub fn subframe_drift_arcsec(
     let tracking_rate = if tracking_enabled {
         POLAR_DRIFT_ARCSEC_PER_S_PER_DEG * polar_abs + unguided * pier_factor
     } else {
-        // Unmotorized mount drifts at full sidereal rate (~13″/s at mid-declination).
-        SIDEREAL_ARCSEC_PER_S * 0.866 + unguided
+        // Exposures and mechanical noise use wall seconds. The sky runs at 6×.
+        SIDEREAL_ARCSEC_PER_S * sky::TIME_SCALE * das_math::cos(dec_deg * DEG).abs() + unguided
     };
 
     (tracking_rate + wind_residual) * exposure_s
@@ -599,7 +624,7 @@ pub struct CaptureInput {
     pub wind_drift_arcsec_s: f32,
     /// Lunar illumination fraction (`0.0` New Moon → `1.0` Full Moon).
     pub moon_phase: f32,
-    /// Target altitude above horizon in degrees (`10.0..=90.0`).
+    /// Target altitude above horizon in degrees (strictly positive).
     pub altitude_deg: f32,
 }
 
@@ -621,6 +646,47 @@ impl Default for CaptureInput {
 }
 
 impl CaptureInput {
+    fn from_view(
+        aim: Aim,
+        sky: &SkyState,
+        unobstructed: bool,
+        polar_err_deg: f32,
+    ) -> Result<(Self, f32), ObservatoryError> {
+        let target = validate_capture(aim, sky, unobstructed)?;
+        let dir = guide::target_direction(target, sky);
+        let dec_deg = if target.body_index.is_some() {
+            das_math::asin(sky.to_equatorial(dir).z.clamp(-1., 1.)) / DEG
+        } else {
+            target.dec_deg
+        };
+        Ok((
+            Self {
+                aperture_mm: aim.optic().aperture_mm(),
+                polar_err_deg,
+                tracking_enabled: aim.is_tracking(),
+                moon_phase: if sky.moon_visible() { sky.phase } else { 0. },
+                altitude_deg: guide::alt_az_deg(dir).0,
+                ..Self::for_target(target.id)
+            },
+            dec_deg,
+        ))
+    }
+
+    fn validate(self) -> Result<(), ObservatoryError> {
+        if self.target_hash == 0 || !(self.altitude_deg > 0. && self.altitude_deg <= 90.) {
+            return Err(ObservatoryError::InvalidInput("center a target above the horizon"));
+        }
+        Ok(())
+    }
+
+    // Radiometry-only callers have no live ephemeris for moving objects.
+    fn catalog_declination(self) -> f32 {
+        guide::TARGETS
+            .iter()
+            .find(|t| t.body_index.is_none() && target_hash(t.id) == self.target_hash)
+            .map_or(30., |t| t.dec_deg)
+    }
+
     /// Build a default well-tracked capture input configured for a named catalog object.
     pub fn for_target(target_id: &str) -> Self {
         Self {
@@ -631,9 +697,42 @@ impl CaptureInput {
     }
 }
 
+/// Resolve the closest guide object whose center is on the sensor. Never substitute
+/// a selected object or a default target for an empty field.
+pub fn validate_capture(
+    aim: Aim,
+    sky: &SkyState,
+    unobstructed: bool,
+) -> Result<&'static guide::TargetSpec, ObservatoryError> {
+    use ObservatoryError::InvalidInput;
+    let optic = aim.optic();
+    if !optic.is_camera() || !aim.has_cmos() {
+        return Err(InvalidInput("fit the CMOS camera and open its live view"));
+    }
+    if aim.cap_blocked() {
+        return Err(InvalidInput("remove the objective cap before exposing"));
+    }
+    if !unobstructed {
+        return Err(InvalidInput("move to a clear line of sight"));
+    }
+    if !aim.alt.is_finite() || aim.alt <= 0. || aim.alt > PI * 0.5 {
+        return Err(InvalidInput("point the camera above the horizon"));
+    }
+    let blur = items::tube_defocus_arcsec(aim.tube_kind(), items::PART_CMOS_CAMERA, aim.focus_mm);
+    if !blur.is_finite() || blur > guide::MAX_LOG_DEFOCUS_ARCSEC {
+        return Err(InvalidInput("focus the camera until stars are sharp"));
+    }
+    let radius = optic.field() * 0.5;
+    guide::nearest_visible_target(aim.tube().forward(), sky, 0., |_, _| radius)
+        .map(|idx| &guide::TARGETS[idx])
+        .ok_or(InvalidInput("center a guide target on the sensor"))
+}
+
 /// Detailed physical radiometry report produced by capturing a single live-stack sub-frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SubframeReport {
+    /// A rejected radiometry input yields no frame, integration time or grade.
+    pub rejection: Option<ObservatoryError>,
     pub sub_index: u32,
     pub exposure_s: f32,
     pub sensor_temp_c: f32,
@@ -664,6 +763,7 @@ pub struct StackState {
     pub sub_exposure_s: f32,
     pub sub_elapsed_s: f32,
     pub sub_count: u32,
+    pub total_exposure_s: u32,
     pub snr: f32,
     pub signal_e: f32,
     pub noise_var_e2: f32,
@@ -677,7 +777,7 @@ pub struct StackState {
 impl StackState {
     /// Total integrated exposure time across all stacked sub-frames, in seconds.
     pub const fn total_integration_s(&self) -> f32 {
-        self.sub_exposure_s * (self.sub_count as f32)
+        self.total_exposure_s as f32
     }
 
     /// Evaluate the quality grade (`Bronze / Silver / Gold / APOD`) of this live stack.
@@ -890,8 +990,8 @@ impl QuestId {
         }
     }
 
-    pub const fn bit(self) -> u16 {
-        1u16 << (self as u8)
+    pub const fn bit(self) -> u8 {
+        1u8 << (self as u8)
     }
 
     pub const fn spec(self) -> ClubQuest {
@@ -972,7 +1072,7 @@ pub const QUESTS: [ClubQuest; QUEST_COUNT] = [
 /// Summary of newly unlocked quests, credits, and observing sites from a progression event.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QuestProgressDelta {
-    pub newly_completed_mask: u16,
+    pub newly_completed_mask: u8,
     pub credits_awarded: u32,
     pub newly_unlocked_sites_mask: u8,
 }
@@ -1033,14 +1133,15 @@ component! {
         sub_count: u32 = 0,
         /// Stable 32-bit hash of the current live-stack target (`0` = none).
         stack_target_hash: u32 = 0,
-        /// Bitmask of completed Astronomy Club quests (`bits 0..8`).
-        quest_completed_mask: u16 = 0,
-        /// Bitmask of quests whose credit & site rewards have already been granted (`bits 0..8`).
-        quest_claimed_mask: u16 = 0,
+        /// Whole seconds integrated across accepted subs, independent of the next preset.
+        total_exposure_s: u32 = 0,
         /// Total lifetime stacks finalized/saved (`sub_count > 0`).
         total_stacks_captured: u16 = 0,
-        /// Count of distinct Messier objects visually logged (`>= 10` completes Quest #4).
-        messier_logged_count: u16 = 0,
+        /// Eight quests fit in one byte per mask, keeping the replicated component at 84 bytes.
+        quest_completed_mask: u8 = 0,
+        quest_claimed_mask: u8 = 0,
+        /// There are 110 distinct Messier objects.
+        messier_logged_count: u8 = 0,
         /// Currently active observing location (`SiteId::as_u8()`).
         site_id: u8 = 0,
         /// Bitmask of unlocked observing locations (`bit 0 = BackyardPatio` unlocked by default).
@@ -1061,10 +1162,8 @@ component! {
         visual_flags: u8 = 0,
         /// Count of verified bench repairs passed with night star-test (`>= 3` completes Quest #5).
         verified_repairs: u8 = 0,
-        /// Current live-stack `QualityGrade` (`QualityGrade::as_u8()`).
-        stack_grade: u8 = 0,
-        /// Explicit padding byte to maintain exact 4-byte `repr(C)` alignment with zero gaps.
-        spare: u8 = 0,
+        /// Display-only shadow lift. Grades and measured electrons are always linear.
+        auto_stretch: bool = true,
     }
 }
 
@@ -1113,6 +1212,7 @@ impl ObservatoryProgress {
             sub_exposure_s: self.sub_exposure_s,
             sub_elapsed_s: self.sub_elapsed_s,
             sub_count: self.sub_count,
+            total_exposure_s: self.total_exposure_s,
             snr: self.stack_snr,
             signal_e: self.stack_signal,
             noise_var_e2: self.stack_noise_var,
@@ -1193,6 +1293,7 @@ impl ObservatoryProgress {
             self.total_stacks_captured = self.total_stacks_captured.saturating_add(1);
         }
         self.sub_count = 0;
+        self.total_exposure_s = 0;
         self.sub_elapsed_s = 0.0;
         self.stack_snr = 0.0;
         self.stack_signal = 0.0;
@@ -1200,12 +1301,58 @@ impl ObservatoryProgress {
         self.stack_fwhm_arcsec = 0.0;
         self.stack_elongation = 0.0;
         self.stack_mag_limit = BASE_MAG_LIMIT;
-        self.stack_grade = QualityGrade::None.as_u8();
+        self.stack_target_class = TargetSpectralClass::default().as_u8();
         self.stack_target_hash = 0;
     }
 
-    /// Advance the live-stacking exposure timer by `dt_s` and capture a sub-frame whenever
-    /// `sub_elapsed_s >= sub_exposure_s`. Also ticks the sensor cooler deterministically.
+    /// Stretch normalized live preview luminance with a soft shoulder at white.
+    pub fn preview_stretch(&self, linear: f32) -> f32 {
+        let x = linear.clamp(0., 1.);
+        if self.auto_stretch { 4. * x / (1. + 3. * x) } else { x }
+    }
+
+    /// Display a saved stack only while its original target is visible on the sensor.
+    pub fn stack_for_view(&self, aim: Aim, sky: &SkyState, unobstructed: bool) -> Option<StackState> {
+        if self.sub_count == 0 {
+            return None;
+        }
+        let target = validate_capture(aim, sky, unobstructed).ok()?;
+        (target_hash(target.id) == self.stack_target_hash).then(|| self.stack_state())
+    }
+
+    /// Server entry point for a single manual exposure.
+    pub fn accept_sub(
+        &mut self,
+        aim: Aim,
+        sky: &SkyState,
+        unobstructed: bool,
+        polar_err_deg: f32,
+    ) -> Result<SubframeReport, ObservatoryError> {
+        let (input, dec) = CaptureInput::from_view(aim, sky, unobstructed, polar_err_deg)?;
+        self.bind_target(input);
+        Ok(self.accumulate(input, dec))
+    }
+
+    /// Validate every live tick, including capped or obstructed intervals. Losing the
+    /// field discards the partial sub without changing previously integrated signal.
+    pub fn tick_capture(
+        &mut self,
+        dt_s: f32,
+        aim: Aim,
+        sky: &SkyState,
+        unobstructed: bool,
+        polar_err_deg: f32,
+    ) -> Result<Option<SubframeReport>, ObservatoryError> {
+        self.tick_cooler(dt_s);
+        if !self.stacking_active || !dt_s.is_finite() || dt_s <= 0. {
+            return Ok(None);
+        }
+        let (input, dec) = CaptureInput::from_view(aim, sky, unobstructed, polar_err_deg)
+            .inspect_err(|_| self.sub_elapsed_s = 0.)?;
+        Ok(self.advance_exposure(dt_s, input, dec))
+    }
+
+    /// Simulate a known, centered radiometry input. Live views must use `tick_capture`.
     pub fn tick_stacking(&mut self, dt_s: f32, input: CaptureInput) -> Option<SubframeReport> {
         if !dt_s.is_finite() || dt_s <= 0.0 {
             return None;
@@ -1214,18 +1361,36 @@ impl ObservatoryProgress {
         if !self.stacking_active {
             return None;
         }
+        if input.validate().is_err() {
+            self.sub_elapsed_s = 0.;
+            return None;
+        }
+        self.advance_exposure(dt_s, input, input.catalog_declination())
+    }
+
+    fn bind_target(&mut self, input: CaptureInput) {
+        // Bind even the first partial sub so changing targets cannot transfer time.
+        if self.stack_target_hash != input.target_hash {
+            self.reset_stack();
+            self.stack_target_hash = input.target_hash;
+        }
+        self.stack_target_class = input.target_class.as_u8();
+    }
+
+    fn advance_exposure(&mut self, dt_s: f32, input: CaptureInput, dec: f32) -> Option<SubframeReport> {
+        self.bind_target(input);
         let exp_s = ExposurePreset::nearest(self.sub_exposure_s).seconds();
         self.sub_exposure_s = exp_s;
         self.sub_elapsed_s += dt_s;
         if self.sub_elapsed_s + 1e-5 >= exp_s {
             self.sub_elapsed_s = (self.sub_elapsed_s - exp_s).max(0.0);
-            Some(self.capture_subframe(input))
+            Some(self.accumulate(input, dec))
         } else {
             None
         }
     }
 
-    /// Capture and accumulate one deterministic CMOS/IR sub-frame into the live stack.
+    /// Simulate one centered CMOS/IR sub-frame. Live views must use `accept_sub`.
     ///
     /// Models:
     /// - Target spectral contrast boost (`H-α 3.2×`, `O-III 3.0×`, `Near-IR 2.4×`)
@@ -1235,13 +1400,14 @@ impl ObservatoryProgress {
     /// - Exact `√N` SNR scaling across stacked frames & Pogson faint magnitude reach (`16.5 → 19.5+`)
     /// - Automatic Astronomy Club quest evaluation (`NarrowbandNebulae`, `ObservatoryKey`)
     pub fn capture_subframe(&mut self, input: CaptureInput) -> SubframeReport {
-        // Switching target automatically starts a fresh stack on the new object.
-        if self.sub_count > 0 && self.stack_target_hash != 0 && self.stack_target_hash != input.target_hash {
-            self.reset_stack();
+        if let Err(error) = input.validate() {
+            return SubframeReport { rejection: Some(error), ..SubframeReport::default() };
         }
-        self.stack_target_hash = input.target_hash;
-        self.stack_target_class = input.target_class.as_u8();
+        self.bind_target(input);
+        self.accumulate(input, input.catalog_declination())
+    }
 
+    fn accumulate(&mut self, input: CaptureInput, dec_deg: f32) -> SubframeReport {
         let site = self.site_spec();
         let mode = self.mode();
         let exp_s = ExposurePreset::nearest(self.sub_exposure_s).seconds();
@@ -1266,13 +1432,14 @@ impl ObservatoryProgress {
         let skyglow_transmission = mode.skyglow_transmission();
         let eff_seeing = effective_seeing_arcsec(site.seeing_arcsec, mode, input.altitude_deg);
 
-        let drift_arcsec = subframe_drift_arcsec(
+        let drift_arcsec = drift_at_declination(
             site,
             exp_s,
             input.polar_err_deg,
             input.tracking_enabled,
             input.unguided_drift_arcsec_s,
             input.wind_drift_arcsec_s,
+            dec_deg,
         );
         let (fwhm_arcsec, elongation, trailing_penalty) = trailing_metrics(drift_arcsec, eff_seeing);
 
@@ -1303,6 +1470,7 @@ impl ObservatoryProgress {
         let new_n_f = new_n as f32;
 
         self.sub_count = new_n;
+        self.total_exposure_s = self.total_exposure_s.saturating_add(exp_s as u32);
         self.stack_signal += sub_signal_e;
         self.stack_noise_var += sub_noise_var_e2;
         self.stack_snr =
@@ -1313,23 +1481,17 @@ impl ObservatoryProgress {
 
         // Faint limiting magnitude reach: 16.5 baseline → 19.5+ deep cooled stacked reach.
         let site_sqm_bonus = 0.50 * (site.sqm - 21.1).max(0.0);
-        let exposure_bonus = 1.25 * log10_det((exp_s / 2.0).max(1.0));
-        let stack_depth_bonus = 1.25 * log10_det(new_n_f.max(1.0));
+        let exposure_bonus = 1.25 * log10_det(self.total_exposure_s as f32 / 2.0);
         let seeing_bonus = 0.65 * (1.6 - self.stack_fwhm_arcsec).max(0.0);
         let cooling_bonus = 0.25
             * ((AMBIENT_TEMP_C - self.sensor_temp_c) / (AMBIENT_TEMP_C - COOLER_TARGET_C)).clamp(0.0, 1.0);
         let trailing_mag_loss = 1.50 * log10_det(self.stack_elongation.max(1.0));
-        self.stack_mag_limit = (BASE_MAG_LIMIT
-            + site_sqm_bonus
-            + exposure_bonus
-            + stack_depth_bonus
-            + seeing_bonus
-            + cooling_bonus
-            - trailing_mag_loss)
-            .clamp(15.0, MAX_MAG_LIMIT);
+        self.stack_mag_limit =
+            (BASE_MAG_LIMIT + site_sqm_bonus + exposure_bonus + seeing_bonus + cooling_bonus
+                - trailing_mag_loss)
+                .clamp(15.0, MAX_MAG_LIMIT);
 
         let grade = evaluate_quality_grade(self.sub_count, self.stack_snr, self.stack_elongation);
-        self.stack_grade = grade.as_u8();
 
         if grade.as_u8() > self.best_grade {
             self.best_grade = grade.as_u8();
@@ -1344,6 +1506,7 @@ impl ObservatoryProgress {
         self.evaluate_quests();
 
         SubframeReport {
+            rejection: None,
             sub_index: new_n,
             exposure_s: exp_s,
             sensor_temp_c: self.sensor_temp_c,
@@ -1423,7 +1586,7 @@ impl ObservatoryProgress {
 
     /// Total number of completed Astronomy Club quests (`0..=8`).
     pub const fn completed_quest_count(&self) -> u32 {
-        (self.quest_completed_mask & 0x00FF).count_ones()
+        self.quest_completed_mask.count_ones()
     }
 
     /// Record a visual observation of a target by catalog ID (e.g. `"Moon"`, `"Jupiter"`, `"M31"`).
@@ -1438,9 +1601,7 @@ impl ObservatoryProgress {
 
     /// Update the total distinct Messier objects logged visually (Quest #4 needs `>= 10`).
     pub fn record_messier_count(&mut self, distinct_messier_count: u16) -> QuestProgressDelta {
-        if distinct_messier_count > self.messier_logged_count {
-            self.messier_logged_count = distinct_messier_count;
-        }
+        self.messier_logged_count = self.messier_logged_count.max(distinct_messier_count.min(110) as u8);
         self.evaluate_quests()
     }
 
@@ -1513,13 +1674,13 @@ impl ObservatoryProgress {
                 self.best_polar_err_deg.is_finite() && self.best_polar_err_deg < POLAR_QUEST_THRESHOLD_DEG
             }
             QuestId::SplitDoubleDouble => (self.visual_flags & VISUAL_FLAG_DOUBLE_DOUBLE) != 0,
-            QuestId::MessierApprentice => self.messier_logged_count >= MESSIER_QUEST_TARGET,
+            QuestId::MessierApprentice => u16::from(self.messier_logged_count) >= MESSIER_QUEST_TARGET,
             QuestId::MasterTechnician => self.verified_repairs >= REPAIR_QUEST_TARGET,
             QuestId::IssHunter => (self.visual_flags & VISUAL_FLAG_ISS) != 0,
             QuestId::NarrowbandNebulae => self.best_narrowband_quality_grade() >= QualityGrade::Gold,
             QuestId::ObservatoryKey => {
                 let other_completed =
-                    ((self.quest_completed_mask & !QuestId::ObservatoryKey.bit()) & 0x00FF).count_ones();
+                    (self.quest_completed_mask & !QuestId::ObservatoryKey.bit()).count_ones();
                 other_completed >= OBSERVATORY_QUEST_PREREQ_COUNT
                     && self.best_quality_grade() >= QualityGrade::Apod
             }

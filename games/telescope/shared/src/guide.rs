@@ -2,7 +2,8 @@
 //! sky geometry helpers, and auto-logbook.
 
 use crate::sky::{DEG, Optic, SkyState, angles, equatorial};
-use das_math::{Vec3, cos};
+use crate::{Aim, items, optics_sim::RigOptics, tools::FieldTools};
+use das_math::{Vec3, atan2};
 
 /// Epoch local time in Boulder, Colorado: 2020-10-21 20:15 MDT (`2020-10-22 02:15 UTC`).
 pub const EPOCH_MINUTE_MDT: i64 = 20 * 60 + 15;
@@ -452,16 +453,126 @@ pub fn where_text(az_deg: f32, alt_deg: f32) -> String {
     }
 }
 
-/// Returns true for optics that qualify for auto-logging (`8×50`, `32 mm`, or `9 mm`).
+/// Magnified optics with a field stop, including the CMOS sensor.
 pub const fn is_magnified_optic(optic: Optic) -> bool {
     !matches!(optic, Optic::Eye | Optic::RedDot)
 }
 
-/// Check whether an aimed, magnified, reasonably focused view (`defocus_arcsec <= 12.0`)
-/// centers an unlogged target above `5°` altitude within its acceptance cone.
-/// If so, sets its bit in `logged_mask` and returns `Some(target_index)`.
+/// Resolve small angular distances with the cross product so arcminute fields
+/// retain precision. A zero acceptance radius excludes an object.
+pub(crate) fn nearest_visible_target(
+    aim_dir: Vec3,
+    sky: &SkyState,
+    min_alt_deg: f32,
+    radius: impl Fn(usize, &TargetSpec) -> f32,
+) -> Option<usize> {
+    let aim = aim_dir.direction()?;
+    if aim.y <= 0. {
+        return None;
+    }
+    let mut best = None;
+    let mut nearest = f32::INFINITY;
+    for (idx, target) in TARGETS.iter().enumerate() {
+        let limit = radius(idx, target);
+        if limit <= 0. || (target.body_index == Some(0) && !sky.moon_visible()) {
+            continue;
+        }
+        let dir = target_direction(target, sky);
+        if alt_az_deg(dir).0 <= min_alt_deg {
+            continue;
+        }
+        let distance = atan2(aim.cross(dir).length(), aim.dot(dir));
+        if distance < limit && distance < nearest {
+            best = Some(idx);
+            nearest = distance;
+        }
+    }
+    best
+}
+
+impl TargetSpec {
+    /// Use the minor diameter from the guide for a conservative circular footprint.
+    /// Doubles must show the primary. Solar-system discs vary with distance.
+    fn visible_radius_rad(&self, sky: &SkyState) -> f32 {
+        if let Some(body) = self.body_index {
+            return sky.body_radius(body);
+        }
+        let diameter_arcmin = match self.id {
+            "M31" => 63.,
+            "M33" => 45.,
+            "M51" => 6.9,
+            "M81" => 14.1,
+            "M82" => 4.3,
+            "M101" => 26.9,
+            "M104" => 3.5,
+            "NGC253" => 6.8,
+            "M42" => 60.,
+            "M1" => 4.,
+            "M8" => 40.,
+            "M17" => 15.,
+            "M20" | "M35" => 28.,
+            "NGC7000" => 100.,
+            "NGC6960" => 6.,
+            "M57" => 62. / 60.,
+            "M27" => 5.7,
+            "NGC7662" => 28. / 60.,
+            "M13" => 20.,
+            "M15" => 18.,
+            "M2" => 16.,
+            "M22" => 32.,
+            "M92" | "M11" => 14.,
+            "M45" => 110.,
+            "NGC869" => 30.,
+            "M37" => 24.,
+            _ => 0.,
+        };
+        diameter_arcmin * DEG / 120.
+    }
+}
+
+impl FieldTools {
+    /// Log through the active field stop using the same finder offset as the renderer.
+    /// The server supplies the optical train's defocus and scene line of sight.
+    pub fn check_and_log_view(
+        &mut self,
+        aim: Aim,
+        optics: &RigOptics,
+        defocus_arcsec: f32,
+        sky: &SkyState,
+        unobstructed: bool,
+    ) -> Option<usize> {
+        let optic = aim.optic();
+        if !unobstructed || aim.cap_blocked() || !is_magnified_optic(optic) {
+            return None;
+        }
+        let axis = if optic == Optic::Finder { optics.apply_finder_offset(aim.tube()) } else { aim.tube() };
+        let mut mask = self.logged_mask();
+        let idx = log_in_field(axis.forward(), optic.field() * 0.5, defocus_arcsec, sky, &mut mask)?;
+        self.set_logged_mask(mask);
+        Some(idx)
+    }
+}
+
+/// Compatibility for direction-only callers with a clear line of sight. Assume
+/// the narrowest supported stop. Live callers should use FieldTools::check_and_log_view.
 pub fn check_logged(
     aim_dir: Vec3,
+    defocus_arcsec: f32,
+    sky: &SkyState,
+    logged_mask: &mut u64,
+) -> Option<usize> {
+    let narrowest = Optic::Custom {
+        tube_kind: items::PART_MERIDIAN_8,
+        eyepiece_kind: items::PART_EYEPIECE_6,
+        barlow: true,
+        diagonal: false,
+    };
+    log_in_field(aim_dir, narrowest.field() * 0.5, defocus_arcsec, sky, logged_mask)
+}
+
+fn log_in_field(
+    aim_dir: Vec3,
+    field_radius: f32,
     defocus_arcsec: f32,
     sky: &SkyState,
     logged_mask: &mut u64,
@@ -469,26 +580,12 @@ pub fn check_logged(
     if !defocus_arcsec.is_finite() || defocus_arcsec.abs() > MAX_LOG_DEFOCUS_ARCSEC {
         return None;
     }
-    let aim = aim_dir.direction()?;
-
-    let mut best: Option<(usize, f32)> = None;
-    for (idx, target) in TARGETS.iter().enumerate() {
-        if (*logged_mask & (1u64 << idx)) != 0 {
-            continue;
+    let idx = nearest_visible_target(aim_dir, sky, MIN_LOG_ALT_DEG, |idx, target| {
+        if *logged_mask & (1u64 << idx) != 0 {
+            return 0.;
         }
-        let dir = target_direction(target, sky);
-        let (alt_deg, _) = alt_az_deg(dir);
-        if alt_deg <= MIN_LOG_ALT_DEG {
-            continue;
-        }
-        let dot = aim.dot(dir);
-        let min_dot = cos(target.radius_deg * DEG);
-        if dot >= min_dot && best.is_none_or(|(_, best_dot)| dot > best_dot) {
-            best = Some((idx, dot));
-        }
-    }
-
-    let (idx, _) = best?;
+        (target.radius_deg * DEG).min(field_radius + target.visible_radius_rad(sky))
+    })?;
     *logged_mask |= 1u64 << idx;
     Some(idx)
 }

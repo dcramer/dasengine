@@ -35,7 +35,7 @@ pub const MAX_TWO_STAR_SEP_DEG: f32 = 170.0;
 pub const MERIDIAN_LIMIT_DEG: f32 = 10.0;
 /// Maximum angular separation (degrees) from the apparent alignment star
 /// allowed when confirming alignment via `Enter` / `ConfirmAlign`.
-pub const ALIGN_CONFIRM_MAX_ERR_DEG: f32 = 6.0;
+pub const ALIGN_CONFIRM_MAX_ERR_DEG: f32 = 2.0 / 60.0;
 
 /// Realistic default unaligned mount home index error (~12.0° combined sky pointing miss).
 pub const UNALIGNED_ERR_RA_DEG: f32 = 10.5;
@@ -76,6 +76,8 @@ pub const ALIGN_TWO_STAR: u8 = 2;
 pub const ALIGN_STEP_MODE: u8 = 0;
 pub const ALIGN_STEP_PICK_STAR: u8 = 1;
 pub const ALIGN_STEP_CENTER: u8 = 2;
+/// A physical halt stays blocked even if a subsequent status message replaces the warning.
+pub const ALIGN_STEP_OBSTRUCTED: u8 = 3;
 
 pub const CATALOG_STEP_CATEGORY: u8 = 0;
 pub const CATALOG_STEP_TARGET: u8 = 1;
@@ -120,6 +122,7 @@ pub const NOTICE_MERIDIAN_LIMIT: u8 = 12;
 pub const NOTICE_MOUNT_OBSTRUCTED: u8 = 13;
 pub const NOTICE_STAR_BLOCKED: u8 = 14;
 pub const NOTICE_UNBALANCED: u8 = 15;
+pub const NOTICE_CENTER_STAR: u8 = 16;
 
 /// Number of curated bright alignment stars in `ALIGN_STARS`.
 pub const ALIGN_STAR_COUNT: usize = 12;
@@ -474,6 +477,7 @@ pub enum PadNotice {
     MountObstructed,
     StarBlocked,
     Unbalanced,
+    CenterStar,
 }
 
 impl PadNotice {
@@ -495,6 +499,7 @@ impl PadNotice {
             Self::MountObstructed => NOTICE_MOUNT_OBSTRUCTED,
             Self::StarBlocked => NOTICE_STAR_BLOCKED,
             Self::Unbalanced => NOTICE_UNBALANCED,
+            Self::CenterStar => NOTICE_CENTER_STAR,
         }
     }
 
@@ -515,6 +520,7 @@ impl PadNotice {
             NOTICE_MOUNT_OBSTRUCTED => Self::MountObstructed,
             NOTICE_STAR_BLOCKED => Self::StarBlocked,
             NOTICE_UNBALANCED => Self::Unbalanced,
+            NOTICE_CENTER_STAR => Self::CenterStar,
             _ => Self::None,
         }
     }
@@ -530,7 +536,7 @@ impl PadNotice {
             Self::OneStarComplete => "1-Star alignment complete",
             Self::TwoStarComplete => "2-Star alignment complete",
             Self::Synced => "Mount synced to target",
-            Self::SlewArrived => "Slew complete — target centered",
+            Self::SlewArrived => "Slew complete — check centering",
             Self::SlewAborted => "Slew aborted",
             Self::MountParked => "Mount parked at home",
             Self::AlignCleared => "Alignment model cleared",
@@ -538,6 +544,7 @@ impl PadNotice {
             Self::MountObstructed => "Mount obstructed — pick a clear star or flip pier",
             Self::StarBlocked => "Star blocked by tripod — pick another",
             Self::Unbalanced => "UNBALANCED: Add/slide counterweight!",
+            Self::CenterStar => "Center the star in the finder, then in the eyepiece within 2′ and retry",
         }
     }
 
@@ -560,6 +567,7 @@ impl PadNotice {
             Self::MountObstructed => "MOUNT OBSTRUCTED!",
             Self::StarBlocked => "STAR BLOCKED TRIPOD!",
             Self::Unbalanced => "UNBALANCED: ADD CW!",
+            Self::CenterStar => "CENTER STAR FIRST",
         }
     }
 }
@@ -1214,6 +1222,14 @@ impl GotoPad {
         eq: &EqSetup,
         sky: &SkyState,
     ) -> Result<AlignmentMode, PadNotice> {
+        // Only a measured direction at the star can constrain the pointing model.
+        if !actual_world_dir
+            .direction()
+            .is_some_and(|dir| angular_separation_deg(dir, reference) <= ALIGN_CONFIRM_MAX_ERR_DEG)
+        {
+            self.notice = NOTICE_CENTER_STAR;
+            return Err(PadNotice::CenterStar);
+        }
         let star = ALIGN_STARS[star_idx];
         let (true_ra, true_dec) = local_equatorial(reference);
         let (enc_ra, enc_dec) = self.actual_world_to_mount_enc(actual_world_dir, eq);
@@ -1410,6 +1426,9 @@ impl GotoPad {
     /// confirmed until the player picks a clear star or flips the pier.
     pub fn mark_obstructed(&mut self) {
         self.slewing = false;
+        if self.screen == SCREEN_ALIGN_SELECT && self.align_step == ALIGN_STEP_CENTER {
+            self.align_step = ALIGN_STEP_OBSTRUCTED;
+        }
         self.notice = NOTICE_MOUNT_OBSTRUCTED;
     }
 
@@ -1763,7 +1782,9 @@ impl GotoPad {
                         PadAction::ManualNudge { d_az_rad, d_alt_rad }
                     }
                     PadKey::Enter => {
-                        if self.notice() == PadNotice::MountObstructed {
+                        if self.align_step == ALIGN_STEP_OBSTRUCTED
+                            || self.notice() == PadNotice::MountObstructed
+                        {
                             return PadAction::Warning(PadNotice::MountObstructed);
                         }
                         let star_idx = self.target_index as usize;
@@ -1772,10 +1793,6 @@ impl GotoPad {
                             return PadAction::Warning(PadNotice::AlignRequired);
                         };
                         let reference = star.world_dir(sky);
-                        if angular_separation_deg(actual_world, reference) > ALIGN_CONFIRM_MAX_ERR_DEG {
-                            self.notice = NOTICE_MOUNT_OBSTRUCTED;
-                            return PadAction::Warning(PadNotice::MountObstructed);
-                        }
                         match self.confirm_direction(star_idx, reference, actual_world, eq, sky) {
                             Ok(mode) => {
                                 if self.align_plan >= 2 && self.align_stars_done < 2 {
@@ -2019,7 +2036,8 @@ impl GotoPad {
                     }
                 }
                 _ => {
-                    if self.notice() == PadNotice::MountObstructed {
+                    if self.align_step == ALIGN_STEP_OBSTRUCTED || self.notice() == PadNotice::MountObstructed
+                    {
                         [
                             lcd_line("MOUNT OBSTRUCTED!"),
                             lcd_line("TRIPOD LEG BLOCKED"),
@@ -2028,12 +2046,20 @@ impl GotoPad {
                         ]
                     } else {
                         let name = self.active_target_name().to_ascii_uppercase();
-                        let l0 = format!("SLEW TO {name}");
+                        let l0 = if self.notice() == PadNotice::CenterStar {
+                            format!("CENTER {name} FIRST")
+                        } else {
+                            format!("SLEW TO {name}")
+                        };
                         let l3 = format!("{:<8} [BCK]ABORT", self.slew_rate().label());
                         [
                             lcd_line(&l0),
                             lcd_line("CENTER IN EYEPIECE"),
-                            lcd_line("PRESS ENTER TO ALIGN"),
+                            lcd_line(if self.notice() == PadNotice::CenterStar {
+                                "WITHIN 2' THEN ENTER"
+                            } else {
+                                "PRESS ENTER TO ALIGN"
+                            }),
                             lcd_line(&l3),
                         ]
                     }

@@ -27,6 +27,10 @@ pub const TUBE_BURROW_127: u32 = 15;
 pub const TUBE_MERIDIAN_8: u32 = 16;
 pub const EYEPIECE_32: u32 = 3;
 pub const EYEPIECE_9: u32 = 4;
+pub const EYEPIECE_40: u32 = 18;
+pub const EYEPIECE_20: u32 = 19;
+pub const EYEPIECE_13: u32 = 20;
+pub const EYEPIECE_6: u32 = 21;
 
 // ---- 1. Finder scope alignment constants -------------------------------------------------------
 /// Initial finder misalignment when newly fitted (`0.75°` = `45'` combined 3-4-5 offset).
@@ -163,6 +167,10 @@ component! {
         lock_screws: u8 = 0,
         filter_32: u8 = FILTER_NONE,
         filter_9: u8 = FILTER_NONE,
+        filter_40: u8 = FILTER_NONE,
+        filter_20: u8 = FILTER_NONE,
+        filter_13: u8 = FILTER_NONE,
+        filter_6: u8 = FILTER_NONE,
         goto_status: u8 = GOTO_IDLE,
         goto_plugged: bool = false,
         goto_active: bool = false,
@@ -766,35 +774,39 @@ impl RigOptics {
 
     // ---- 4. Eyepiece optical filters -----------------------------------------------------------
 
-    /// Threads `filter` into `eyepiece_kind` (`EYEPIECE_32` or `EYEPIECE_9`). Each physical filter
-    /// stays on its eyepiece across swaps and automatically unthreads from the other eyepiece.
+    /// A physical filter follows its eyepiece across swaps and can only be fitted once.
     pub fn set_filter(&mut self, eyepiece_kind: u32, filter: u8) -> bool {
         if filter > FILTER_UHC {
             return false;
         }
-        match eyepiece_kind {
-            EYEPIECE_32 => {
-                if filter != FILTER_NONE && self.filter_9 == filter {
-                    self.filter_9 = FILTER_NONE;
-                }
-                self.filter_32 = filter;
-                true
+        let mut slots = [
+            (EYEPIECE_40, &mut self.filter_40),
+            (EYEPIECE_32, &mut self.filter_32),
+            (EYEPIECE_20, &mut self.filter_20),
+            (EYEPIECE_13, &mut self.filter_13),
+            (EYEPIECE_9, &mut self.filter_9),
+            (EYEPIECE_6, &mut self.filter_6),
+        ];
+        let Some(index) = slots.iter().position(|(kind, _)| *kind == eyepiece_kind) else {
+            return false;
+        };
+        for (_, slot) in &mut slots {
+            if **slot == filter {
+                **slot = FILTER_NONE;
             }
-            EYEPIECE_9 => {
-                if filter != FILTER_NONE && self.filter_32 == filter {
-                    self.filter_32 = FILTER_NONE;
-                }
-                self.filter_9 = filter;
-                true
-            }
-            _ => false,
         }
+        *slots[index].1 = filter;
+        true
     }
 
     pub fn filter_for(&self, eyepiece_kind: u32) -> u8 {
         match eyepiece_kind {
+            EYEPIECE_40 => self.filter_40,
             EYEPIECE_32 => self.filter_32,
+            EYEPIECE_20 => self.filter_20,
+            EYEPIECE_13 => self.filter_13,
             EYEPIECE_9 => self.filter_9,
+            EYEPIECE_6 => self.filter_6,
             _ => FILTER_NONE,
         }
     }
